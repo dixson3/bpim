@@ -37,6 +37,27 @@ Set `MOMOTRON_CLI` to the absolute path of the installed Momotron skill’s `scr
 
 Set `MOMORUN_DIR` to this skill directory. The launcher pins the pi ACP agent and Sol model for both the controller and its worker. It suppresses raw ACP prompt streams from the run archive. Agent results still go through the packet’s result file. Use `momo graph observe NAME` to follow owner state, heartbeat and interventions; handle recoverable errors through Momotron’s resume semantics with the same model selection. The controller handles dispatch and close. Review its evidence and independently exercise the changed behavior from its public entry points with the requested dependencies.
 
+## Report delegated progress to the overseer
+
+The **overseer** is the session that accepted the delivery. It owns the progress timer, even when a separate observer owns recovery and verification. Use a five-minute reporting interval unless the operator sets another cadence. Start reporting when work is delegated to a background planner, implementer or monitor. A final worker notification alone can leave the overseer without updates for an entire milestone.
+
+In pi, arm one delayed `Agent` **from the overseer session** for each active delivery. Use `schedule: "+5m"`, `subagent_type: "general-purpose"`, a short `description`, and a self-contained, read-only `prompt`. The tool returns a job ID; keep it with the worktree, plan, run ID, delegated agent ID and last observation in the overseer's context. A scheduled agent starts fresh and its completion wakes the session that scheduled it. For example, after `graph execute` returns a run ID, substitute the actual absolute paths and identifiers in this call:
+
+```json
+{
+  "description": "Report archive run progress",
+  "subagent_type": "general-purpose",
+  "schedule": "+5m",
+  "prompt": "Run /absolute/skill/scripts/progress /absolute/delivery issue-4-archive 20261219-01 once. Return one short line with plan/run, closed tasks out of total, current owner, controller health and interventions. Last report: 1/4, export active. Report an observation error if the check fails. Only observe and return. The overseer handles scheduling and the existing observer handles recovery."
+}
+```
+
+- Before a run ID exists, point the check at the delegated phase and its specific worktree evidence (for example, the plan commit or assigned review result). Report what exists as of the check. A missing result means the phase is pending.
+- During execution, `scripts/progress WORKTREE PLAN RUN_ID` reads `graph observe`, verifies the run identity and returns a compact JSON snapshot. Set `MOMOTRON_CLI` if the installed CLI is outside its default path. A check reports an unavailable observation on command failure or a run mismatch. Recovery stays with the designated observer.
+- On each completion notification, the overseer relays the progress in a short update, including an unchanged heartbeat when work continues. Arm the next one-shot **before yielding**, with the latest phase, run and observation. Keep at most one outstanding timer per delivery. An intervening status request or worker event can update the latest observation while the existing timer remains armed. After session resumption, check `/agents → Scheduled jobs` before replacing a pending timer.
+- Once owners close, report verification, merge and push from their actual receipts. Stop rearming on confirmed delivery, cancellation or a gate requiring the operator; relay the gate immediately. An already pending one-shot expires after one check. Discard late results for a completed delivery or superseded run. Restart the timer when authorized work resumes.
+- If the host lacks delayed agents, use its session-addressed timer or notification facility with the same one-shot contract. When none exists, tell the overseer that only worker completion notifications are available. A background shell log alone cannot deliver a session update.
+
 ## Finish each milestone
 
 Require completed owners and passing acceptance tests. Run `momo graph publish NAME --workspace "$PWD" --refuse-drift`, then `momo graph verify RUN_DIR`. Resolve failures or relay operator decisions under the Momotron skill. Record the reviewed plan, dispositions, accepted implementation and verified run in version control according to project policy. Preserve the commit and run ID so the next plan can pin them. For sequential milestones, finish and verify each before starting the next.
