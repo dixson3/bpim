@@ -1,0 +1,15 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "Acceptance (1) and (5): concurrent retries of one completion",
+    "text": "The case lock and unique attempt record specify the correct result. The explicit overlap test in (4) covers blocker insertion. For direct coverage of fresh-key recovery, send two overlapping identical completions for the same acquisition with distinct keys and assert both return the original acknowledgment, with one outcome and one set of successor obligations."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "Independent Astra red-team decision: accept milestone 2 revision 2. The plan covers the agreed Core/bpim/PostgreSQL responsibilities and issue #2, including both lock orders for blocker insertion versus completion, replay of an accepted attempt, and a gated fix and retest tied to the actual fix commit."
+}

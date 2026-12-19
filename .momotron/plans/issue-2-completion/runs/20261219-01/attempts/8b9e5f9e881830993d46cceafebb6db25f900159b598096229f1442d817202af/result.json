@@ -1,0 +1,21 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "implement",
+    "text": "For the completion rollback test, inject the failure after the final transactional write and before commit. Compare public reads of the occurrence, grant, evidence history and successor readiness with their pre-request values, alongside the required checks for absent acknowledgment, outcome and obligations. Retry with the same grant, payload and request key to demonstrate that rollback preserved the original attempt."
+   },
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "implement",
+    "text": "Exercise gate-specific authorization with a second authenticated human who has approval authority on a different gate. Submit the exact pending proposal and current base through the public decision operation. Verify refusal and unchanged pending state, active plan and readiness, then use the designated human to approve the same proposal. This isolates gate membership from authentication and the worker-role check."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "Astra accepts milestone 2 revision 2. The plan identifies the pinned provider decision and assigns Casefile serialization and approval checks to the Python provider. Its public-client criteria distinguish first completion from replay, exercise both blocker race orders, and verify gate authority, fix eligibility and the commit used for retest."
+}

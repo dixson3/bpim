@@ -1,0 +1,35 @@
+{
+ "reviews": [
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Acceptance (1) and (5): concurrent retries of one completion",
+     "text": "The case lock and unique attempt record specify the correct result. The explicit overlap test in (4) covers blocker insertion. For direct coverage of fresh-key recovery, send two overlapping identical completions for the same acquisition with distinct keys and assert both return the original acknowledgment, with one outcome and one set of successor obligations."
+    }
+   ],
+   "role": "red-team",
+   "verdict": "accept"
+  },
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "For the completion rollback test, inject the failure after the final transactional write and before commit. Compare public reads of the occurrence, grant, evidence history and successor readiness with their pre-request values, alongside the required checks for absent acknowledgment, outcome and obligations. Retry with the same grant, payload and request key to demonstrate that rollback preserved the original attempt."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "Exercise gate-specific authorization with a second authenticated human who has approval authority on a different gate. Submit the exact pending proposal and current base through the public decision operation. Verify refusal and unchanged pending state, active plan and readiness, then use the designated human to approve the same proposal. This isolates gate membership from authentication and the worker-role check."
+    }
+   ],
+   "role": "review",
+   "verdict": "accept"
+  }
+ ],
+ "round": "77b067df34d51775ce633d33f2e57ccd496116980bce7d68883f8bb05df68f4c"
+}
