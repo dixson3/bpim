@@ -1,0 +1,13 @@
+; Momotron graph runtime: the default work of one leaf plan task (hook "work"), used when the
+; task names no :process. The controller claims the step, hands the attempt-scoped packet to the
+; worker session and submits the checked result; the declared artifacts are verified (workspace
+; paths, sha256) before submission. A failed attempt is retried once, then the run is exhausted
+; and the task pauses for a human.
+(pim {:format :pim/document :version 1 :role :definition :id "plan-task"}
+  (namespace work.lock {:app process}
+    (process task {:title "Plan task"}
+      (start begin)
+      (task do {:title "Do the plan task"
+                :executor {:kind :agent :role "agents/worker.md"}})
+      (end done)
+      (sequence-flow f1 begin do) (sequence-flow f2 do done))))

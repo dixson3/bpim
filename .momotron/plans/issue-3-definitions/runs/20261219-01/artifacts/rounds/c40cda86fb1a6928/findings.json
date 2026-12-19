@@ -1,0 +1,41 @@
+{
+ "reviews": [
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "publish / acceptance 3 and 5 / edition identity",
+     "text": "The listed races and v1/v2 examples can all pass if the edition lookup uses only the source digest within a definition. The two format fixtures necessarily change bytes as well as format. Add an HTTP case that publishes identical bytes under one name with source_id A, then source_id B, using fresh keys. Require two different revisions and the same source digest. Republish A with a third key after restart and assert A's original pin, B still current and exactly two history rows. Repeat the original edition under a second local name and assert its returned ID and independent pinned read. These checks distinguish source equality, edition equality and logical definition identity without invoking anything."
+    },
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "publish / portable formula grammar / parameter declarations",
+     "text": "The plan admits required=true or a string default but gives no acceptance case for a declaration containing both. At the pinned Beads revision, internal/formula/types.go:595 rejects required=true with any default, including the empty string. An inclusive implementation would publish a purported portable definition that Beads refuses, leaving milestone 2 with competing binding rules. Specify mutually exclusive declaration modes. In both formula encodings, require rejection of required=true plus default=\"\" and acceptance of default=\"\" alone, with the empty default preserved in validate and pinned show."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "publish / provider profile and operation discovery",
+     "text": "The pinned baseline provides the keyed workflow route, but publish-definition itself is absent from service.WORKFLOW_FIELDS, workflow.OWNER_OPERATIONS and the CLI choices. Describe it as a new operation on the existing route. Also assign unknown-profile refusal to a specific participant: the five listed request fields contain no profile selector. A loader test can supply a provider advertisement with an unfamiliar profile and assert a capability error before any POST."
+    }
+   ],
+   "role": "red-team",
+   "verdict": "revise"
+  },
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "publish",
+     "text": "Add two identity cases to the public HTTP fixture matrix. Under one local name, republish identical bytes and format with a different source_id and a fresh key, then check that both revisions remain readable. Under a second local name, publish the original edition and check that its returned logical ID belongs to that name. These isolate source provenance and logical definition identity from the existing v1/v2 and cross-format cases."
+    }
+   ],
+   "role": "review",
+   "verdict": "accept"
+  }
+ ],
+ "round": "c40cda86fb1a692871604ddee930c792ad68544d38ca64fa0cee55e3d8264491"
+}

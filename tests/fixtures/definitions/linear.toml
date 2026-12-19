@@ -1,0 +1,12 @@
+formula = "linear"
+version = 1
+type = "workflow"
+[vars.repo]
+default = ""
+[[steps]]
+id = "lint"
+title = "Lint (literal)"
+[[steps]]
+id = "test"
+title = "Test ; literal"
+needs = ["lint"]

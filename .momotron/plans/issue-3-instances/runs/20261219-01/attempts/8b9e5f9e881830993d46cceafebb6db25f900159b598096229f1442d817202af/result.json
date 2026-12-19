@@ -1,0 +1,15 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "implement",
+    "text": "For each target, use an open generated occurrence and an unrelated open legacy occurrence in the same case. Try a new acyclic dependency in each direction and assert the documented refusal. At the pinned commit, workflow.add_dependency already rejects duplicates, cycles and closed dependents. These two probes isolate the generated-endpoint rule and catch an implementation that checks only the dependent."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "Astra accepts milestone 2 revision 2 after checking the milestone 1 handoff, fixtures and workflow transitions at publication commit 5fa24d447cc3e4ddf7799aebe7fae6a27fa7d325. One nonblocking note sharpens the topology test."
+}

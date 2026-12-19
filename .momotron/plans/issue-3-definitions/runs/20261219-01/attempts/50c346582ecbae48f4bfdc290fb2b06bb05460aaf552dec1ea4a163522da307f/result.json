@@ -1,0 +1,26 @@
+{
+ "outputs": {
+  "artifacts": [
+   "src/bpim/definitions.py",
+   "src/bpim/service.py",
+   "src/bpim/workflow.py",
+   "src/bpim/client.py",
+   "src/bpim/cli.py",
+   "tests/test_definitions.py",
+   "tests/fixtures/definitions/checks.toml",
+   "tests/fixtures/definitions/checks.edn",
+   "tests/fixtures/definitions/linear.toml",
+   "tests/fixtures/definitions/linear.edn",
+   "tests/fixtures/definitions/linear.pim.edn",
+   "tests/fixtures/definitions/momotron-original.edn",
+   "tests/fixtures/definitions/momotron-adapted.edn",
+   "tests/fixtures/definitions/parallel-explicit.edn",
+   "tests/fixtures/definitions/parallel-implicit.edn",
+   "tests/fixtures/definitions/namespace-lock.edn",
+   "docs/issue-3-definitions.md"
+  ],
+  "summary": "Published source identity and transaction semantics verified across scope, history, format/origin/byte changes, restart, replay, concurrency and pre-commit failure recovery. Native Momotron adaptation preserves the chain and original source remains attributed and unchanged. Final verification: uv sync --locked exit 0; uv run --locked pytest -q exit 0 (31 passed); ruff check src tests exit 0; pyright src tests exit 0. Full evidence and milestone 2 handoff in docs/issue-3-definitions.md."
+ },
+ "status": "succeeded",
+ "summary": "Implemented and verified workflow definition profile v1 on the existing scoped service, with bounded TOML/EDN/native PIM validation, immutable source editions, owner-only atomic keyed publication, pinned Core reads, public Client and CLI, fixtures and provider contract. Final real disposable Podman PostgreSQL suite: 31 passed in 69.17s. uv sync --locked, Ruff and Pyright passed. Pinned PIM validation qualified both native positives and Momotron original/adaptation, and refused the two parallel controls and .lock namespace. Interim failures and corrections, example revision pins and milestone 2 test matrix are recorded in docs/issue-3-definitions.md. Changes are in the workspace on baseline commit 500f518aa7c5454a2aee02cfc65bf0c7e244cd35; controller retains commit authority."
+}

@@ -1,0 +1,37 @@
+{
+ "notes": [
+  {
+   "id": "g1-r2-red-team-1",
+   "role": "red-team",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "publish / acceptance 5 / exact-byte edition identity",
+   "text": "The A/B test varies source_id, and the cross-format test varies format. A provider deduplicating by normalized graph within each origin and format could pass both. Make v2 of the same name, source_id and format differ from v1 only by LF versus CRLF. Assert equal normalized steps, two different source digests and revisions, and exact bytes on both pinned reads. Replay the LF edition with a fresh key and check that CRLF remains current."
+  },
+  {
+   "id": "g1-r2-red-team-2",
+   "role": "red-team",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "publish / acceptance 1 and 3 / native PIM reader compatibility",
+   "text": "A valid linear fixture qualifies the positive path. Add a native negative control that an ordinary EDN reader would accept. For example, the pinned PIM docs/pim-edn/forms.md prohibits a namespace ending in .lock. Change only the adapted fixture\u2019s namespace to work.lock, confirm that the pinned PIM validator refuses it, and assert that bpim validate and publish both report the namespace error with no history or receipt."
+  },
+  {
+   "id": "g1-r2-red-team-3",
+   "role": "red-team",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "publish / acceptance 5 / retry after pre-commit failure",
+   "text": "WorkflowStore.workflow checks BPIM_FAIL_REQUEST on every new operation with the matching key. After observing the 503 and verifying unchanged history, current pin and receipt count, restart the service on the same database with the injection disabled. Retry the original key and payload, then replay once more and assert one new revision, one receipt and the same pin. A successful fresh-key request alone would leave recovery of the failed key untested."
+  },
+  {
+   "id": "g1-r2-review-1",
+   "role": "review",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "publish",
+   "text": "Include two identity cases in the milestone 2 test matrix delivered under criterion 6. First, invoke the same pin and target with identical supplied parameters under two fresh keys and require distinct invocation IDs. Second, reuse one key after replacing an omitted defaulted parameter with its explicit default value and require a conflict. The planned two-binding example alone would also pass an implementation that deduplicated by effective parameters."
+  }
+ ],
+ "subject": "856e68870d7e4e04c09c1bacbea61d91fb268790a6217451a7535aee5e6ef47a"
+}

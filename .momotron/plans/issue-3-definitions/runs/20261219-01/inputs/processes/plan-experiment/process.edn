@@ -1,0 +1,23 @@
+; Momotron graph runtime: an experiment invoked for a plan revision (hook "experiment"). The
+; measurement is a pinned bundled tool run in the experiment's own bounded workspace. A negative
+; result is valid evidence when the experiment ran correctly.
+(pim {:format :pim/document :version 1 :role :definition :id "plan-experiment"}
+  (namespace plan-experiment {:app process}
+    (process experiment {:title "Run a bounded experiment"}
+      (start begin)
+      (task hypothesis {:title "State the hypothesis and acceptance measure"
+                        :executor {:kind :agent :role "agents/experimenter.md"}
+                        :accepts {:hypothesis {:type :string :required true}
+                                  :measure {:type :string :required true}
+                                  :pattern {:type :string :required true}
+                                  :expect_at_least {:type :integer :required true}}})
+      (task measure {:title "Run the pinned measurement tool"
+                     :executor {:kind :tool :tool "text-metrics"
+                                :args {:path "{param:input}" :pattern "{param:pattern}"}}})
+      (task interpret {:title "Interpret the observations"
+                       :executor {:kind :agent :role "agents/experimenter.md"}
+                       :accepts {:supported {:type :boolean :required true}
+                                 :interpretation {:type :string :required true}}})
+      (end done {:outputs {:supported {:type :boolean :from :interpret}}})
+      (sequence-flow f1 begin hypothesis) (sequence-flow f2 hypothesis measure)
+      (sequence-flow f3 measure interpret) (sequence-flow f4 interpret done))))

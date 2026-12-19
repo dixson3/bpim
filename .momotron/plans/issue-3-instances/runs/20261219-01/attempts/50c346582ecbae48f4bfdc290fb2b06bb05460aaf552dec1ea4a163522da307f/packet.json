@@ -1,0 +1,69 @@
+{
+ "accepts": {
+  "artifacts": {
+   "type": "array"
+  },
+  "summary": {
+   "required": true,
+   "type": "string"
+  }
+ },
+ "actor": "worker",
+ "attempt": "50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f",
+ "description": null,
+ "element": "plan-task#task/do",
+ "issue": {
+  "acceptance": "Use public HTTP client and CLI against actual Podman PostgreSQL. For each Beads encoding run the parameterized checks fixture on BOTH targets. Assert separate initial readiness for lint and test, direct join claim refused, still blocked after only one success, eligible after both successes as one logical occurrence (repeated readiness gives same ID once, two concurrent claims yield only one live acquisition and completion). For each sibling failure, pass the other sibling then show the current join pin absent from ready and its direct claim refused with the plan still active. Use ordinary claim and evidence-backed completion; demonstrate immutable outcome/dispatch linkage to the invoked revision and bound step. Verify source graph, local step IDs, edge direction and binding renderings. Run native linear and adapted Momotron fixtures on both targets, preserving literal labels and source/flow/role provenance; keep unsupported original precisely refused. Exercise load/reload and invoke on historical v1 after a new v2 publication; keep earlier runs inspectable after process/service restart. Confirm effective values with two different bindings plus default-empty and same effective values under different supplied maps. Test fresh keys yield independent runs, identical-key concurrent invocation yields one receipt/one set of effects even on first process compilation, fresh keys concurrently starting the same template reuse it, changed target/plan/definition/supplied bindings conflict. A successful invocation with intentionally lost response must recover its entire original ack after actual service restart against the same DB with counts unchanged, on each target. Include local vs explicitly local qualified pin equivalence and omission of empty default vs explicitly supplied empty string as a same-key conflict. Race two valid differing bindings under one fresh key: one success, one 409, only the winner's effects and its replay. Exceed a documented aggregate render-size bound using a valid published Beads template and a legal repeated binding; no partial effects. A failed new invocation before commit leaves zero new template/run/instances/history/receipts and same-key retry succeeds. Test failed validation (including late invalid step or over-limit rendering), stale generation, role, cross-case/foreign refs, direct mutation and managed-plan authorization/gate boundaries, including a pending amendment and old plan after approval. Outcomes and readiness in another case/invocation remain unchanged. Prove reusable template identity across bindings and new template identity for a new source revision. A get-only query, historical inspection or replay creates no new work. Run locked full suite, ruff and pyright with actual dependencies; keep all #1/#2/#3 milestone 1 tests passing. A clean clone must run with only documented dependencies and Podman. No upstream or tracker modifications by the worker.",
+  "alias": "implement",
+  "description": "Implement an allowlisted owner-only keyed invocation operation using #2 authorization, generation check, per-case lock and atomic request receipts. Extend public Python client, CLI, profile/capability discovery compatibly and docs; get_definition and pinned Core show remain valid. The client supplies exact local definition and plan revision pins, one explicit target (issue-graph or process), supplied string parameter map, observed generation and caller key. Resolve provider-owned source and normalized graph from the published revision. Do not accept caller-supplied graph, compiled body, scope authority or execution state. Reject foreign or missing pins, wrong resource types/profile, unsupported target and malformed bindings as typed Problems before any partial effects. Preserve legacy cases by attaching children to an existing explicit plan pin. For managed cases require that plan is currently active and explicitly authorizes the exact formula edition (document a validated reserved list of local formula pins in the approved plan body); the new route cannot activate a draft or silently adopt a newer edition. Check current authority and generation before any receipt replay; distinguish an authorized read of a previously committed acknowledgment from a new dispatch after plan state changes. Continue enforcing #2 active-plan, acquisition, readiness and approval rules throughout child execution. Keep historical outcomes inspectable. In managed-case tests on each target, A authorizes v1 and draft B authorizes only v2. While B is pending, allow A/v1 and refuse B/v2. Acquire two A children before approval. After approval/restart permit authorized replay of A's committed ack with unchanged row counts; refuse new A invocation, B/v1 invocation and new claims on unclaimed A work. Allow ordinary non-amending completion of a still-live A grant whose prerequisites passed; refuse an amendment from its superseded base atomically. B/v2 can dispatch. In a separate rejection scenario A remains active and B remains ineligible. Verify historical evidence and absence of effects on refusal.\n\nDistinguish logical definition, immutable source edition pin, reusable process template, invocation identity, request key and individual work IDs. New invocation = new opaque ID, even with identical effective parameter values or identical arguments under a fresh key. Authorized replay in the existing case/generation/principal/operation/key namespace returns the exact original ack and never creates duplicates. Compare normalized local pins, explicit target, plan pin and supplied bindings BEFORE defaulting; changing any under the same key conflicts. Freeze definition pin and source provenance, supplied and resolved bindings (including where defaulted), plan pin, target and source-to-instance mapping. Bind solely declared string variables: required values, empty defaults, unknown/missing/wrong types rejected, single-pass literal {{name}} substitution for supported Beads title/description templates only. Braces inside values stay literal. Native role/flow/start/end and literal title semantics remain intact. Bound input and fully rendered output sizes before writing.\n\nOn issue-graph materialize instance-local work items and their directed prerequisite edges accessible via scoped reads and normal #2 discovery, claim and completion. On process compile/load a persistent reusable process-definition revision keyed by the scoped source pin and compiler profile, containing the parameterized step/flow definitions, and instantiate separate scoped process-run and per-run state referencing that exact reusable definition. A second invocation of the same pin reuses that unbound template, with distinct bound runs, step identities and histories. Use the existing #2 work scheduler and transactions for backing occurrences when appropriate. Implement meaningful process semantics rather than renaming a second copy of the graph. Each result must identify its target-specific artifacts via pinned reads. Starting from the graph ack traverse all work pins (including blocked report) and both report dependency pins to their exact instance-local endpoint IDs. Starting from two process acks follow their distinct run pins to the same compiled unbound template pin; inspect declarations, title templates, step and flow identities, each run's bound step/template mapping and the corresponding pinned inputs and outcomes. Advance exactly one run and demonstrate the other run's state and readiness and the template content/revision are unchanged. Seal generated dependency topology against public add-dependency edits involving generated endpoints, including bonding across runs; internal validated materialization creates the declared edges. Test an authorized owner trying the ordinary #2 dependency-edit route for both targets, checking unchanged dependency pins, history, receipts and readiness; keep legacy #2 edits working. Derive generated IDs server-side and isolate even identical source step names across cases and invocations. Retain all resources and receipts durably for this profile. Document explicit rejection of dynamic bonding, ephemeral work, retention controls and native parallel gateways before writing; this feature does not implement a PIM engine or Beads runtime.\n\nBuild the whole execution or reject it atomically, including any newly compiled process definition, process run, invocation, inputs, steps, edges, provenance, current/history and receipt. Avoid duplicating milestone 1 parsing and #2 state transition logic. Preserve required permissions and keep raw mutation routes closed. Ship a repeatable public-client example, fixture/target table, and record real verification in worker evidence. Update milestone 1 handoff to reference the delivered behavior and correct its fixture count. Declare all changed product files. Git integration and publication belong to operator.",
+  "title": "Bind and instantiate an edition as an issue graph or a reusable process, then exercise both through public clients"
+ },
+ "kind": "agent",
+ "namespace": "plan-task",
+ "occurrence": "0059689b54b1351107a9aa4ef48e86c2c81101aef1c7c88c42e241e83c19825c",
+ "owner": "implement",
+ "params": {
+  "run": {},
+  "task": {}
+ },
+ "pid": "plan-task",
+ "plan_notes": [
+  {
+   "id": "g1-r2-red-team-1",
+   "role": "red-team",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "Managed-plan claim after approval",
+   "text": "In checks.toml and checks.edn, acquiring lint and test leaves only report unclaimed, and its prerequisites already prevent a claim. On each target, leave a root from a second A/v1 invocation unclaimed and verify it is ready immediately before B is approved. After approval, use its current occurrence revision to check both discovery and direct claim. This isolates supersession as the reason for refusal."
+  },
+  {
+   "id": "g1-r2-red-team-2",
+   "role": "red-team",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "Single-pass binding and native literal titles",
+   "text": "The checks fixtures interpolate only titles, and linear.pim.edn has no title containing a parameter marker. Add a Beads description containing {{repo}} and supply repo as the literal {{other}} with other bound to a distinct string. Assert the rendered description is exactly {{other}}. Use a native task titled {{repo}} with repo supplied and assert the title remains exactly {{repo}}. These examples exercise the stated rendering rules on both targets."
+  },
+  {
+   "id": "g1-r2-review-1",
+   "role": "review",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "implement",
+   "text": "For each target, use an open generated occurrence and an unrelated open legacy occurrence in the same case. Try a new acyclic dependency in each direction and assert the documented refusal. At the pinned commit, workflow.add_dependency already rejects duplicates, cycles and closed dependents. These two probes isolate the generated-endpoint rule and catch an implementation that checks only the dependent."
+  }
+ ],
+ "process_run": "a58657dec2f21703888b903ebeaed3009ab82527d3f6f87a96275e3051020546",
+ "result_path": "{{momotron:run}}/attempts/50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f/result.json",
+ "result_shape": "{\"status\": \"succeeded\"|\"failed\", \"summary\": str, \"outputs\": {\u2026accepts}}",
+ "role": {
+  "path": "processes/plan-task/agents/worker.md",
+  "sha256": "7acd17ca3f110a303d3f0530776fa340062d694ab614623520f4f1d6c7c86400",
+  "text": "# Worker: one plan task\n\nYou are the worker session of a Momotron graph run. The packet names one leaf plan task\n(`issue`: alias, title, description, acceptance) and the attempt you are working on.\n\n1. Do the task in the workspace (`workspace`). Stay inside it.\n2. Write the result JSON to `result_path`:\n   `{\"status\": \"succeeded\"|\"failed\", \"summary\": \"...\", \"outputs\": {\"summary\": \"...\", \"artifacts\": [\"relative/path\", ...]}}`\n   List every file you created or changed as a workspace-relative path under `artifacts`;\n   the controller verifies each one exists and records its sha256.\n3. Do not edit the graph, close issues or answer interventions: the controller decides.\n"
+ },
+ "run_id": "20261219-01",
+ "schema": "momotron-graph-packet/1",
+ "title": "Do the plan task",
+ "upstream": {},
+ "workspace": "{{momotron:project}}"
+}

@@ -1,0 +1,47 @@
+{
+ "accepted_seq": 1,
+ "attempt": "50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f",
+ "claimant": "worker",
+ "element": "plan-task#task/do",
+ "kind": "complete",
+ "namespace": "plan-task",
+ "occurrence": "0059689b54b1351107a9aa4ef48e86c2c81101aef1c7c88c42e241e83c19825c",
+ "outputs": {
+  "artifacts": [
+   "src/bpim/instances.py",
+   "src/bpim/workflow.py",
+   "src/bpim/service.py",
+   "src/bpim/client.py",
+   "src/bpim/cli.py",
+   "tests/test_instances.py",
+   "scripts/invocation_example.py",
+   "docs/issue-3-instances.md",
+   "docs/issue-3-definitions.md"
+  ],
+  "summary": "Both Beads encodings and both targets exercise join readiness, concurrent claims and invocation receipts, sibling failures, protected topology and input pins, rendering bounds, managed-plan approval and rejection, stale grants and cross-case refusal, historical editions, process template reuse and independent run state, rollback and lost-response recovery after service restart. Native linear and adapted Momotron tasks complete through ordinary claims and evidence-backed completion. Documentation records the limits and fixture table. All 31 preceding tests and 10 new integration cases passed; Ruff and Pyright passed; example produced both target acknowledgments. A separate fresh checkout was not exercised."
+ },
+ "persisted_at": "2026-12-19T19:33:21+00:00",
+ "pid": "plan-task",
+ "process_run": "a58657dec2f21703888b903ebeaed3009ab82527d3f6f87a96275e3051020546",
+ "reason": null,
+ "result": {
+  "agent": {
+   "path": "processes/plan-task/agents/worker.md",
+   "sha256": "7acd17ca3f110a303d3f0530776fa340062d694ab614623520f4f1d6c7c86400"
+  },
+  "artifacts": {
+   "docs/issue-3-definitions.md": "59f96a486902f8ba41b36dc81b4246a8db3b92a0a6e2f872c29a167c29c79a0f",
+   "docs/issue-3-instances.md": "1121aa6751bce020a0fb72efd64f9e40b34f8ba95a64e43ba867efc53c0347dd",
+   "scripts/invocation_example.py": "cc267244a7192f07e53de0bba788285f72235cb7418f0ae835b238c549f5ee08",
+   "src/bpim/cli.py": "03f666d27ed971604506762ec816058882ed4c570016146e3ca57c6a45b7a821",
+   "src/bpim/client.py": "0baaee306090abca0631a105457f363a41475e91aef163c743e6b43a75baeb20",
+   "src/bpim/instances.py": "cecfb3fed9eb608e3b6618682b23645e27854a990fd808f94b2e5fb34383b0a1",
+   "src/bpim/service.py": "a0cc4a404189981174d920a7391eea28d83be2d2a82ac249dae2d926dc4d3067",
+   "src/bpim/workflow.py": "e5e27b872dd8a353f471e5c9dd231bd70055906f3926df4ef1e26bac5adf0b00",
+   "tests/test_instances.py": "ea9c90cb745f13cd96b0e1b8413231b435df7a72bff0ee3a1917fdd4dc8edf04"
+  },
+  "summary": "Implemented owner-only keyed invocation with atomic materialization, scoped issue graphs, reusable process definitions and independent process runs; extended public client, CLI and profile discovery. Verified 41 locked tests against disposable Podman PostgreSQL (104.30s), Ruff, Pyright, and the public example. No new dependencies or upstream/tracker changes. A separate fresh checkout was not exercised."
+ },
+ "result_sha256": "99b537202ff2cb696224b9123decfb9384bad05b8043d9bece656ac3cf71d77c",
+ "schema": "momotron-graph-pending/1"
+}

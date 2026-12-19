@@ -1,0 +1,49 @@
+{
+ "attempt": "6d592905224725919bc160d3f55c00330d8f342719a3703e1ffec3249872f81f",
+ "element": "plan-validation#round/red-team",
+ "kind": "complete",
+ "occurrence": "9d2f1cec90d57a50ee644493cb31959f0b2539b456d40dd018f09a164539a18b",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "e5b28818f2a886283c84aa60601133c4be9b7ff076872eaad769ed167d62ab7a",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "Public evidence for the two materialization targets",
+     "text": "bpim #3 asks for a materialized issue graph and a reusable process definition. Both targets could pass the readiness suite using the same occurrence rows. A cache record shared by two runs could also pass the template-identity assertion. Specify the public reads that distinguish them. Starting with the issue-graph acknowledgment, use scoped show to enumerate all three mapped work pins, including the blocked report, and traverse its two persisted dependency pins to the exact local lint and test IDs. The source graph uses prerequisite-to-dependent edges, while workflow.add_dependency stores dependent and prerequisite fields. Starting with each process acknowledgment, follow two different run pins to the same exact compiled template pin. Show parameter declarations, unbound title templates, step and flow identities on that template, then show each bound run's step-to-template mapping and outcomes. Advancing one run must leave the other run and the template unchanged. This can use the existing #2 scheduler and does not require new upstream packages."
+    },
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "Invocation identity under lost replies and competing arguments",
+     "text": "The milestone 1 handoff explicitly requires same-key invocation recovery after restart/lost reply and concurrent conflicting invocations. Revision 1 checks inspection after restart, concurrent identical requests and changed arguments, but those can each pass without exercising either required combination. For each target save the request, discard its successful response, restart the service on the same database, and replay with the same owner, generation and key. Compare the entire acknowledgment to the original captured by the harness and assert unchanged effect and receipt counts. Race two clients using the same unused key and different valid supplied maps. Require exactly one success and one 409 request-conflict, then replay the winner and verify only its effects exist. Exercise omitted versus explicit empty default on the same key, and local versus explicitly local qualified pins as an equivalent replay. docs/issue-3-definitions.md, milestone 2 handoff, and workflow.normalize_refs and WorkflowStore.workflow establish these distinctions."
+    },
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "Managed-plan transition with an invocation and a live child claim",
+     "text": "The packet names a pending amendment and an old plan after approval without specifying what happens to the existing receipt, unclaimed children and a child already acquired. The pinned #2 contract gives these different answers. workflow.is_ready checks the active plan for new claims, while workflow.complete checks the live acquisition and current prerequisites, and checks the frozen active-state base only when proposing an amendment. Add a public scenario on both targets: A authorizes edition v1, draft B authorizes only v2. While B is pending, A/v1 still works and B/v2 cannot dispatch. After approval the same owner and generation may recover the original A acknowledgment; a fresh A invocation, a B/v1 invocation and a new claim on unacquired A work must fail. A still-live A claim with satisfied prerequisites can complete without an amendment, while a first completion proposing an amendment from its superseded base must fail atomically. B/v2 can now dispatch. A separate rejection must retain A and leave B ineligible. Check old pinned evidence and no extra child, template or receipt on refusal."
+    },
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "Dynamic dependency attachment across invocations",
+     "text": "The packet requires rejection of dynamic bonding and isolation between invocations. Checking unsupported formula syntax and closed raw CRUD routes leaves an existing public write path untested. At the milestone 1 pin, workflow.add_dependency accepts two same-case occurrence IDs and can add a new blocker to any open dependent, including one already acquired. Once formula work uses those occurrences, a supported owner call could change a compiled dependency set or couple two runs. Specify how the existing operation treats generated work. Test an owner trying to attach a prerequisite from a second invocation to the first through the ordinary add-dependency route for each target. Verify the rejection and unchanged dependency pins, history, readiness and receipt counts, while the existing #2 legacy dependency-edit test still passes."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Observable failed join and late binding failure",
+     "text": "At the pin, workflow.claim returns the same 409 not-ready for a stale revision and an unmet prerequisite. For the failure case, finish the other sibling successfully, fetch the current report pin, assert it is absent from ready, then claim that exact pin while the plan remains active and verify refusal. Repeat with the sibling verdicts swapped. In the success case, demonstrate exactly one live acquisition while two workers race for the current join pin; repeated ready reads alone are advisory. For the late-validation rollback test, publish a valid small repeated Beads placeholder whose legal binding crosses a documented aggregate rendered-output limit. Malformed source already fails during milestone 1 publication and supplies no invocable pin."
+    }
+   ],
+   "verdict": "revise"
+  },
+  "status": "succeeded",
+  "summary": "Astra independent red-team review of issue-3-instances revision 1 (1e15e49112d2), against bpim #3 and milestone 1 commit 5fa24d447cc3. Verdict: revise. Four blocking findings and one nonblocking finding."
+ }
+}

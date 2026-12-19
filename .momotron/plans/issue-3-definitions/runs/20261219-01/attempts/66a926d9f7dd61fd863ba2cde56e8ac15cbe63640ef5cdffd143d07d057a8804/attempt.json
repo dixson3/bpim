@@ -1,0 +1,25 @@
+{
+ "attempt": "66a926d9f7dd61fd863ba2cde56e8ac15cbe63640ef5cdffd143d07d057a8804",
+ "element": "plan-validation#round/review",
+ "kind": "complete",
+ "occurrence": "27e9410b25998989a0cd8ac774adbc0425fe6d1d75227ec021d90688e46d94a8",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "f7561f90181cd0f03fddb092ea6dc8293be84fc23da9d6728889e9f3d090a0c8",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "publish",
+     "text": "Add two identity cases to the public HTTP fixture matrix. Under one local name, republish identical bytes and format with a different source_id and a fresh key, then check that both revisions remain readable. Under a second local name, publish the original edition and check that its returned logical ID belongs to that name. These isolate source provenance and logical definition identity from the existing v1/v2 and cross-format cases."
+    }
+   ],
+   "verdict": "accept"
+  },
+  "status": "succeeded",
+  "summary": "Astra accepts revision 1 for bpim #3 milestone 1. The plan tests publication and pinned retrieval independently of invocation. Its milestone 2 contract distinguishes a keyed replay from a deliberate new invocation and requires both materialization targets to exercise the same graph. The cited Core digest, Momotron fixture and pinned PIM parallelism limits check out."
+ }
+}

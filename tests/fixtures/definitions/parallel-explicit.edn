@@ -1,0 +1,15 @@
+;; N-37 unsupported_bpmn_construct (parallel-gateway): a known BPMN construct outside the
+;; v1 profile gets an explicit diagnostic, never unknown_form and never silent dropping.
+(pim {:format :pim/document :version 1 :role :definition :id "parallel-explicit"}
+  (namespace pp {:app process}
+    (process fork {:title "Fork"}
+      (start begin)
+      (parallel-gateway split)
+      (task a {:title "A" :executor {:kind :agent :role "worker"}})
+      (task b {:title "B" :executor {:kind :agent :role "worker"}})
+      (end done)
+      (sequence-flow f1 begin split)
+      (sequence-flow f2 split a)
+      (sequence-flow f3 split b)
+      (sequence-flow f4 a done)
+      (sequence-flow f5 b done))))

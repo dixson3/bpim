@@ -1,0 +1,12 @@
+; Momotron graph runtime: the controller role. This process is not invoked; it carries the
+; controller session's role instructions so they are pinned (path + sha256) in every run's inputs
+; like any other role, and the controller packet references the pinned copy.
+(pim {:format :pim/document :version 1 :role :definition :id "plan-controller"}
+  (namespace plan-controller {:app process}
+    (process controller {:title "Graph run controller"}
+      (start begin)
+      (task decide {:title "Drive the run through Momotron verbs"
+                    :executor {:kind :agent :role "agents/controller.md"}
+                    :accepts {:result {:type :string :required true}}})
+      (end done)
+      (sequence-flow f1 begin decide) (sequence-flow f2 decide done))))
