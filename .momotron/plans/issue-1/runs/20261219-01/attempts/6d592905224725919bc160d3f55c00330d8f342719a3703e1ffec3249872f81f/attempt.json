@@ -1,0 +1,40 @@
+{
+ "attempt": "6d592905224725919bc160d3f55c00330d8f342719a3703e1ffec3249872f81f",
+ "element": "plan-validation#round/red-team",
+ "kind": "complete",
+ "occurrence": "9d2f1cec90d57a50ee644493cb31959f0b2539b456d40dd018f09a164539a18b",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "1893988fa616e38eb29b12ef02fdef71d6c45d6a917ecb49a66682b79f72a22d",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "evidence": "The acceptance test retries an identical create and requires one scope, but never has the two authorized callers reuse the same client-supplied request identifier. A globally keyed deduplication table can pass all listed retries while returning the first caller's Casefile or suppressing the second caller's legitimate create.",
+     "minimum_fix": "Specify the principal or equivalent authorization boundary for create-request deduplication. Have both callers create with the same request identifier, verify distinct authorized Casefiles, then retry as each caller and verify each gets its own original stable ID. Define the outcome when the same caller reuses an identifier for different create parameters, if the API accepts them.",
+     "severity": "blocking",
+     "subject": "Define create-request identity across principals"
+    },
+    {
+     "disposition": "open",
+     "evidence": "The description promises consistency under provisioning failures. The restart criterion only observes completed creates. A provider that commits a scope before recording the registry and deduplication mapping could pass that test and still leave an orphan after an interrupted create.",
+     "minimum_fix": "Add a deterministic failure case after provisioning has started and before the create is complete. Retry the same request after recovery, inspect PostgreSQL for exactly one scope and its matching registry and deduplication state, and use the other caller's existing Casefile before and after recovery.",
+     "severity": "blocking",
+     "subject": "Verify recovery from a failed provisioning attempt"
+    },
+    {
+     "disposition": "open",
+     "evidence": "The plan requires a public client/CLI, but allows all integration assertions to use raw transport calls. The suite could pass even if the documented client command cannot discover or reopen a Casefile.",
+     "minimum_fix": "Drive one create, list and open sequence through the documented client entry point and reuse its returned stable ID.",
+     "severity": "nonblocking",
+     "subject": "Exercise the delivered client entry point"
+    }
+   ],
+   "verdict": "revise"
+  },
+  "status": "succeeded",
+  "summary": "Revision 1 needs explicit acceptance criteria for caller-scoped create retries and recovery from interrupted provisioning."
+ }
+}
