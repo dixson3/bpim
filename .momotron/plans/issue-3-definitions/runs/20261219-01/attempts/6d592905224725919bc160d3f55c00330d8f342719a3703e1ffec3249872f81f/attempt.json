@@ -1,0 +1,37 @@
+{
+ "attempt": "6d592905224725919bc160d3f55c00330d8f342719a3703e1ffec3249872f81f",
+ "element": "plan-validation#round/red-team",
+ "kind": "complete",
+ "occurrence": "9d2f1cec90d57a50ee644493cb31959f0b2539b456d40dd018f09a164539a18b",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "61a1327a11cea2539d713b182674a5265c3b0601fa7bc8ca22d429c729a9ff72",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "publish / acceptance 3 and 5 / edition identity",
+     "text": "The listed races and v1/v2 examples can all pass if the edition lookup uses only the source digest within a definition. The two format fixtures necessarily change bytes as well as format. Add an HTTP case that publishes identical bytes under one name with source_id A, then source_id B, using fresh keys. Require two different revisions and the same source digest. Republish A with a third key after restart and assert A's original pin, B still current and exactly two history rows. Repeat the original edition under a second local name and assert its returned ID and independent pinned read. These checks distinguish source equality, edition equality and logical definition identity without invoking anything."
+    },
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "publish / portable formula grammar / parameter declarations",
+     "text": "The plan admits required=true or a string default but gives no acceptance case for a declaration containing both. At the pinned Beads revision, internal/formula/types.go:595 rejects required=true with any default, including the empty string. An inclusive implementation would publish a purported portable definition that Beads refuses, leaving milestone 2 with competing binding rules. Specify mutually exclusive declaration modes. In both formula encodings, require rejection of required=true plus default=\"\" and acceptance of default=\"\" alone, with the empty default preserved in validate and pinned show."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "publish / provider profile and operation discovery",
+     "text": "The pinned baseline provides the keyed workflow route, but publish-definition itself is absent from service.WORKFLOW_FIELDS, workflow.OWNER_OPERATIONS and the CLI choices. Describe it as a new operation on the existing route. Also assign unknown-profile refusal to a specific participant: the five listed request fields contain no profile selector. A loader test can supply a provider advertisement with an unfamiliar profile and assert a capability error before any POST."
+    }
+   ],
+   "verdict": "revise"
+  },
+  "status": "succeeded",
+  "summary": "Astra independently reviewed milestone 1, subject revision 1 (4a54f6c3ebd39e4efa069878d5582ac5c06320c222727de3685a691978a6d1b7). The separation between publication and invocation is sound. The native chain and Momotron adaptation are feasible at the supplied pins. Revise the acceptance cases for edition identity and the portable parameter grammar before implementation."
+ }
+}
