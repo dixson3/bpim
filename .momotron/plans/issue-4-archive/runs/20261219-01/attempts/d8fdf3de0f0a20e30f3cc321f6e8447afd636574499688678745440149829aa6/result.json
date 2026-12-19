@@ -1,0 +1,21 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "fence",
+    "text": "The two named predecessor fixtures end before bpim_scopes.completion was introduced. Add a populated upgrade fixture from the pinned delivery baseline containing a completed attempt, its keyed receipt and a non-head process-run revision. Compare those records before and after the production migration. This would exercise baseline capture on records that the two earlier schemas could not contain."
+   },
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "retire",
+    "text": "Extend the mid-purge rollback assertion to read the registered live blob through its source storage locator and compare the bytes with the fixture. SQL rollback restores rows and references, but cannot undo a filesystem unlink. If physical deletion is deferred until commit, also exercise cleanup retry after restart and verify that B's copy or shared reference and A's immutable archive remain readable."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "GPT-6.2 Astra (codex/gpt-6.2-astra) independently reviewed revision 3, subject e4f95a39137e2eb0651a4d03c02f2804a1173c6c4d56fcad8056d87627620051, against bpim#4, pim#124 and the delivery source. Accept. The dependencies are acyclic, and each stage can recreate its prerequisites. The proposed PostgreSQL and public API checks cover both seal race orders, independent case progress, the two-run restore, private receipt recovery and conditional purge after restart. This verdict assesses the plan and its executable acceptance criteria. Two nonblocking test notes follow."
+}
