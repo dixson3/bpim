@@ -1,0 +1,47 @@
+; Momotron graph runtime: plan validation. `validate` is invoked once per validation attempt with
+; the planning epic as owner (hook "validation"); its `rounds` occurrence owns a bounded series of
+; `round` runs (pim run repeat, ADR 0018), one per plan revision digest. Each round has an
+; independent reviewer and red-team on the same digest, a bundled findings check and a gateway.
+(pim {:format :pim/document :version 1 :role :definition :id "plan-validation"}
+  (namespace plan-validation {:app process}
+    (process validate
+      {:title "Validate a plan revision"
+       :description "Repeat independent review rounds until a revision is accepted or the bound is spent."}
+      (start begin)
+      (task rounds
+        {:title "Review rounds"
+         :executor {:kind :observer}
+         :repeat {:max_rounds 3 :independent true}})
+      (end accepted {:outputs {:subject {:type :string :from :rounds}}})
+      (end exhausted {:result :exception})
+      (sequence-flow f1 begin rounds)
+      (sequence-flow f2 rounds accepted))
+    (process round
+      {:title "One validation round"
+       :description "Reviewer and red-team review the same plan digest; the findings check routes the round."}
+      (start begin)
+      (task review
+        {:title "Review dependencies, criteria and consistency"
+         :executor {:kind :agent :role "agents/reviewer.md"}
+         :accepts {:verdict {:type :string :required true}
+                   :findings {:type :array :required true}}})
+      (task red-team
+        {:title "Challenge the same revision"
+         :executor {:kind :agent :role "agents/red-team.md"}
+         :accepts {:verdict {:type :string :required true}
+                   :findings {:type :array :required true}}})
+      (task check
+        {:title "Every finding carries a subject, a severity and a disposition"
+         :executor {:kind :tool :tool "findings-check" :args {:findings "{param:findings}"}}
+         :rework {:max_cycles 0}})
+      (exclusive-gateway decide {:title "Accept, revise or exception?" :outcomes [:accept :revise :exception] :default :exception})
+      (end accept {:outputs {:verdict {:type :string :from :check}}})
+      (end revise {:outputs {:verdict {:type :string :from :check}}})
+      (end exception {:result :exception})
+      (sequence-flow f1 begin review)
+      (sequence-flow f2 review red-team)
+      (sequence-flow f3 red-team check)
+      (sequence-flow f4 check decide)
+      (sequence-flow f5 decide accept {:outcome :accept})
+      (sequence-flow f6 decide revise {:outcome :revise})
+      (sequence-flow f7 decide exception {:outcome :exception}))))

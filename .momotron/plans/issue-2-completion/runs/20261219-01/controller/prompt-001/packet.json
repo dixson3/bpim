@@ -1,0 +1,96 @@
+{
+ "allowed_verbs": [
+  "controller-step",
+  "dispatch",
+  "close",
+  "observe"
+ ],
+ "heartbeat": "runs/20261219-01/controller.json",
+ "kind": "controller",
+ "plan": "issue-2-completion",
+ "plan_dir": "{{momotron:plan}}",
+ "prompt_id": "prompt-001",
+ "role": {
+  "path": "processes/plan-controller/agents/controller.md",
+  "sha256": "ed702e0d0ec34a657e9968cc3df85f1ead7a6b7b844510a8310f9ac2fa07389c",
+  "text": "# Controller: one graph run\n\nYou are the controller session of a Momotron graph run: the only execution decision maker.\nEvery graph mutation goes through the Momotron verbs listed in the controller packet\n(`verbs`); never call pim, edit the run directory or do task work yourself.\n\nLoop:\n\n1. Run `verbs.step` (`momotron graph controller-step`). It returns one JSON envelope.\n2. On `result: work-ready`, act on its `decision`:\n   - `action: dispatch` \u2014 run `verbs.dispatch` with `{attempt}` replaced by `decision.attempt`.\n     Momotron prompts the worker session with that attempt's packet and accepts its reply.\n   - `action: close` \u2014 run `verbs.close` with `{owner}` replaced by `decision.owner` (the guarded\n     close; pim refuses it while a sealed hook is unsatisfied).\n   Then go back to 1.\n3. On `result: completed`, stop and report `completed`.\n4. On `result: blocked-human`, stop. Report each open request (`interventions[].request_id`,\n   `generation`, `reason`, `options`). Do not answer them: only the operator does.\n5. On `result: in-progress` or an error, stop and report the envelope.\n\nEach verb is one bounded, idempotent step. If a verb fails, rerunning it is safe; a later\n`controller-step` resumes the same attempts.\n"
+ },
+ "run_dir": "runs/20261219-01",
+ "run_id": "20261219-01",
+ "schema": "momotron-graph-controller-packet/1",
+ "sessions": {
+  "controller": "momo-issue-2-completion-20261219-01-controller-05f0eb0b4bbb3f5b",
+  "worker": "momo-issue-2-completion-20261219-01-worker-26b7533100d7ec8f"
+ },
+ "state_sha256": "11476ef0028a01ba94061851eecee357315dbfdb740762ccdec7f298c435bee6",
+ "store": "edn:runs/20261219-01/store/store.edn",
+ "verbs": {
+  "close": [
+   "{{momotron:python}}",
+   "{{momotron:skill}}/scripts/momotron.py",
+   "graph",
+   "close",
+   "{{momotron:plan}}",
+   "--run",
+   "20261219-01",
+   "--project",
+   "{{momotron:project}}",
+   "--workspace",
+   "{{momotron:project}}",
+   "--acpx-agent",
+   "pi",
+   "--model",
+   "magpie/codex/gpt-6.2-sol",
+   "--owner",
+   "{owner}"
+  ],
+  "dispatch": [
+   "{{momotron:python}}",
+   "{{momotron:skill}}/scripts/momotron.py",
+   "graph",
+   "dispatch",
+   "{{momotron:plan}}",
+   "--run",
+   "20261219-01",
+   "--project",
+   "{{momotron:project}}",
+   "--workspace",
+   "{{momotron:project}}",
+   "--acpx-agent",
+   "pi",
+   "--model",
+   "magpie/codex/gpt-6.2-sol",
+   "--attempt",
+   "{attempt}"
+  ],
+  "observe": [
+   "{{momotron:python}}",
+   "{{momotron:skill}}/scripts/momotron.py",
+   "graph",
+   "observe",
+   "{{momotron:plan}}",
+   "--run",
+   "20261219-01",
+   "--project",
+   "{{momotron:project}}"
+  ],
+  "step": [
+   "{{momotron:python}}",
+   "{{momotron:skill}}/scripts/momotron.py",
+   "graph",
+   "controller-step",
+   "{{momotron:plan}}",
+   "--run",
+   "20261219-01",
+   "--project",
+   "{{momotron:project}}",
+   "--workspace",
+   "{{momotron:project}}",
+   "--acpx-agent",
+   "pi",
+   "--model",
+   "magpie/codex/gpt-6.2-sol"
+  ]
+ },
+ "workspace": "{{momotron:project}}"
+}

@@ -37,6 +37,115 @@ class Client:
             "GET", f"{self.base_url}/bpim/v1/casefiles/{quote(case_id, safe='')}"
         )
 
+    def candidates(self):
+        return self.request("GET", f"{self.base_url}/bpim/v1/candidates")
+
+    def ready(self, case):
+        path = quote(case["id"], safe="")
+        return self.request("GET", f"{self.base_url}/bpim/v1/casefiles/{path}/ready")
+
+    def workflow(self, case, operation, request_id, /, **arguments):
+        path = quote(case["id"], safe="")
+        operation = quote(operation, safe="")
+        return self.request(
+            "POST",
+            f"{self.base_url}/bpim/v1/casefiles/{path}/workflow/{operation}",
+            headers={"Idempotency-Key": request_id},
+            json={**arguments, "generation": case["generation"]},
+        )
+
+    def grant_worker(self, case, request_id, worker):
+        return self.workflow(case, "grant-worker", request_id, worker=worker)
+
+    def put_revision(self, case, request_id, resource_id, kind, body):
+        return self.workflow(
+            case, "put-revision", request_id, id=resource_id, kind=kind, body=body
+        )
+
+    def create_occurrence(self, case, request_id, resource_id, plan, inputs, guidance):
+        return self.workflow(
+            case,
+            "create-occurrence",
+            request_id,
+            id=resource_id,
+            plan=plan,
+            inputs=inputs,
+            guidance=guidance,
+        )
+
+    def add_dependency(self, case, request_id, dependent, prerequisite):
+        return self.workflow(
+            case,
+            "add-dependency",
+            request_id,
+            dependent=dependent,
+            prerequisite=prerequisite,
+        )
+
+    def claim(self, case, request_id, occurrence, duration_seconds):
+        return self.workflow(
+            case,
+            "claim",
+            request_id,
+            occurrence=occurrence,
+            duration_seconds=duration_seconds,
+        )
+
+    def heartbeat(self, case, request_id, occurrence_id, grant, duration_seconds):
+        return self.workflow(
+            case,
+            "heartbeat",
+            request_id,
+            occurrence_id=occurrence_id,
+            attempt_id=grant["attempt"]["id"],
+            token=grant["token"],
+            duration_seconds=duration_seconds,
+        )
+
+    def release(self, case, request_id, occurrence_id, grant):
+        return self.workflow(
+            case,
+            "release",
+            request_id,
+            occurrence_id=occurrence_id,
+            attempt_id=grant["attempt"]["id"],
+            token=grant["token"],
+        )
+
+    def configure_policy(self, case, request_id, gates, plan_gate, legacy_base=None):
+        return self.workflow(
+            case,
+            "configure-policy",
+            request_id,
+            gates=gates,
+            plan_gate=plan_gate,
+            legacy_base=legacy_base,
+        )
+
+    def propose_plan(self, case, request_id, base, plan):
+        return self.workflow(case, "propose-plan", request_id, base=base, plan=plan)
+
+    def decide_plan(self, case, request_id, proposal, base, decision):
+        return self.workflow(
+            case,
+            "decide-plan",
+            request_id,
+            proposal=proposal,
+            base=base,
+            decision=decision,
+        )
+
+    def complete(self, case, request_id, occurrence_id, grant, submission):
+        return self.workflow(
+            case,
+            "complete",
+            request_id,
+            occurrence_id=occurrence_id,
+            attempt_id=grant["attempt"]["id"],
+            token=grant["token"],
+            submission=submission,
+        )
+
     def show(self, case, ref):
         address = case["address"]
         # Resolve only local references and references qualified to this opened scope.

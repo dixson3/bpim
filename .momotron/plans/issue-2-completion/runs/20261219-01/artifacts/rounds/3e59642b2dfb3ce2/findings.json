@@ -1,0 +1,38 @@
+{
+ "reviews": [
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "Require the retest to wait for the fix and test its recorded commit. Criteria 2, 3 and 5 allow approval to make both obligations ready together. A sequential example could then pass by choosing the fix first. In src/bpim/workflow.py:117, :139, :177 and :227, only an explicit prerequisite blocks an open occurrence and claim freezes its input pins. Add a public-client assertion immediately after approval that the fix is eligible and the retest cannot be claimed. After successful fix completion, verify that exactly one retest becomes eligible and that its dispatch or immutable evidence link identifies the fix's actual commit. A failed fix must leave the retest blocked."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Exercise rollback of the approval transaction. Criterion 5's rollback assertions cover completion. Use the existing pre-commit failure hook in WorkflowStore.workflow for an approval key and verify that the proposal stays pending, the old plan stays active and successor readiness is unchanged. Retry with the same key and verify one decision and one activation."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Exercise a designated human whose only case role is gate approver. The current lock_case in src/bpim/workflow.py:61 rejects every principal outside ownership and worker membership. Use a separately authenticated approver with neither role to demonstrate that the new gate grant permits a decision without conferring claim or setup authority."
+    }
+   ],
+   "role": "red-team",
+   "verdict": "revise"
+  },
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "Add a lost-response test for the approval operation itself. After approval changes the active pin, retry the original authorized request with the same key and generation. Assert the original acknowledgment, one decision, and one set of enabled obligations. Separately submit a fresh decision against the superseded base and assert refusal. This distinguishes durable keyed replay from stale-base validation for a new decision."
+    }
+   ],
+   "role": "review",
+   "verdict": "accept"
+  }
+ ],
+ "round": "3e59642b2dfb3ce29ce5c4e2ceb5ca80934fe8a7a1a9f8e12ce66e7e936bf086"
+}

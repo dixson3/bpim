@@ -1,0 +1,15 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "implement",
+    "text": "Give the handoff test two distinct assertions after B claims. If A retries its successful release with the original key and arguments, A receives the original acknowledgment. If A sends a fresh release key with the old acquisition token, the operation is refused. Check B\u2019s acquisition and deadline after both calls. Both cases follow from the stated replay and fencing guarantees, but checking only that B keeps its lease could miss a lost release acknowledgment."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "Astra accepts revision 3. At BDP 8d9cab6, Core supplies revision pins and prohibits duplicate effects on keyed retries. The opt-in Issue policy and format8 Callable tests demonstrate selected dependency checks and durable result replay. The plan correctly assigns acquisition fencing, authorization and replay policy to bpim, with PostgreSQL enforcing history, atomic writes and case serialization. Milestone 1 can exercise claims, expiry and handoff through its public APIs while leaving completion and amendment implementation to milestone 2."
+}

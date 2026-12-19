@@ -1,0 +1,24 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "blocking",
+    "subject": "Require the retest to wait for the fix and test its recorded commit. Criteria 2, 3 and 5 allow approval to make both obligations ready together. A sequential example could then pass by choosing the fix first. In src/bpim/workflow.py:117, :139, :177 and :227, only an explicit prerequisite blocks an open occurrence and claim freezes its input pins. Add a public-client assertion immediately after approval that the fix is eligible and the retest cannot be claimed. After successful fix completion, verify that exactly one retest becomes eligible and that its dispatch or immutable evidence link identifies the fix's actual commit. A failed fix must leave the retest blocked."
+   },
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "Exercise rollback of the approval transaction. Criterion 5's rollback assertions cover completion. Use the existing pre-commit failure hook in WorkflowStore.workflow for an approval key and verify that the proposal stays pending, the old plan stays active and successor readiness is unchanged. Retry with the same key and verify one decision and one activation."
+   },
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "Exercise a designated human whose only case role is gate approver. The current lock_case in src/bpim/workflow.py:61 rejects every principal outside ownership and worker membership. Use a separately authenticated approver with neither role to demonstrate that the new gate grant permits a decision without conferring claim or setup authority."
+   }
+  ],
+  "verdict": "revise"
+ },
+ "status": "succeeded",
+ "summary": "Independent red-team review by GPT-6.2 Astra. Verdict: revise. I agree with the decision to use BDP Core pins and keyed-call semantics and implement Casefile completion, evidence and approval in the Python provider. The existing case-row lock, retained revisions, transaction receipts and PostgreSQL test harness support the design. The blocking gap is the handoff from an accepted fix to its retest."
+}

@@ -1,0 +1,35 @@
+{
+ "reviews": [
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "implement",
+     "text": "Issue #2 asks to exercise both expiry and handoff. Every handoff scenario in the acceptance criteria starts by expiring the lease. A service with no way to relinquish or transfer live work would pass them all. The Casefile design linked from the README describes transferring an attempt, and the pinned Issue descriptor exposes releaseIssue with an optional assignee check, which cannot distinguish two acquisitions by the same principal (issue.lumen lines 478\u2013487). Specify the public handoff operation or release-and-claim sequence. Exercise it over HTTP while the original lease is still live: A hands work to B, B receives a fresh acquisition, and a delayed request using A\u2019s token cannot release or extend B\u2019s lease. Keep the existing timeout recovery test as a separate case."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "Extend the planned generation-change fixture to retry a lost claim response. The #1 address contains the scope ID and the registry stores generation separately (src/bpim/store.py lines 42\u201347 and 81). If the server derives the request\u2019s generation only from the current registry row, an old HTTP retry can miss its original receipt and look like a new claim. Have the client retain its observed generation with the request key, or use an equivalently generation-bound endpoint. After rolling the generation, assert that the old request neither acquires work nor reveals the old token."
+    }
+   ],
+   "role": "red-team",
+   "verdict": "revise"
+  },
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "For the heartbeat lock-order test, hold the case lock in a separate PostgreSQL transaction and confirm that the HTTP heartbeat is waiting on that lock before the stored deadline. Release the lock after the database clock passes the deadline, then assert refusal and an unchanged deadline. This distinguishes a post-lock expiry check from one that uses the transaction start time."
+    }
+   ],
+   "role": "review",
+   "verdict": "accept"
+  }
+ ],
+ "round": "e21f2fdd9498d6d8638bd9a9735f01059374455f5dfc96047caf692c70ddbbff"
+}

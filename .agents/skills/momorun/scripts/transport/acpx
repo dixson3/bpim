@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# The worker's structured response is delivered through its attempt file. Emit
+# only the command status to Momotron's archive for a controller or worker turn.
+for argument in "$@"; do
+    if [[ $argument == prompt ]]; then
+        status=0
+        "$MOMORUN_ACPX" "$@" >/dev/null 2>&1 || status=$?
+        echo "acpx prompt exit $status"
+        exit "$status"
+    fi
+done
+exec "$MOMORUN_ACPX" "$@"

@@ -1,0 +1,49 @@
+{
+ "accepted_seq": 1,
+ "attempt": "50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f",
+ "claimant": "worker",
+ "element": "plan-task#task/do",
+ "kind": "complete",
+ "namespace": "plan-task",
+ "occurrence": "0059689b54b1351107a9aa4ef48e86c2c81101aef1c7c88c42e241e83c19825c",
+ "outputs": {
+  "artifacts": [
+   "README.md",
+   "docs/issue-2-provider.md",
+   "src/bpim/cli.py",
+   "src/bpim/client.py",
+   "src/bpim/service.py",
+   "src/bpim/store.py",
+   "src/bpim/workflow.py",
+   "tests/test_workflow.py",
+   "tests/test_completion.py",
+   "scripts/completion_example.py"
+  ],
+  "summary": "The existing case-row transaction now serializes completion against dependency insertion and retains the normalized submission, original acknowledgment, immutable outcome/evidence and successor obligations in the same commit as occurrence closure and lease retirement. Completion replays with matching original or fresh keys survive expiry and restart. Managed plan policy protects initial and subsequent activation, freezes gate/base/proposal identity, allows only designated configured humans to approve required gates, and explicitly supports ungated activation. Legacy cases remain operational until the owner adopts policy; adoption preserves prior dispatches and can only adopt an already enabled legacy plan. Failed prerequisites keep retest blocked, and the retest dispatch pins the successful fix outcome and its resulting Git commit. Podman-backed HTTP tests exercised both lock orders with observed PostgreSQL waiters, overlapping identical completions with distinct keys, rollback and retry of completion and approval, lost response, stale proofs/generation/base, gate-specific refusal, rejected and ungated amendments, prior-schema initialization and closed Core/package mutation paths. The real failing and passing temporary Git integration fixture preserves both tested commits and separate command evidence. Verification: uv run --locked pytest (11 passed in 58.30s, including the issue #1 and milestone-1 tests); pyright src/bpim tests scripts/completion_example.py (0 errors, warnings or informations); ruff check src/bpim tests scripts/completion_example.py (passed); git diff --check (passed). The standalone public-client example ran successfully against a fresh Podman PostgreSQL service, recording failing commit 4b79aefbc81ed4261c9fa67138d5fe053dc09f49 and passing retest commit d2af211f3b185f72ddf794b257e7490c957936fe. No product commits, graph edits or issue closure were performed."
+ },
+ "persisted_at": "2026-12-19T18:07:55+00:00",
+ "pid": "plan-task",
+ "process_run": "0ae3669f32f8e818500252296173bebe645f92de72c4f8d1ffdb4a06452acf0d",
+ "reason": null,
+ "result": {
+  "agent": {
+   "path": "processes/plan-task/agents/worker.md",
+   "sha256": "7acd17ca3f110a303d3f0530776fa340062d694ab614623520f4f1d6c7c86400"
+  },
+  "artifacts": {
+   "README.md": "90f3552ff3f9195922041f71c93f2a460b48266be216b732d35609e2a439b57a",
+   "docs/issue-2-provider.md": "a43e5efde02a00eff4297842a7f366b7277b287abca04d2a899fcf36d5639d12",
+   "scripts/completion_example.py": "a46505e0c97898ea4d4c8e19f0da82263a57c3bca192bd32dcff7d11d3b87b62",
+   "src/bpim/cli.py": "5dd63be4a8c7052fc67f2f08c11f2cfaf0c1aa56b7f70863b1d267054513f83d",
+   "src/bpim/client.py": "fe7ebdc27edb917ab102ca8f03468d0bfab2719f1125c7398e966f03e992764f",
+   "src/bpim/service.py": "ccf076e9eb4f554e44f1ee71db777fc9ad57fc525170a61daff103e20a475e63",
+   "src/bpim/store.py": "cbc8ffc3beb0bf91b5a42d73a9d2aec8b1efd596a495438d955b90584fa709b4",
+   "src/bpim/workflow.py": "c9bf6ae1293f93c6902f7ad081735cf2b81311fe3feb00071ecba2e54da920e7",
+   "tests/test_completion.py": "aba207e5cec8b696a835acaa4a40995cca9a5147be641dfa703cfbddfd2d1a0a",
+   "tests/test_workflow.py": "953ec3cde93fc401f7ee0eec8c9bd7d450062dae292900947b172fbe367920ec"
+  },
+  "summary": "Implemented issue #2 milestone 2: transactional completion, immutable evidence and attempt-specific replay, versioned active-plan policy, gate-authorized proposal decisions, and ordered fix/retest obligations with commit fencing. All requested verification passed; product changes remain in the workspace for operator integration."
+ },
+ "result_sha256": "2f7d093f935c7193100676b6d15d61ed10b01f3ecf016561624ad3c0151b1c37",
+ "schema": "momotron-graph-pending/1"
+}

@@ -1,0 +1,15 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "implement",
+    "text": "For the heartbeat lock-order test, hold the case lock in a separate PostgreSQL transaction and confirm that the HTTP heartbeat is waiting on that lock before the stored deadline. Release the lock after the database clock passes the deadline, then assert refusal and an unchanged deadline. This distinguishes a post-lock expiry check from one that uses the transaction start time."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "Astra accepts revision 2. Keep BDP Core unchanged. bpim defines the scoped workflow operations and authorization rules, and its PostgreSQL provider enforces them transactionally. At BDP 8d9cab6, Core keyed calls prevent duplicate effects, Issue claim and heartbeat lack an acquisition token, and the optional Callable and Issue implementations demonstrate replay, rollback and dependency checks. bpim #1 already has authenticated HTTP, PostgreSQL transactions and a restartable service fixture. The milestone can be implemented and tested on those paths. Completion and amendment require a design decision here and implementation in milestone 2."
+}

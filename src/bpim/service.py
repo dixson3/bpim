@@ -1,6 +1,7 @@
 import hmac
 import json
 import os
+import re
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -14,6 +15,7 @@ from starlette.routing import Route
 
 from bpim import BDP_REVISION
 from bpim.store import ProvisioningFailure, RequestConflict, Store
+from bpim.workflow import WorkflowError, WorkflowStore
 
 
 def problem(status, code, title, retry="never"):
@@ -53,7 +55,153 @@ def accepts_json(header):
     return False
 
 
-def make_app(store, credentials):
+def text_value(value, maximum=200):
+    return isinstance(value, str) and 0 < len(value) <= maximum and "\x00" not in value
+
+
+def local_id(value):
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}", value) is not None
+    )
+
+
+def pin(value):
+    return (
+        isinstance(value, dict)
+        and set(value) in ({"id", "rev"}, {"id", "rev", "scope"})
+        and (local_id(value["id"]) or internal_id(value["id"]))
+        and text_value(value["rev"])
+        and ("scope" not in value or text_value(value["scope"], 2000))
+    )
+
+
+def pins(value):
+    return isinstance(value, list) and all(pin(ref) for ref in value)
+
+
+def duration(value):
+    return type(value) is int and 1 <= value <= 3600
+
+
+def acquisition_id(value):
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"attempt/[a-f0-9-]{36}", value) is not None
+    )
+
+
+def internal_id(value):
+    return isinstance(value, str) and (
+        value == "workflow/active-plan"
+        or re.fullmatch(r"(?:proposal|evidence)/[a-f0-9-]{36}", value) is not None
+    )
+
+
+def amendment(value):
+    return value is None or (
+        isinstance(value, dict)
+        and set(value) == {"plan", "fix", "retest"}
+        and pin(value["plan"])
+        and local_id(value["fix"])
+        and local_id(value["retest"])
+    )
+
+
+def submission(value):
+    return (
+        isinstance(value, dict)
+        and set(value) == {"verdict", "commit", "evidence", "refs", "amendment"}
+        and value["verdict"] in ("passed", "failed")
+        and isinstance(value["commit"], str)
+        and re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", value["commit"]) is not None
+        and isinstance(value["evidence"], dict)
+        and pins(value["refs"])
+        and amendment(value["amendment"])
+        and (value["amendment"] is None or value["verdict"] == "failed")
+    )
+
+
+def gate(value):
+    return (
+        isinstance(value, dict)
+        and set(value) == {"required", "approvers"}
+        and type(value["required"]) is bool
+        and isinstance(value["approvers"], list)
+        and all(text_value(name) for name in value["approvers"])
+        and (not value["required"] or bool(value["approvers"]))
+        and len(set(value["approvers"])) == len(value["approvers"])
+    )
+
+
+def gates(value):
+    return (
+        isinstance(value, dict)
+        and bool(value)
+        and all(local_id(name) and gate(policy) for name, policy in value.items())
+    )
+
+
+LEASE_FIELDS = {
+    "occurrence_id": local_id,
+    "attempt_id": acquisition_id,
+    "token": text_value,
+}
+WORKFLOW_FIELDS = {
+    "grant-worker": {"worker": text_value},
+    "put-revision": {
+        "id": local_id,
+        "kind": lambda value: value in ("plan", "input", "guidance"),
+        "body": lambda value: isinstance(value, dict),
+    },
+    "create-occurrence": {
+        "id": local_id,
+        "plan": pin,
+        "inputs": pins,
+        "guidance": pins,
+    },
+    "add-dependency": {"dependent": local_id, "prerequisite": local_id},
+    "claim": {"occurrence": pin, "duration_seconds": duration},
+    "heartbeat": {**LEASE_FIELDS, "duration_seconds": duration},
+    "release": LEASE_FIELDS,
+    "complete": {**LEASE_FIELDS, "submission": submission},
+    "configure-policy": {
+        "gates": gates,
+        "plan_gate": local_id,
+        "legacy_base": lambda value: value is None or pin(value),
+    },
+    "propose-plan": {"base": pin, "plan": pin},
+    "decide-plan": {
+        "base": pin,
+        "proposal": pin,
+        "decision": lambda value: value in ("approve", "reject"),
+    },
+}
+
+
+def valid_json(value):
+    # PostgreSQL JSONB requires finite JSON numbers and valid Unicode without NUL.
+    if isinstance(value, str):
+        return "\x00" not in value
+    if isinstance(value, dict):
+        return all(valid_json(key) and valid_json(item) for key, item in value.items())
+    if isinstance(value, list):
+        return all(valid_json(item) for item in value)
+    return True
+
+
+def workflow_problem(exc):
+    if exc.status == 404:
+        return missing()
+    return problem(
+        exc.status,
+        exc.code,
+        exc.code.replace("-", " "),
+        "after-delay" if exc.status == 503 else "never",
+    )
+
+
+def make_app(store, credentials, humans=()):
     if not credentials or any(
         not isinstance(p, str)
         or not p
@@ -65,6 +213,11 @@ def make_app(store, credentials):
         raise ValueError("Configure nonempty principal names and ASCII bearer tokens")
     if len(set(credentials.values())) != len(credentials):
         raise ValueError("Each principal must have a distinct token")
+    if not isinstance(humans, (list, tuple)) or any(
+        not isinstance(name, str) or name not in credentials for name in humans
+    ):
+        raise ValueError("Configure BPIM_HUMANS as a list of authenticated principals")
+    workflow = WorkflowStore(store, credentials, humans)
 
     def authenticate(request):
         scheme, _, token = request.headers.get("Authorization", "").partition(" ")
@@ -115,14 +268,77 @@ def make_app(store, credentials):
         principal = authenticate(request)
         if principal is None:
             return unauthorized()
-        return JSONResponse(store.list(principal))
+        return JSONResponse(store.list(principal, principal in humans))
 
     def open_case(request):
         principal = authenticate(request)
         if principal is None:
             return unauthorized()
-        result = store.open(principal, request.path_params["case_id"])
+        result = store.open(
+            principal, request.path_params["case_id"], principal in humans
+        )
         return JSONResponse(result) if result else missing()
+
+    def candidates(request):
+        principal = authenticate(request)
+        if principal is None:
+            return unauthorized()
+        return JSONResponse(workflow.candidates(principal))
+
+    def ready(request):
+        principal = authenticate(request)
+        if principal is None:
+            return unauthorized()
+        try:
+            return JSONResponse(
+                workflow.ready(principal, request.path_params["case_id"])
+            )
+        except WorkflowError as exc:
+            return workflow_problem(exc)
+
+    async def mutate(request):
+        principal = authenticate(request)
+        if principal is None:
+            return unauthorized()
+        operation = request.path_params["operation"]
+        if operation not in WORKFLOW_FIELDS:
+            return missing()
+        fields = WORKFLOW_FIELDS[operation]
+        key = request.headers.get("Idempotency-Key")
+        try:
+            data = await request.json()
+            json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
+            if not valid_json(data):
+                raise ValueError
+        except ValueError, UnicodeError, RecursionError:
+            return problem(400, "malformed-request", "Expected valid JSON object")
+        if (
+            not text_value(key)
+            or not isinstance(data, dict)
+            or set(data) != {"generation", *fields}
+            or type(data["generation"]) is not int
+            or data["generation"] <= 0
+            or not all(check(data[name]) for name, check in fields.items())
+            or (
+                operation == "configure-policy"
+                and data["plan_gate"] not in data["gates"]
+            )
+        ):
+            return problem(400, "invalid-parameter", "Invalid workflow parameters")
+        generation = data.pop("generation")
+        try:
+            result = await run_in_threadpool(
+                workflow.workflow,
+                principal,
+                request.path_params["case_id"],
+                generation,
+                operation,
+                key,
+                data,
+            )
+        except WorkflowError as exc:
+            return workflow_problem(exc)
+        return JSONResponse(result)
 
     def show(request):
         principal = authenticate(request)
@@ -140,6 +356,7 @@ def make_app(store, credentials):
             request.path_params["scope_id"],
             request.path_params["resource_id"],
             query.get("revision"),
+            principal in humans,
         )
         if result is None:
             return missing()
@@ -164,6 +381,13 @@ def make_app(store, credentials):
             Route("/bpim/v1/casefiles", create, methods=["POST"]),
             Route("/bpim/v1/casefiles", list_cases),
             Route("/bpim/v1/casefiles/{case_id}", open_case),
+            Route("/bpim/v1/candidates", candidates),
+            Route("/bpim/v1/casefiles/{case_id}/ready", ready),
+            Route(
+                "/bpim/v1/casefiles/{case_id}/workflow/{operation}",
+                mutate,
+                methods=["POST"],
+            ),
             Route("/scopes/{scope_id}/{resource_id:path}", show),
         ],
         lifespan=lifespan,
@@ -204,7 +428,8 @@ def main():
         ) from exc
     if not isinstance(credentials, dict):
         raise SystemExit("BPIM_CREDENTIALS must be a JSON principal-to-token object")
-    app = make_app(store, credentials)
+    humans = json.loads(os.getenv("BPIM_HUMANS", "[]"))
+    app = make_app(store, credentials, humans)
     uvicorn.run(
         app,
         host=os.getenv("BPIM_HOST", "127.0.0.1"),

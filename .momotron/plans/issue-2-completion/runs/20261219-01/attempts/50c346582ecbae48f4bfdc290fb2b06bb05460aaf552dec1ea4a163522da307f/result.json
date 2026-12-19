@@ -1,0 +1,19 @@
+{
+ "outputs": {
+  "artifacts": [
+   "README.md",
+   "docs/issue-2-provider.md",
+   "src/bpim/cli.py",
+   "src/bpim/client.py",
+   "src/bpim/service.py",
+   "src/bpim/store.py",
+   "src/bpim/workflow.py",
+   "tests/test_workflow.py",
+   "tests/test_completion.py",
+   "scripts/completion_example.py"
+  ],
+  "summary": "The existing case-row transaction now serializes completion against dependency insertion and retains the normalized submission, original acknowledgment, immutable outcome/evidence and successor obligations in the same commit as occurrence closure and lease retirement. Completion replays with matching original or fresh keys survive expiry and restart. Managed plan policy protects initial and subsequent activation, freezes gate/base/proposal identity, allows only designated configured humans to approve required gates, and explicitly supports ungated activation. Legacy cases remain operational until the owner adopts policy; adoption preserves prior dispatches and can only adopt an already enabled legacy plan. Failed prerequisites keep retest blocked, and the retest dispatch pins the successful fix outcome and its resulting Git commit. Podman-backed HTTP tests exercised both lock orders with observed PostgreSQL waiters, overlapping identical completions with distinct keys, rollback and retry of completion and approval, lost response, stale proofs/generation/base, gate-specific refusal, rejected and ungated amendments, prior-schema initialization and closed Core/package mutation paths. The real failing and passing temporary Git integration fixture preserves both tested commits and separate command evidence. Verification: uv run --locked pytest (11 passed in 58.30s, including the issue #1 and milestone-1 tests); pyright src/bpim tests scripts/completion_example.py (0 errors, warnings or informations); ruff check src/bpim tests scripts/completion_example.py (passed); git diff --check (passed). The standalone public-client example ran successfully against a fresh Podman PostgreSQL service, recording failing commit 4b79aefbc81ed4261c9fa67138d5fe053dc09f49 and passing retest commit d2af211f3b185f72ddf794b257e7490c957936fe. No product commits, graph edits or issue closure were performed."
+ },
+ "status": "succeeded",
+ "summary": "Implemented issue #2 milestone 2: transactional completion, immutable evidence and attempt-specific replay, versioned active-plan policy, gate-authorized proposal decisions, and ordered fix/retest obligations with commit fencing. All requested verification passed; product changes remain in the workspace for operator integration."
+}

@@ -1,0 +1,69 @@
+{
+ "accepts": {
+  "artifacts": {
+   "type": "array"
+  },
+  "summary": {
+   "required": true,
+   "type": "string"
+  }
+ },
+ "actor": "worker",
+ "attempt": "50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f",
+ "description": null,
+ "element": "plan-task#task/do",
+ "issue": {
+  "acceptance": "(1) Worker supplies current grant, observed generation and immutable submission data. Under the common case lock authenticate and validate scope, role, generation, exact occurrence/attempt/worker/token and current blockers. For first acceptance check lease expiry using DB time after the lock. Persist accepted normalized submission and original ack uniquely per scope/generation/attempt, in one transaction with immutable outcome, deciding evidence, revision-pinned links, successor obligations, occurrence state, and lease retirement. Use prepared locally validated refs, reject foreign/missing pins. An authorized original worker with the same acquisition proof and payload recovers the exact original ack across expiry/restart with the same or fresh request key. A new key cannot double-complete an attempt; conflicting payload/proof refused. Rejected stale unaccepted attempts, including same-principal reacquisition, cannot change any state. Old generation is rejected before receipt disclosure. (2) Failed integration-test outcome preserves exact tested Git commit, verdict, evidence and original dispatch. Persist a linked proposal containing the new plan revision and concrete fix/retest obligations; persist obligations in completion transaction and materialize or enable each once when its gate permits. Explicitly define dependency readiness after failure so a failed prerequisite cannot inadvertently release work. Approved obligations are an ordered dependency graph: retest depends on successful fix. Immediately after approval show using two public clients that only the fix is eligible and a direct retest claim fails. A failed fix keeps its retest blocked. After successful fix completion exactly one retest becomes eligible and its frozen dispatch or immutable evidence link must identify the fix's actual resulting commit. Reject a passing retest against a different commit. Keep old verdict, commit and plan inspectable after retest. (3) Trusted case policy declares whether a process needs human approval and who may decide. Authenticated server-configured humans must also be specifically authorized for the gate; body assertions cannot confer authority, workers cannot self-approve. Use explicit versioned active-plan state, expected base pin and exact proposal. Protect initial activation and every subsequent change: a worker, alternate setup call, new plan ID, draft write, stale approval or duplicate proposal must not activate or dispatch unapproved work. Keep old cases operational and define how an existing plan/occurrence enters the new policy. Preserve already-frozen attempts. Owner-administered gate changes cannot silently override a pending proposal's required approval or retroactively substitute its base. An authorized approval atomically records the decision, activates the exact proposal and enables its obligations once; rejection records the decision, keeps previous active revision, and never enables rejected obligations. Exercise both a gated path and a legitimately ungated path. Exercise approval by a designated human with neither worker nor owner role; no claim or setup authority follows from the gate grant. Inject a precommit approval failure, verify proposal, active pin, readiness, decision and receipt unchanged; retry the same key successfully, discard the response, then retry the original authorized approval even after the base changes and recover its original ack with one decision and one set of obligations. A fresh decision against a superseded base fails. (4) Serialize completion of A against insertion of A depends on open B using the same per-case lock for both writers. Exercise genuinely overlapping HTTP requests and both serialization orders deterministically (observe PostgreSQL lock waiting or equivalent). If blocker wins, completion is refused with no effects. If completion wins, blocker is refused. No state can contain accepted A and a new live blocking prerequisite. (5) Podman-backed HTTP integration tests plus a repeatable public-client example: complete, replay after restart, conflict under changed data/key, stale token/principal/generation, partial-failure rollback with no ack/outcome/obligations and successful retry, lost response, exact evidence history and authorized approval/refusal with stale-base checks. Use an actual deliberately failing local integration fixture or capture its real nonzero command result and actual tested repository commit, then a passing retest with separately recorded evidence. Exercise all supported mutation paths including setup/package calls; raw Core writes, batch/import and arbitrary calls remain unsupported and tests must assert rejection and unchanged case state. Preserve issue #1 and milestone-1 suite. Update README and design record with implemented operations and verification commands. Run uv run --locked pytest and project type checks. Declare changed product files, summarize test evidence without private tokens, leave git integration and record publication to operator.",
+  "alias": "implement",
+  "description": "Build on verified milestone 1 at da37a7e31c42610bb8bf5e6b2ec69d2634fe2789, Momotron issue-2-claims/20261219-01. Follow the accepted decision docs/issue-2-provider.md, particularly Second milestone transaction contract. At BDP 8d9cab6765af898f67e88cd91fd2e09aa3767eaa, versioned Core supplies scoped identity/pins and keyed-call effect rules. Optional TypeScript Issue policy checks certain dependency cycles/duplicates; opt-in format8 Callable shows atomic retained-outcome replay. Neither runs in this Python provider or supplies Casefile fencing, graph serialization or approval authority. No fork. Reuse the milestone-1 lock, trusted identities, observed generation, keyed workflow API, immutable history, and PostgreSQL transaction boundary. Complete the second part of #2 end-to-end via documented public client/HTTP operations. Preserve the existing service, CLI and old persisted cases. Evolve schema additively and exercise initialization from prior state. Use uv and Podman PostgreSQL.",
+  "title": "Accept exactly one outcome per attempt and activate evidence-backed amendments"
+ },
+ "kind": "agent",
+ "namespace": "plan-task",
+ "occurrence": "0059689b54b1351107a9aa4ef48e86c2c81101aef1c7c88c42e241e83c19825c",
+ "owner": "implement",
+ "params": {
+  "run": {},
+  "task": {}
+ },
+ "pid": "plan-task",
+ "plan_notes": [
+  {
+   "id": "g1-r2-red-team-1",
+   "role": "red-team",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "Acceptance (1) and (5): concurrent retries of one completion",
+   "text": "The case lock and unique attempt record specify the correct result. The explicit overlap test in (4) covers blocker insertion. For direct coverage of fresh-key recovery, send two overlapping identical completions for the same acquisition with distinct keys and assert both return the original acknowledgment, with one outcome and one set of successor obligations."
+  },
+  {
+   "id": "g1-r2-review-1",
+   "role": "review",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "implement",
+   "text": "For the completion rollback test, inject the failure after the final transactional write and before commit. Compare public reads of the occurrence, grant, evidence history and successor readiness with their pre-request values, alongside the required checks for absent acknowledgment, outcome and obligations. Retry with the same grant, payload and request key to demonstrate that rollback preserved the original attempt."
+  },
+  {
+   "id": "g1-r2-review-2",
+   "role": "review",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "implement",
+   "text": "Exercise gate-specific authorization with a second authenticated human who has approval authority on a different gate. Submit the exact pending proposal and current base through the public decision operation. Verify refusal and unchanged pending state, active plan and readiness, then use the designated human to approve the same proposal. This isolates gate membership from authentication and the worker-role check."
+  }
+ ],
+ "process_run": "0ae3669f32f8e818500252296173bebe645f92de72c4f8d1ffdb4a06452acf0d",
+ "result_path": "{{momotron:run}}/attempts/50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f/result.json",
+ "result_shape": "{\"status\": \"succeeded\"|\"failed\", \"summary\": str, \"outputs\": {\u2026accepts}}",
+ "role": {
+  "path": "processes/plan-task/agents/worker.md",
+  "sha256": "7acd17ca3f110a303d3f0530776fa340062d694ab614623520f4f1d6c7c86400",
+  "text": "# Worker: one plan task\n\nYou are the worker session of a Momotron graph run. The packet names one leaf plan task\n(`issue`: alias, title, description, acceptance) and the attempt you are working on.\n\n1. Do the task in the workspace (`workspace`). Stay inside it.\n2. Write the result JSON to `result_path`:\n   `{\"status\": \"succeeded\"|\"failed\", \"summary\": \"...\", \"outputs\": {\"summary\": \"...\", \"artifacts\": [\"relative/path\", ...]}}`\n   List every file you created or changed as a workspace-relative path under `artifacts`;\n   the controller verifies each one exists and records its sha256.\n3. Do not edit the graph, close issues or answer interventions: the controller decides.\n"
+ },
+ "run_id": "20261219-01",
+ "schema": "momotron-graph-packet/1",
+ "title": "Do the plan task",
+ "upstream": {},
+ "workspace": "{{momotron:project}}"
+}

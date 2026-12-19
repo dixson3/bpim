@@ -22,7 +22,12 @@ from bpim import BDP_REVISION
 from bpim.client import Client
 
 ROOT = Path(__file__).resolve().parents[1]
-TOKENS = {"alice": "test-alice-secret", "bob": "test-bob-secret"}
+TOKENS = {
+    "alice": "test-alice-secret",
+    "bob": "test-bob-secret",
+    "carol": "test-carol-secret",
+    "dave": "test-dave-secret",
+}
 
 
 @pytest.fixture
@@ -76,12 +81,13 @@ def service(dsn, base, fail_request=None):
             process.wait(timeout=5)
 
 
-def cli(base, principal, *args):
+def cli(base, principal, *args, data=None):
     env = {**os.environ, "BPIM_TOKEN": TOKENS[principal]}
     result = subprocess.check_output(
         [Path(sys.executable).with_name("bpim"), "--url", base, *args],
         env=env,
         text=True,
+        input=json.dumps(data) if data is not None else None,
     )
     return json.loads(result)
 

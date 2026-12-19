@@ -1,0 +1,31 @@
+{
+ "attempt": "c0d276985331a63a6a0c2ee17a230335e87ebc9d814ba324713692b92382777c",
+ "element": "plan-validation#round/red-team",
+ "kind": "complete",
+ "occurrence": "92c7afc9a8ee29577cf59e905ff3a83602a7886c2e6a106e62513e1f23732174",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "c7dad5382305ab6529680106e356f14caa4cbe228f68148a12da6059d56e7c03",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "implement",
+     "text": "Issue #2 asks to exercise both expiry and handoff. Every handoff scenario in the acceptance criteria starts by expiring the lease. A service with no way to relinquish or transfer live work would pass them all. The Casefile design linked from the README describes transferring an attempt, and the pinned Issue descriptor exposes releaseIssue with an optional assignee check, which cannot distinguish two acquisitions by the same principal (issue.lumen lines 478\u2013487). Specify the public handoff operation or release-and-claim sequence. Exercise it over HTTP while the original lease is still live: A hands work to B, B receives a fresh acquisition, and a delayed request using A\u2019s token cannot release or extend B\u2019s lease. Keep the existing timeout recovery test as a separate case."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "Extend the planned generation-change fixture to retry a lost claim response. The #1 address contains the scope ID and the registry stores generation separately (src/bpim/store.py lines 42\u201347 and 81). If the server derives the request\u2019s generation only from the current registry row, an old HTTP retry can miss its original receipt and look like a new claim. Have the client retain its observed generation with the request key, or use an equivalently generation-bound endpoint. After rolling the generation, assert that the old request neither acquires work nor reveals the old token."
+    }
+   ],
+   "verdict": "revise"
+  },
+  "status": "succeeded",
+  "summary": "Astra accepts the provider decision for both milestones and requests one revision to the first milestone\u2019s handoff acceptance test. At BDP 8d9cab67, the Issue descriptors, opt-in dependency policy and retained Callable outcomes support the design. bpim must define the case operations, and its PostgreSQL provider must enforce acquisition fencing, preserve revision history and receipts, and serialize blocker insertion with completion. The same transaction can commit an accepted outcome, evidence and successor obligations. No upstream Core change is needed."
+ }
+}

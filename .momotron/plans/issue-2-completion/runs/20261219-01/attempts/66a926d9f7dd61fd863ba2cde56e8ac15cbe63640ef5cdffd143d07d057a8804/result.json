@@ -1,0 +1,15 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "implement",
+    "text": "Add a lost-response test for the approval operation itself. After approval changes the active pin, retry the original authorized request with the same key and generation. Assert the original acknowledgment, one decision, and one set of enabled obligations. Separately submit a fresh decision against the superseded base and assert refusal. This distinguishes durable keyed replay from stale-base validation for a new decision."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "Astra accepts revision 1 of issue-2-completion. The plan preserves the agreed BDP/provider boundary and builds on milestone 1 to cover the remaining issue #2 requirements: atomic completion and retry, evidence-backed amendments, authorized activation, and both orders of the blocker race."
+}

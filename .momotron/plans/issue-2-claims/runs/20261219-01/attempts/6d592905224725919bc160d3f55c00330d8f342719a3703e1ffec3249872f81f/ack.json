@@ -1,0 +1,13 @@
+{
+ "ack": {
+  "attempt": "6d592905224725919bc160d3f55c00330d8f342719a3703e1ffec3249872f81f",
+  "element": "plan-validation#round/red-team",
+  "kind": "complete",
+  "n": 1,
+  "occurrence": "9d2f1cec90d57a50ee644493cb31959f0b2539b456d40dd018f09a164539a18b",
+  "result_sha256": "646c46c9ebc81cc9ad210b521b6ceb8f1b3e0fd138e183f7e04259aa07741220",
+  "run": "df530b12f2e3ae94256f856e80b05f83d947a66c15da4292e0bac6164bb47ae6"
+ },
+ "kind": "complete",
+ "replayed": false
+}

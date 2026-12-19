@@ -1,0 +1,32 @@
+{
+ "created_at": "2026-12-19T17:47:57+00:00",
+ "inputs_manifest_sha256": "03049c36b69e51ee8593e1c30101c07fc9ae41c22b7a7d485ef124a01627e158",
+ "pim": {
+  "contract": {
+   "compatible": [
+    3
+   ],
+   "name": "pim-plan-contract",
+   "version": 3
+  },
+  "manifest_sha256": "887957f83083d4501e32e78491fec8be8519ab84469828c8e38bdd45ad39b873",
+  "source_revision": "b1ad0f6c893a0f6be811757b40f570160a0735ff"
+ },
+ "plan": {
+  "digest": "9b3f5055a4a16b891701a85857debb26131e95522f39679fa4cf747a8bd5c25e",
+  "inputs": "file:runs/20261219-01/inputs/plan.edn",
+  "mount": "plan",
+  "mount_sha256": "10928882069d3b08f953334dffdf047ae48aebc42d58d4b6ecabc0b0860e5e87",
+  "namespace": "work",
+  "revision": "file:revisions/9b3f5055a4a16b891701a85857debb26131e95522f39679fa4cf747a8bd5c25e.edn",
+  "source_sha256": "5efc341f511646765d8d8b8ea306dc2b4341a03174ce621905ed2b1cc84b9847"
+ },
+ "plan_name": "issue-2-completion",
+ "rerun_of": null,
+ "run_id": "20261219-01",
+ "schema": "momotron-graph-run/1",
+ "store": {
+  "dsn": "edn:runs/20261219-01/store/store.edn",
+  "store_uuid": "65610939-2960-43cf-b449-38eda7884c8a"
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "artifacts": {
+  ".momotron/plans/issue-2-claims/runs/20261219-01/attempts/121734f5ae27c9ac7619ab17052667bdeced79cade4f83ee5841a3eccf65746b/test-evidence.md": "c36bcfa9b7a0ead815dc4307716643d7df591b1f1b86d6e71f1f47547383ff0a",
+  "README.md": "b6b75202604212fb9e43e34c19560bc281bc6662946004452d47bb951fef782a",
+  "docs/issue-2-provider.md": "6aa0ba9a5399b8229a2f806950a5a774493ddaf73ba51c54cccdacb037a059b8",
+  "src/bpim/cli.py": "b8dee442e1b321bebf8764bde54a2be753bca3aed6c2fe42454a8def345db9de",
+  "src/bpim/client.py": "7d488ebba0ac533286513b5432590533d4e192d976d89aa1bdd95a559422b367",
+  "src/bpim/service.py": "c4d0a6ff327f7b73552e0e28e14a8f8bb6de59d4f9ff13e53e78ef16b1f2393a",
+  "src/bpim/store.py": "4c0a676556792d13770cd9cfb09cb445795756680260ffde96c5b31e7cb942ec",
+  "src/bpim/workflow.py": "c8dfa21b48ec972a9f821e0135dad8dd2af4bf66a18907a27fd125620c9f5843",
+  "tests/test_integration.py": "30dff79ddeb30ae5f39facd7d5595004bb23f292a2ce19bc91ebf960cfca0e20",
+  "tests/test_workflow.py": "b923a9421c06189f2f973435302e1b7e499831789a9daa6f51db4789c4d4ecaa"
+ },
+ "attempt": "121734f5ae27c9ac7619ab17052667bdeced79cade4f83ee5841a3eccf65746b",
+ "element": "plan-task#task/do",
+ "kind": "complete",
+ "occurrence": "eddd488176301134442e83a99d159bff4e34ac5f959cc087aa2964fd64e6eb6b",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "0a5d3b15de42e3b48ebc31ed6472c755ff443427b207d8a5d4c8c780c4e95cbc",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "artifacts": [
+    "README.md",
+    "docs/issue-2-provider.md",
+    "src/bpim/cli.py",
+    "src/bpim/client.py",
+    "src/bpim/service.py",
+    "src/bpim/store.py",
+    "src/bpim/workflow.py",
+    "tests/test_integration.py",
+    "tests/test_workflow.py",
+    ".momotron/plans/issue-2-claims/runs/20261219-01/attempts/121734f5ae27c9ac7619ab17052667bdeced79cade4f83ee5841a3eccf65746b/test-evidence.md"
+   ],
+   "summary": "Implemented and verified the authorized worker claim, heartbeat, expiry and handoff loop. PostgreSQL serializes case operations and commits effects with durable receipts; public scope reads resolve immutable snapshots. The two-milestone provider decision and API usage are documented. All existing and new integration tests passed against real HTTP and rootless Podman PostgreSQL, including the separate lock-wait expiry test and both release replay assertions. Verification evidence contains no live credentials or tokens."
+  },
+  "status": "succeeded",
+  "summary": "Implemented the first Casefile execution milestone and documented the reviewed provider decision for completion and amendment. All four tests passed via uv run --locked pytest with rootless Podman PostgreSQL (24.58s); Ruff and git diff --check passed. Verified authorized discovery and setup, immutable revision pinning, atomic claims with fresh fencing tokens, database-clock heartbeat and expiry, live handoff including original release replay, durable keyed results across restart and expiry, generation refusal before receipt lookup, rollback, migration and the closed write boundary. Completion and amendment implementation remains the second milestone. Git integration is left to the operator."
+ }
+}
