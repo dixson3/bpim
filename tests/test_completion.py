@@ -11,7 +11,16 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from test_integration import TOKENS, database, headers, service  # noqa: F401
+from test_integration import (
+    TOKENS,
+    arrangement,
+    database,  # noqa: F401
+    headers,
+    install_predecessor,
+    migration_snapshot,
+    predecessor_database,  # noqa: F401
+    service,
+)
 from test_workflow import (
     connect,
     counts,
@@ -474,7 +483,7 @@ def test_gated_completion_approval_and_retest(database, humans, tmp_path):  # no
             ):
                 observer.autocommit = True
                 lock.execute(
-                    "SELECT id FROM bpim_registry.casefile WHERE id = %s FOR UPDATE",
+                    "SELECT id FROM bpim_registry.lock_case(%s)",
                     (case["id"],),
                 )
                 retry = pool.submit(
@@ -812,7 +821,7 @@ def test_rejected_amendment_keeps_active_plan(database, humans):  # noqa: F811
         )
         pending = propose(owner, case, "next-generation-plan", active, replacement)
         pending_proposal(dave, case, pending, active, replacement, 0)
-        with connect(database) as conn:
+        with arrangement(database) as conn:
             conn.execute(
                 "UPDATE bpim_registry.casefile SET generation = 2 WHERE id = %s",
                 (case["id"],),
@@ -865,29 +874,72 @@ def test_rejected_amendment_keeps_active_plan(database, humans):  # noqa: F811
         active_plan(owner, current_case, approved["active"], replacement)
 
 
-def test_ungated_amendment_failed_fix_and_legacy_adoption(database, humans):  # noqa: F811
+def test_ungated_amendment_failed_fix_and_legacy_adoption(predecessor_database, humans):  # noqa: F811
     base = origin()
+    dsn = install_predecessor(predecessor_database, 2, base)
+    before_restart = migration_snapshot(dsn)
+    case = {
+        "id": "00000000-0000-4000-8000-000000000013",
+        "address": base + "/scopes/00000000-0000-4000-8000-000000000011/",
+        "generation": 1,
+        "state": "active",
+    }
+    plan = {"id": "plan", "rev": "00000000-0000-4000-8000-000000000021"}
+    input_ref = {"id": "input", "rev": "00000000-0000-4000-8000-000000000022"}
+    guidance = {"id": "guidance", "rev": "00000000-0000-4000-8000-000000000023"}
+    task = {"id": "legacy-task", "rev": "00000000-0000-4000-8000-000000000024"}
+    other = {"id": "legacy-pass", "rev": "00000000-0000-4000-8000-000000000025"}
+    with connect(dsn) as conn:
+        receipts = {
+            r["principal"]: r["result"]
+            for r in conn.execute(
+                "SELECT principal, result FROM bpim_registry.workflow_request WHERE operation = 'claim'"
+            )
+        }
+    grant, other_grant = receipts["bob"], receipts["carol"]
     with actors(base) as (owner, bob, carol, _, _):
-        with service(database, base):
-            case, plan, input_ref, guidance = setup_case(owner)
-            task = owner.create_occurrence(
-                case, "legacy-task", "legacy-task", plan, [input_ref], [guidance]
-            )
-            grant = bob.claim(case, "legacy-claim", task, 60)
-            other = owner.create_occurrence(
-                case, "legacy-pass", "legacy-pass", plan, [], []
-            )
-            other_grant = carol.claim(case, "legacy-pass-claim", other, 60)
+        with service(dsn, base):
+            assert bob.claim(case, "legacy-claim", task, 3600) == grant
+            assert carol.claim(case, "legacy-pass-claim", other, 3600) == other_grant
             prior_attempt = owner.show(case, grant["attempt"])
             prior_plan = owner.show(case, plan)
-        # Remove only the newly introduced table to model a persisted milestone-1
-        # database and exercise additive initialization with a live legacy claim.
-        with connect(database) as conn:
-            conn.execute("DROP TABLE bpim_scopes.completion")
-        with service(database, base):
+            assert prior_attempt["body"]["plan"] == plan
+            assert prior_attempt["body"]["inputs"] == [input_ref]
+            assert prior_attempt["body"]["guidance"] == [guidance]
+            assert prior_attempt["body"]["occurrence"] == task
+            assert (
+                owner.show(case, other_grant["attempt"])["body"]["occurrence"] == other
+            )
+            for worker in ("bob", "carol"):
+                assert owner.grant_worker(case, f"grant-{worker}", worker) == {
+                    "worker": worker
+                }
+            assert (
+                owner.put_revision(
+                    case, "plan-v1", "plan", "plan", {"steps": ["verify"]}
+                )
+                == plan
+            )
+            assert (
+                owner.put_revision(
+                    case, "input-v1", "input", "input", {"commit": "first"}
+                )
+                == input_ref
+            )
+            assert (
+                owner.put_revision(
+                    case, "guidance-v1", "guidance", "guidance", {"rule": "test"}
+                )
+                == guidance
+            )
+            assert migration_snapshot(dsn) == before_restart
+        with service(dsn, base):
             assert owner.open(case["id"]) == case
             assert owner.show(case, grant["attempt"]) == prior_attempt
             assert owner.show(case, plan) == prior_plan
+            assert bob.claim(case, "legacy-claim", task, 3600) == grant
+            assert carol.claim(case, "legacy-pass-claim", other, 3600) == other_grant
+            assert migration_snapshot(dsn) == before_restart
             legacy_result = submission()
             legacy_ack = complete(
                 carol, case, "legacy-complete", other, other_grant, legacy_result
@@ -899,7 +951,7 @@ def test_ungated_amendment_failed_fix_and_legacy_adoption(database, humans):  # 
             draft = owner.put_revision(
                 case, "draft", "plan", "plan", {"steps": ["fix", "retest"]}
             )
-            before = state(database, case)
+            before = state(dsn, case)
             refused(
                 "invalid-legacy-base",
                 configure,
@@ -909,12 +961,12 @@ def test_ungated_amendment_failed_fix_and_legacy_adoption(database, humans):  # 
                 UNGATED,
                 draft,
             )
-            assert state(database, case) == before
+            assert state(dsn, case) == before
             configured = configure(owner, case, "adopt-legacy", UNGATED, plan)
             active = configured["active"]
             active_plan(owner, case, active, plan)
             assert owner.show(case, grant["attempt"]) == prior_attempt
-            before = state(database, case)
+            before = state(dsn, case)
             refused(
                 "invalid-legacy-base",
                 configure,
@@ -949,7 +1001,7 @@ def test_ungated_amendment_failed_fix_and_legacy_adoption(database, humans):  # 
                 grant,
                 failed,
             )
-            assert state(database, case) == before
+            assert state(dsn, case) == before
             bob.release(case, "legacy-release", task["id"], grant)
             new_grant = bob.claim(case, "adopted-claim", task, 60)
             ack = complete(bob, case, "failed", task, new_grant, failed)
@@ -977,10 +1029,53 @@ def test_ungated_amendment_failed_fix_and_legacy_adoption(database, humans):  # 
             assert fix_ack["proposal"] is None
             assert_ready(case, (bob, carol))
             refused("not-ready", carol.claim, case, "failed-fix-retest", retest, 60)
-            accepted_once(database, case, new_grant, ack)
-            accepted_once(database, case, fix_grant, fix_ack)
+            accepted_once(dsn, case, new_grant, ack)
+            accepted_once(dsn, case, fix_grant, fix_ack)
             assert owner.show(case, grant["attempt"]) == prior_attempt
             assert owner.show(case, plan) == prior_plan
+
+
+def test_delivery_baseline_completion_migration(predecessor_database, humans):  # noqa: F811
+    base = origin()
+    dsn = install_predecessor(predecessor_database, 3, base)
+    case = {
+        "id": "00000000-0000-4000-8000-000000000013",
+        "address": base + "/scopes/00000000-0000-4000-8000-000000000011/",
+        "generation": 1,
+        "state": "active",
+    }
+    old_pin = {
+        "id": "process-run/00000000-0000-4000-8000-000000000053",
+        "rev": "00000000-0000-4000-8000-000000000065",
+    }
+    with connect(dsn) as conn:
+        receipt = conn.execute(
+            "SELECT arguments, result FROM bpim_registry.workflow_request WHERE operation = 'complete'"
+        ).fetchone()
+        assert receipt is not None
+    original = migration_snapshot(dsn)
+    with actors(base) as (owner, _, carol, _, _):
+        for _ in range(2):
+            with service(dsn, base):
+                assert owner.show(case, old_pin)["body"] == {
+                    "steps": {},
+                    "state": "open",
+                }
+                assert owner.open(case["id"]) == case
+                assert (
+                    carol.workflow(
+                        case, "complete", "legacy-complete", **receipt["arguments"]
+                    )
+                    == receipt["result"]
+                )
+                assert migration_snapshot(dsn) == original
+        with service(dsn, base):
+            state_before_replay = state(dsn, case)
+            assert (
+                carol.workflow(case, "complete", "fresh-replay", **receipt["arguments"])
+                == receipt["result"]
+            )
+            assert_receipt_only(state_before_replay, state(dsn, case))
 
 
 def test_completion_replay_fencing_and_write_boundary(database, humans):  # noqa: F811
@@ -1209,7 +1304,7 @@ def test_completion_replay_fencing_and_write_boundary(database, humans):  # noqa
 
             live = owner.create_occurrence(case, "live", "live", plan, [], [])
             live_grant = carol.claim(case, "live-claim", live, 60)
-            with connect(database) as conn:
+            with arrangement(database) as conn:
                 conn.execute(
                     "UPDATE bpim_registry.casefile SET generation = 2 WHERE id = %s",
                     (case["id"],),
@@ -1275,7 +1370,7 @@ def wait_for_case_lock(observer, futures, number):
         waiting = observer.execute(
             "SELECT pid FROM pg_stat_activity WHERE datname = current_database() "
             "AND wait_event_type = 'Lock' AND cardinality(pg_blocking_pids(pid)) > 0 "
-            "AND query LIKE 'SELECT * FROM bpim_registry.casefile WHERE id = % FOR UPDATE'"
+            "AND query LIKE 'SELECT * FROM bpim_registry.lock_case(%'"
         ).fetchall()
         if len(waiting) == number:
             return {row["pid"] for row in waiting}
@@ -1310,7 +1405,7 @@ def test_completion_dependency_serialization(database, humans, blocker_first):  
         ):
             observer.autocommit = True
             lock.execute(
-                "SELECT id FROM bpim_registry.casefile WHERE id = %s FOR UPDATE",
+                "SELECT id FROM bpim_registry.lock_case(%s)",
                 (case["id"],),
             )
             first = pool.submit(calls[0])
@@ -1377,7 +1472,7 @@ def test_completion_checks_clock_after_case_lock(database, humans):  # noqa: F81
         ):
             observer.autocommit = True
             lock.execute(
-                "SELECT id FROM bpim_registry.casefile WHERE id = %s FOR UPDATE",
+                "SELECT id FROM bpim_registry.lock_case(%s)",
                 (case["id"],),
             )
             future = pool.submit(

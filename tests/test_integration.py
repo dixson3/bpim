@@ -16,10 +16,12 @@ import httpx
 import jsonschema
 import psycopg
 import pytest
+from psycopg.conninfo import make_conninfo
 from psycopg.rows import DictRow, dict_row
 
 from bpim import BDP_REVISION
 from bpim.client import Client
+from bpim.migrate import migrate
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKENS = {
@@ -31,8 +33,13 @@ TOKENS = {
 
 
 @pytest.fixture
-def database():
-    env = {**os.environ, "BPIM_POSTGRES_CONTAINER": f"bpim-test-{uuid4().hex}"}
+def database(tmp_path, monkeypatch):
+    root = tmp_path / "archive"
+    root.mkdir(mode=0o700)
+    monkeypatch.setenv("BPIM_ARCHIVE_ROOT", str(root))
+    container = f"bpim-test-{uuid4().hex}"
+    monkeypatch.setenv("BPIM_TEST_POSTGRES_CONTAINER", container)
+    env = {**os.environ, "BPIM_POSTGRES_CONTAINER": container}
     dsn = subprocess.check_output(
         [ROOT / "scripts/postgres", "start"], env=env, text=True
     ).strip()
@@ -40,6 +47,129 @@ def database():
         yield dsn
     finally:
         subprocess.run([ROOT / "scripts/postgres", "stop"], env=env, check=True)
+
+
+def role_dsn(dsn, role):
+    return make_conninfo(dsn, user=role, password=role)
+
+
+def arrangement(dsn):
+    return psycopg.Connection[DictRow].connect(
+        role_dsn(dsn, "bpim"), row_factory=dict_row
+    )
+
+
+@pytest.fixture
+def predecessor_database(tmp_path, monkeypatch):
+    root = tmp_path / "archive"
+    root.mkdir(mode=0o700)
+    monkeypatch.setenv("BPIM_ARCHIVE_ROOT", str(root))
+    env = {**os.environ, "BPIM_POSTGRES_CONTAINER": f"bpim-test-{uuid4().hex}"}
+    bootstrap = subprocess.check_output(
+        [ROOT / "scripts/postgres", "start", "--bootstrap"], env=env, text=True
+    ).strip()
+    try:
+        yield bootstrap
+    finally:
+        subprocess.run([ROOT / "scripts/postgres", "stop"], env=env, check=True)
+
+
+def predecessor_inventory(conn, version):
+    """Compare all historical rows with exact private fields via digest only."""
+    rows = conn.execute("""
+        SELECT 'scope', md5(t::text) FROM bpim_scopes.scope t
+        UNION ALL SELECT 'resource', md5(t::text) FROM bpim_scopes.resource t
+        UNION ALL SELECT 'case', md5((to_jsonb(t) - 'cut')::text) FROM bpim_registry.casefile t
+        UNION ALL SELECT 'factory', md5(t::text) FROM bpim_registry.create_request t
+    """).fetchall()
+    if version >= 2:
+        rows += conn.execute("""
+            SELECT 'revision', md5(t::text) FROM bpim_scopes.resource_revision t
+            UNION ALL SELECT 'worker', md5(t::text) FROM bpim_registry.worker t
+            UNION ALL SELECT 'lease', md5(t::text) FROM bpim_scopes.lease t
+            UNION ALL SELECT 'receipt', md5(t::text) FROM bpim_registry.workflow_request t
+        """).fetchall()
+    if version >= 3:
+        rows += conn.execute(
+            "SELECT 'completion', md5(t::text) FROM bpim_scopes.completion t"
+        ).fetchall()
+    return sorted(rows)
+
+
+def install_predecessor(bootstrap, predecessor, base):
+    fixture = ROOT / "tests/fixtures/postgres"
+    subprocess.run(
+        [
+            "psql",
+            bootstrap,
+            "-q",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-1",
+            "-f",
+            str(fixture / f"issue-{predecessor}.sql"),
+            "-f",
+            str(fixture / f"issue-{predecessor}-data.sql"),
+        ],
+        env={**os.environ, "PGOPTIONS": f"-c bpim.fixture_base={base}"},
+        check=True,
+    )
+    with psycopg.connect(bootstrap) as conn:
+        tables = {
+            f"{schema}.{table}"
+            for schema, table in conn.execute(
+                "SELECT schemaname, tablename FROM pg_tables WHERE schemaname IN ('bpim_registry', 'bpim_scopes')"
+            )
+        }
+        expected = {
+            "bpim_registry.casefile",
+            "bpim_registry.create_request",
+            "bpim_scopes.scope",
+            "bpim_scopes.resource",
+        }
+        if predecessor >= 2:
+            expected |= {
+                "bpim_registry.worker",
+                "bpim_registry.workflow_request",
+                "bpim_scopes.lease",
+                "bpim_scopes.resource_revision",
+            }
+        if predecessor == 3:
+            expected.add("bpim_scopes.completion")
+        assert tables == expected
+        original = predecessor_inventory(conn, predecessor)
+        conn.execute("""
+            ALTER SCHEMA bpim_registry OWNER TO bpim_migration;
+            ALTER SCHEMA bpim_scopes OWNER TO bpim_migration;
+            DO $$ DECLARE t record; BEGIN
+                FOR t IN SELECT schemaname, tablename FROM pg_tables
+                    WHERE schemaname IN ('bpim_registry', 'bpim_scopes') LOOP
+                    EXECUTE format('ALTER TABLE %I.%I OWNER TO bpim_migration', t.schemaname, t.tablename);
+                END LOOP;
+            END $$;
+        """)
+    migrate(role_dsn(bootstrap, "bpim_migration"))
+    runtime = role_dsn(bootstrap, "bpim_app")
+    with psycopg.connect(runtime) as conn:
+        assert conn.execute("SELECT current_user").fetchone() == ("bpim_app",)
+        assert predecessor_inventory(conn, predecessor) == original
+        assert conn.execute(
+            "SELECT version FROM bpim_registry.migration ORDER BY version"
+        ).fetchall() == [(1,), (2,), (3,), (4,), (5,)]
+    return runtime
+
+
+def migration_snapshot(dsn):
+    with psycopg.connect(dsn) as conn:
+        return (
+            predecessor_inventory(conn, 3),
+            conn.execute(
+                "SELECT * FROM bpim_registry.migration ORDER BY version"
+            ).fetchall(),
+            conn.execute(
+                "SELECT * FROM bpim_scopes.journal ORDER BY scope_id, sequence"
+            ).fetchall(),
+        )
 
 
 @contextmanager
@@ -52,6 +182,20 @@ def service(dsn, base, fail_request=None):
         "BPIM_HOST": "127.0.0.1",
         "BPIM_CREDENTIALS": json.dumps(TOKENS),
     }
+    for name in (
+        "BPIM_MIGRATION_DATABASE_URL",
+        "BPIM_BOOTSTRAP_DATABASE_URL",
+        "BPIM_ARRANGEMENT_DATABASE_URL",
+        "BPIM_STORAGE_DATABASE_URL",
+        "BPIM_IMPORT_DATABASE_URL",
+        "BPIM_VERIFIER_DATABASE_URL",
+        "BPIM_DESTINATION_VERIFIER_DATABASE_URL",
+        "BPIM_DESTINATION_ARCHIVE_ROOT",
+        "BPIM_RESTORE_PRINCIPALS",
+        "BPIM_RESTORE_FAIL_STAGE",
+        "BPIM_TEST_POSTGRES_CONTAINER",
+    ):
+        env.pop(name, None)
     env.pop("BPIM_FAIL_REQUEST", None)
     if fail_request:
         env["BPIM_FAIL_REQUEST"] = fail_request

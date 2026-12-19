@@ -1,0 +1,63 @@
+{
+ "accepted_seq": 4,
+ "attempt": "0debb8548adecd9e0cbd022858028d605c3c6ed47b0a61fe647459b76ba148b6",
+ "claimant": "worker",
+ "element": "plan-task#task/do",
+ "kind": "complete",
+ "namespace": "plan-task",
+ "occurrence": "2e21f3439b53556103044a906268c0df7ff67dac01eb54bf51efa316d0afdc4d",
+ "outputs": {
+  "artifacts": [
+   "README.md",
+   "docs/issue-4-fence.md",
+   "docs/issue-4-export.md",
+   "docs/issue-4-restore.md",
+   "docs/issue-4-retire.md",
+   "scripts/archive_example.py",
+   "src/bpim/archive.py",
+   "src/bpim/cli.py",
+   "src/bpim/client.py",
+   "src/bpim/migrate.py",
+   "src/bpim/retire.py",
+   "src/bpim/service.py",
+   "src/bpim/store.py",
+   "tests/test_archive.py",
+   "tests/test_integration.py",
+   "tests/test_restore.py",
+   "tests/test_retire.py"
+  ],
+  "summary": "The source requires the exact verified case/scope/g/C/locator/handle/digests and independent restore proof before establishing intent and again before purge; no caller verification flag or path is accepted. The restricted purge routine changes state only transactionally and deletes A's live heads, revisions, direct revisions, journal/counter, leases/history leases, completion, worker, ordinary workflow receipts and registered blob rows. It retains the terminal scope/case identity, factory/lifecycle controls, catalog, proof and winning intent/result. Physical source reclamation occurs only after commit and archive reauthentication; the stable acknowledgment is returned after cleanup completion. Tests on PostgreSQL 16.16, Podman 5.7.0 and runtime bpim_app prove scope-local live-row and byte equality on failures, permission denial of ordinary direct retirement state/intent/lease writes, actual mid-purge barrier with B committing independently before rollback, actual process exits after intent, purge commit and cleanup commit, locator unavailable after intent and after commit with appropriate intact rows/physical objects, exact retry, one terminal result under competing retirees/verifier, immutable archived bytes, B's same-digest copy, owner factory replay and post-retirement restore in a fresh DB with exact original process/receipt checks. The ten retirement integration cases include the over-limit, missing-blob and failed completion-inventory predecessor failures and both gate-human denials. Final locked full suite: 67 passed in 263.00 s (initial full suite 66 passed in 255.67 s; focused postcommit/cleanup regressions 2 passed in 14.76 s). `ruff check src tests scripts`: all passed; `pyright src tests scripts`: 0 errors/warnings/informations; `git diff --check`: passed; `uv sync --locked`: 28 packages resolved, 26 checked; `uv build --wheel`: 24 members with required modules, Core pin and entry points. `uv run --locked python scripts/archive_example.py` twice: exit 0, independently restored and restored again after retirement. Final measured run (ms): claim 11.036, close 80.912, seal 92.707, export 129.822, offline inspection 104.961, integrity verification 35.772, restore 139.562, independent restore equality 153.825, retirement including cleanup 113.180, exact retire retry 90.274, post-retirement restore 138.641. Dataset A: g=1/C=114, 35 heads, 42 revisions, 114 frames, 20 workflow receipts, 1 accepted completion, 2 registered blob identities (58 bytes); inspection 40,734 bytes, ciphertext 344,292 bytes, paired 385,026 bytes. B committed seven operations; its during-restore operation completed in 45.552 ms before the import CLI returned. The report includes measured row counts across both schemas and distinct B copy checks. Raw HTTP access-path logging is disabled to avoid disclosing confidential caller IDs. See docs/issue-4-retire.md for the complete deployment walkthrough, precise guarantees and line-by-line upstream comparison. Format 1 remains bounded and refuses multi-generation activated-copy re-export until historical lease/activation-frame coverage is extended; the original verified source archive and isolated replay/activation are supported."
+ },
+ "persisted_at": "2026-12-19T22:19:24+00:00",
+ "pid": "plan-task",
+ "process_run": "c5b2516353f91f04139742ddb15b7b946b7af2877130c09a4e440154e18c5f6c",
+ "reason": null,
+ "result": {
+  "agent": {
+   "path": "processes/plan-task/agents/worker.md",
+   "sha256": "7acd17ca3f110a303d3f0530776fa340062d694ab614623520f4f1d6c7c86400"
+  },
+  "artifacts": {
+   "README.md": "807a069c6f8e0230706f2cfc606837aa6a8f83df0ac00baa03c02434078cd4a6",
+   "docs/issue-4-export.md": "cb78d273d804338cc395238b4854d07441d0412c3c4b85470614050ffceba228",
+   "docs/issue-4-fence.md": "8826a8a4b2693abe174d7f609878c1cf2dfc2d80cbbf930368a8226c4f23e6f5",
+   "docs/issue-4-restore.md": "724a37e6ab2b5965fa0cc886c63532a1efef4e7afd07a04b3055936ca9c9f7ab",
+   "docs/issue-4-retire.md": "fc10a04458c2c0ffd9dcce9ddfe71d7c636f419c2859fedb5a0ee6168e0d1062",
+   "scripts/archive_example.py": "16a9b58eb8ccee8ec68931c5d9db55676bfc634c52e3eb5c0357484d03fa7d2e",
+   "src/bpim/archive.py": "7e481fbd164dbea17f36aeeefa7870016d9a6d8b594e9acd1a10c257cff30769",
+   "src/bpim/cli.py": "10f4e3667db8c48f8418562081c8626156a24605f6d11a40fb9d8a38bbe94657",
+   "src/bpim/client.py": "dbbff1933b743ef75de032c2f8a469d9b84a7b80bd64b3c55d75bf7e52623f5b",
+   "src/bpim/migrate.py": "c7b5b3e93943307c81e3d20ae784d8927c3be7ab3196aba69e82873d084ad1dd",
+   "src/bpim/retire.py": "b0a03e64da4a0140f883a5792c9e45dda7fe78d34d9145e3f48a72d4933c07bb",
+   "src/bpim/service.py": "961ed9c45b3f0aaae811d445fccfe32e46d42e5d3ec64e52984a4297c3aa5257",
+   "src/bpim/store.py": "9ffca940286712862546a0cbfa454d9bc690858354d9e9c2a38f1a7bf59a5d56",
+   "tests/test_archive.py": "20373fbde2034752623279c655667c7ab6a7aea13cc219c7ff22d43f59904941",
+   "tests/test_integration.py": "d629ef5a77f25813ecb35070e2d4565e5b585796f5ace6a2387e26ac8c3ec78f",
+   "tests/test_restore.py": "d7aa5dedbd70f942f248aa86d5d1bfa8916af1af504f1e0f96ab164b2e25f194",
+   "tests/test_retire.py": "6eb08b09b5e6abc58e6a4ceff79c33569849774f6a11ad080f1071657f4b7110"
+  },
+  "summary": "Implemented migration 5 and owner-authorized verified conditional retirement, durable exact-key intent, same-case locked rechecks, atomic PostgreSQL scoped purge and terminal acknowledgment, and retryable postcommit source object reclamation. Locked full suite: 67 passed in 263.00 s. All Ruff and Pyright checks passed, locked install and wheel contents were verified, and the repeatable PostgreSQL walkthrough succeeded twice. The final report compares every requirement of upstream pim#124 with the pinned provider/SQL/PIM evidence and documents unsupported upstream history import and remaining format limits."
+ },
+ "result_sha256": "5741a1a745990ba94ed11a2d8d9e06d3e75643cb6ab35bb3517f2023b9d5897a",
+ "schema": "momotron-graph-pending/1"
+}

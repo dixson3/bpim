@@ -1,0 +1,31 @@
+{
+ "outputs": {
+  "artifacts": [
+   "README.md",
+   "pyproject.toml",
+   "uv.lock",
+   "scripts/postgres",
+   "docs/issue-4-export.md",
+   "docs/issue-4-fence.md",
+   "src/bpim/archive.py",
+   "src/bpim/archive_contract.py",
+   "src/bpim/archive_inventory.py",
+   "src/bpim/archive_storage.py",
+   "src/bpim/inspection.py",
+   "src/bpim/private_archive.py",
+   "src/bpim/migrate.py",
+   "src/bpim/store.py",
+   "src/bpim/workflow.py",
+   "src/bpim/service.py",
+   "src/bpim/client.py",
+   "src/bpim/cli.py",
+   "tests/test_integration.py",
+   "tests/archive_fixture.py",
+   "tests/test_archive.py",
+   "tests/test_archive_failures.py"
+  ],
+  "summary": "The restore handoff is documented in docs/issue-4-export.md. Use bpim.private_archive.read_private_package to authenticate both profiles and retrieve exact private tables, PostgreSQL row_json, alias map and payload_blobs in memory. tests/archive_fixture.py::populate_archive builds the shared two-run fixture, gate decision, live/replaced grants, original and newer definition pins, confidential input's two revisions, tombstone, original keyed completion and both released/withheld blobs. Source blobs now have scope-local immutable physical files as well as database registrations; the bpim_storage operator repairs exact existing data without writing rows. The service locks the sealed identity, validates all physical source bytes, publishes a same-filesystem fsynced pair, records immutable profile digests and checks both profiles independently before recording integrity success. Integrity does not yet authorize retirement; independent restore proof belongs to the subsequent task. Offline inspection was demonstrated after stopping the source service and its disposable PostgreSQL instance. Tests covered exact alias traversal, omission of actual synthetic bearer and acquisition tokens from public output, withheld bytes, original private row equality, foreign cut handles, pre/post-seal repair, aggregate refusal, key/mode/parser negatives, three interruption points, dropped HTTP reply, concurrent export/verification, restart, immutable retries and migrated accepted-completion export."
+ },
+ "status": "succeeded",
+ "summary": "Implemented sealed-cut export, deterministic offline EDN inspection, Fernet-authenticated resumable material, durable immutable evidence storage and operator repair, atomic catalog publication and independent integrity verification. The full PostgreSQL 16 suite passed (54 tests); after final bounds/reader refinements and adding the populated pre-ledger export regression, all four final archive integration tests passed. The earlier focused archive/fence suite passed 12 tests. Targeted Ruff checks and git diff --check passed."
+}

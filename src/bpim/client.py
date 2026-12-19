@@ -56,6 +56,90 @@ class Client:
             json={**arguments, "generation": case["generation"]},
         )
 
+    def close_case(self, case, request_id, decision):
+        return self.workflow(
+            case,
+            "close",
+            request_id,
+            scope_id=urlsplit(case["address"]).path.rstrip("/").rsplit("/", 1)[-1],
+            decision=decision,
+        )
+
+    def seal_case(self, case, request_id):
+        return self.workflow(
+            case,
+            "seal",
+            request_id,
+            scope_id=case.get("scope_id")
+            or urlsplit(case["address"]).path.rstrip("/").rsplit("/", 1)[-1],
+        )
+
+    def restore_status(self, case_id):
+        return self.request(
+            "GET",
+            f"{self.base_url}/bpim/v1/casefiles/{quote(case_id, safe='')}/restore",
+        )
+
+    def activate_restored(self, case, request_id, private_digest):
+        scope_id = (
+            case.get("scope_id")
+            or urlsplit(case["address"]).path.rstrip("/").rsplit("/", 1)[-1]
+        )
+        return self.workflow(
+            case,
+            "activate",
+            request_id,
+            scope_id=scope_id,
+            private_digest=private_digest,
+        )
+
+    def archive(self, sealed, operation, **arguments):
+        path = quote(sealed["id"], safe="")
+        headers = {}
+        if operation == "retire":
+            request_id = arguments.pop("request_id", None)
+            if not isinstance(request_id, str) or not request_id:
+                raise ValueError("Retirement requires an idempotency key")
+            headers["Idempotency-Key"] = request_id
+        operation = quote(operation, safe="")
+        return self.request(
+            "POST",
+            f"{self.base_url}/bpim/v1/casefiles/{path}/archive/{operation}",
+            headers=headers,
+            json={
+                "generation": sealed["generation"],
+                "scope_id": sealed["scope_id"],
+                "cut": sealed["cut"],
+                **arguments,
+            },
+        )
+
+    def export_archive(self, sealed):
+        return self.archive(sealed, "export")
+
+    def archive_status(self, sealed):
+        return self.archive(sealed, "status")
+
+    def verify_archive(self, sealed, catalog):
+        return self.archive(
+            sealed,
+            "verify",
+            handle=catalog["handle"],
+            inspection_digest=catalog["inspection"]["digest"],
+            private_digest=catalog["resumable"]["digest"],
+        )
+
+    def retire_case(self, sealed, catalog, request_id):
+        return self.archive(
+            sealed,
+            "retire",
+            request_id=request_id,
+            handle=catalog["handle"],
+            locator=catalog["locator"],
+            inspection_digest=catalog["inspection"]["digest"],
+            private_digest=catalog["resumable"]["digest"],
+        )
+
     def definition_profile(self, case):
         path = quote(case["id"], safe="")
         capability = self.request(

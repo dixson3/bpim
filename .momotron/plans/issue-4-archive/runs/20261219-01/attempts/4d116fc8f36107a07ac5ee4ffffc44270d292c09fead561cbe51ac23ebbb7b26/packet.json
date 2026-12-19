@@ -1,0 +1,77 @@
+{
+ "accepts": {
+  "artifacts": {
+   "type": "array"
+  },
+  "summary": {
+   "required": true,
+   "type": "string"
+  }
+ },
+ "actor": "worker",
+ "attempt": "4d116fc8f36107a07ac5ee4ffffc44270d292c09fead561cbe51ac23ebbb7b26",
+ "description": null,
+ "element": "plan-task#task/do",
+ "issue": {
+  "acceptance": "Exercise fresh and populated databases on PostgreSQL 16. Replace both drop-after-initialize migration arrangements with reproducible predecessor schema/data fixtures in disposable DBs. Use the actual pre-ledger layouts from src/bpim/store.py at f07ad451c7c90a857c9039c1104a5c46d99db1a3 (#1, four tables) and da37a7e31c42610bb8bf5e6b2ec69d2634fe2789 (#2 claims, also revisions/worker/lease/workflow_request but no completion). Install and populate these under the test bootstrap identity from checked-in fixtures. Assert their table sets and historical absence of a current migration ledger before invoking the production migration to latest once under its migration role. Start the installed service with runtime credentials only. For tests/test_workflow.py:766 preserve factory open and same-key create replay, original casefile pin/ETag and body, exact backfilled revision, CLI grant and plan setup, and claim/attempt pin. For tests/test_completion.py:868 preserve both original unexpired worker grants and keyed acknowledgments, exact attempt/plan/input/guidance pins, successful ordinary legacy completion, guarded legacy-plan adoption, release/reacquisition and subsequent failed-fix behavior. Keep the existing assertions and sufficient original lease lifetime across migration/restart. After the first runtime start, stop and restart a second time without invoking migration or supplying DDL authority, then repeat historical reads and keyed replay and verify the migration ledger, counts and head map are unchanged. Run both named regressions and assert the service and raw correctness sessions use the ordinary app role. Exercise an active-case direct resource append and pinned read, not just a forbidden statement on a sealed case. Hold independent SQL transactions and order the contenders with barriers/lock observations. For both lock orders race seal with (a) valid late worker completion and (b) permitted direct resource/history write after logical closure. If the writer wins, the cut includes its entire committed change, frame and pin, plus the keyed receipt for the worker completion. If seal wins, all corresponding rows, head, counts and C remain unchanged. Separately submit legitimate direct statements to the documented guard surfaces and verify sealed refusal for all write paths. Cover precommit interruption, lost reply after commit, exact retry/same C, changed arguments/key conflicts, stale g, wrong role/case, seal-before-close and concurrent seals. Gate-specific human reads confer no close/seal authority. Grant one worker access to both A and B, each with an eligible occurrence, and save A's candidate via GET /bpim/v1/candidates before close. Hold A's actual close transaction after the state update while its row lock is held and its commit is stopped at a test barrier. From another HTTP connection require the shared worker's GET /bpim/v1/candidates to return B's eligible occurrence and observed generation within a bounded timeout. Use that response to claim and complete B's work, and witness its committed outcome from a separate connection, all before releasing the close barrier. An uncommitted close may leave A visible in an advisory snapshot. After releasing the barrier and committing close, require that the saved candidate cannot authorize a claim on A; compare A attempts, receipts and leases immediately before and after the refused claim to exclude the separate close receipt. Test cleanup releases the barrier even on timeout. Reopening the service does not backfill/change a sealed scope. Test new tombstone, guarded head mismatch, old pin and no resurrection.",
+  "alias": "fence",
+  "description": "Store.initialize in src/bpim/store.py currently creates one shared schema, casefile.state CHECK active, current resources plus resource_revision keyed by opaque UUID, private lease/completion, registry worker/create_request/workflow_request. Store.create inserts the initial resource before the registry row. workflow.lock_case locks casefile FOR UPDATE, rejects every non-active case, and workflow() checks role and generation before keyed lookup. SQL data writers do not currently take that lock automatically. scripts/postgres provisions a bootstrap PostgreSQL user and service lifespan calls initialize. Deliver a versioned transactional migration and explicit bootstrap/runtime roles that work for fresh and already-populated installations. Initialize a case fence before its first scoped write, keep a permanent scope/registry identity anchor, and decouple schema installation/backfill from ordinary service restart. Preserve principal-scoped factory keys, historical ids/revs and existing grants.\n\nUse owner-only keyed close and seal operations with stable case/scope identity and expected generation g. Close records the logical Casefile decision and changes active to closed/draining at g. Remove it from dispatch, reject new claims/configuration and lease extensions. Previously granted workers may finish ordinary non-amending work only while their grant is current and live, until seal. Closure is valid with unfinished branches. Seal is a distinct transaction on the same case: lock the authoritative row, check closed and g, preflight evidence and archive size against the candidate final cut, finish the seal frame, capture final committed per-scope cut C and mark g immutable. A failed preflight rolls back the entire seal, including its frame, cut and receipt. Fence owns the case-authorized bounded blob registration endpoint, typed digest/length references, immutable physical storage and case write guards, and the versioned format-size admission rule. Under the lock enumerate required references, verify bytes and compute a documented conservative aggregate encoded-size bound for each profile using the candidate inventory, including the pending seal frame, escaping, manifest, framing and encryption overhead. Either profile exceeding its supported bound refuses seal. Test present, absent, mismatched and oversized fixtures at this boundary using the registration and seal APIs. Export reuses this inventory and size rule, supplies the encoder/reader and checks emitted lengths against their admitted bounds. Keep g recorded throughout source export/verification/retirement. Sealed reads are authorized and historical, with no claim/heartbeat/completion, including token-bearing workflow replay. Keep archive-control receipts and verification progress outside sealed data. Specify a role/state table including owner, granted worker, gate-specific human and outsider for discovery, reads, writes, archive control and private replay. Archive access/verification/retirement belongs only to the authorized owner/operator with the requisite storage privilege. Public API never accepts a caller-selected role. Unknown and inaccessible cases remain indistinguishable. WorkflowStore.candidates currently lists visible cases and calls ready(), which locks each casefile FOR UPDATE. Give candidate discovery a PostgreSQL read-only, repeatable-read snapshot of worker grants, active case descriptors and readiness inputs. Use ordinary MVCC reads and the existing eligibility calculation without taking case write locks. Return advisory generation and occurrence pins; claim still authorizes membership, generation, eligibility and exact occurrence under the target case lock.\n\nProvide database-enforced coverage for every trusted ordinary writer, including raw SQL: use a per-case lock in row triggers or guarded DB write routines, on scope data, history/heads, leases, completions, worker grants, workflow receipts, evidence links/bytes and call-frame/replay state. Trace each relevant table and write privilege in docs. Route every allowed mutation to its owning immutable case/scope and recheck current state under the lock. For a concrete raw path, permit an ordinary app-role INSERT into a guarded scoped revision table for a designated mutable input. Include expected generation as typed write metadata and have a DB trigger lock the case, validate the current generation, record the new head/revision and journal frame atomically. Demonstrate the INSERT on a real existing input with a separate PostgreSQL connection. Inventory direct table DML on the remaining tables; cover insert/update/delete and refuse unsupported statements by ordinary grants. For row moves guard both identities or make ownership immutable. Keep lifecycle state, generation/cut, immutable history and verifier decisions under restricted routines/roles. The trusted runtime role is non-owner, non-superuser without DDL, role switching to maintenance, TRUNCATE or trigger control. Ordinary workflow and direct-write correctness tests run with that role. Migration, isolated import and conditional purge use separately confined authority. Document the trusted DBA boundary. The test harness provisions fresh and populated predecessor databases using a bootstrap identity, runs the explicit production migration under the migration identity, and gives the service subprocess only the runtime DSN. A separate test-arrangement connection controls generation advances in tests/test_workflow.py:672 and tests/test_completion.py:817,1214 and clock-based lease expiry in tests/test_workflow.py:81. Keep bootstrap, migration and arrangement credentials out of every runtime service start. Preserve the existing stale-generation, stale-acquisition, unchanged-count and original-receipt assertions through ordinary HTTP clients. In a separate transaction as the actual runtime role, assert a direct UPDATE of casefile.generation on an active case is permission-denied; roll back and verify generation and rows are unchanged. Use the same runtime role for the successful direct revision INSERT and fence race.\n\nRecord a monotonically ordered scope-local mutation journal under the common lock, including committed revision/previous-head links, lifecycle and effect/call frames, and changes with no new resource revision. Use transactional counters so C identifies a coherent committed prefix including the seal; rollbacks cannot appear in export. Frames carry opaque identity, ordering, causal links and affected pins, with private argument/result kept separately. Add an owner-only keyed tombstone operation for a permitted disposable input with an exact expected head. Keep the earlier revision addressable, return a documented retired head/pinned tombstone and prohibit id reuse. Protect generated inputs and reserved resources. The existing resource head and unordered UUID history tables do not encode prior timestamps or predecessor order. Keep all legacy rows and their exact head map as a baseline at migration, mark unavailable legacy history metadata explicitly, and journal subsequent changes. Preserve existing #1\u2013#3 semantics outside the new lifecycle.",
+  "title": "Record closure and the provider cut under one per-case write fence"
+ },
+ "kind": "agent",
+ "namespace": "plan-task",
+ "occurrence": "5482ac29e1cd283503404f5adccbe3d270443c15e72252dacc84a688d76c428b",
+ "owner": "fence",
+ "params": {
+  "run": {},
+  "task": {}
+ },
+ "pid": "plan-task",
+ "plan_notes": [
+  {
+   "id": "g1-r3-red-team-1",
+   "role": "red-team",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "fence",
+   "text": "Also exercise migration from the pinned delivery baseline with an already accepted completion. Both named predecessor fixtures start without bpim_scopes.completion. tests/test_completion.py:868 accepts its first completion after migration. At the delivery baseline, src/bpim/store.py:27 creates both completion and workflow_request before a migration ledger exists. Seed an accepted attempt with its keyed acknowledgment and an older resource pin under that layout. After migration and runtime restart, check the old pin and recover the original acknowledgment both by its original key and by the attempt-specific replay path. This covers existing private records across the upgrade."
+  },
+  {
+   "id": "g1-r3-red-team-2",
+   "role": "red-team",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "retire",
+   "text": "Make the retirement acknowledgment's guarantee for external evidence bytes explicit. The export task requires a durable external copy and supports physical repair. The retirement crash assertions enumerate PostgreSQL rows, whose rollback cannot undo a filesystem deletion. If the selected store uses files, retain the bytes until the scoped reference removal commits, and state when exclusively owned files are reclaimed. Exercise restart between that commit and cleanup with one A-only blob and one blob still referenced by B. Check the declared cleanup outcome, B's exact bytes and the independent archive copy."
+  },
+  {
+   "id": "g1-r3-review-1",
+   "role": "review",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "fence",
+   "text": "The two named predecessor fixtures end before bpim_scopes.completion was introduced. Add a populated upgrade fixture from the pinned delivery baseline containing a completed attempt, its keyed receipt and a non-head process-run revision. Compare those records before and after the production migration. This would exercise baseline capture on records that the two earlier schemas could not contain."
+  },
+  {
+   "id": "g1-r3-review-2",
+   "role": "review",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "retire",
+   "text": "Extend the mid-purge rollback assertion to read the registered live blob through its source storage locator and compare the bytes with the fixture. SQL rollback restores rows and references, but cannot undo a filesystem unlink. If physical deletion is deferred until commit, also exercise cleanup retry after restart and verify that B's copy or shared reference and A's immutable archive remain readable."
+  }
+ ],
+ "process_run": "f64b87cb3de5d83dec3e27b87cbf2ce3fbdaf286e5f5a2eab7b0c21ef4cdf830",
+ "result_path": "{{momotron:run}}/attempts/4d116fc8f36107a07ac5ee4ffffc44270d292c09fead561cbe51ac23ebbb7b26/result.json",
+ "result_shape": "{\"status\": \"succeeded\"|\"failed\", \"summary\": str, \"outputs\": {\u2026accepts}}",
+ "role": {
+  "path": "processes/plan-task/agents/worker.md",
+  "sha256": "7acd17ca3f110a303d3f0530776fa340062d694ab614623520f4f1d6c7c86400",
+  "text": "# Worker: one plan task\n\nYou are the worker session of a Momotron graph run. The packet names one leaf plan task\n(`issue`: alias, title, description, acceptance) and the attempt you are working on.\n\n1. Do the task in the workspace (`workspace`). Stay inside it.\n2. Write the result JSON to `result_path`:\n   `{\"status\": \"succeeded\"|\"failed\", \"summary\": \"...\", \"outputs\": {\"summary\": \"...\", \"artifacts\": [\"relative/path\", ...]}}`\n   List every file you created or changed as a workspace-relative path under `artifacts`;\n   the controller verifies each one exists and records its sha256.\n3. Do not edit the graph, close issues or answer interventions: the controller decides.\n"
+ },
+ "run_id": "20261219-01",
+ "schema": "momotron-graph-packet/1",
+ "title": "Do the plan task",
+ "upstream": {},
+ "workspace": "{{momotron:project}}"
+}

@@ -1,0 +1,26 @@
+{
+ "outputs": {
+  "artifacts": [
+   "README.md",
+   "docs/issue-4-fence.md",
+   "docs/issue-4-export.md",
+   "docs/issue-4-restore.md",
+   "docs/issue-4-retire.md",
+   "scripts/archive_example.py",
+   "src/bpim/archive.py",
+   "src/bpim/cli.py",
+   "src/bpim/client.py",
+   "src/bpim/migrate.py",
+   "src/bpim/retire.py",
+   "src/bpim/service.py",
+   "src/bpim/store.py",
+   "tests/test_archive.py",
+   "tests/test_integration.py",
+   "tests/test_restore.py",
+   "tests/test_retire.py"
+  ],
+  "summary": "The source requires the exact verified case/scope/g/C/locator/handle/digests and independent restore proof before establishing intent and again before purge; no caller verification flag or path is accepted. The restricted purge routine changes state only transactionally and deletes A's live heads, revisions, direct revisions, journal/counter, leases/history leases, completion, worker, ordinary workflow receipts and registered blob rows. It retains the terminal scope/case identity, factory/lifecycle controls, catalog, proof and winning intent/result. Physical source reclamation occurs only after commit and archive reauthentication; the stable acknowledgment is returned after cleanup completion. Tests on PostgreSQL 16.16, Podman 5.7.0 and runtime bpim_app prove scope-local live-row and byte equality on failures, permission denial of ordinary direct retirement state/intent/lease writes, actual mid-purge barrier with B committing independently before rollback, actual process exits after intent, purge commit and cleanup commit, locator unavailable after intent and after commit with appropriate intact rows/physical objects, exact retry, one terminal result under competing retirees/verifier, immutable archived bytes, B's same-digest copy, owner factory replay and post-retirement restore in a fresh DB with exact original process/receipt checks. The ten retirement integration cases include the over-limit, missing-blob and failed completion-inventory predecessor failures and both gate-human denials. Final locked full suite: 67 passed in 263.00 s (initial full suite 66 passed in 255.67 s; focused postcommit/cleanup regressions 2 passed in 14.76 s). `ruff check src tests scripts`: all passed; `pyright src tests scripts`: 0 errors/warnings/informations; `git diff --check`: passed; `uv sync --locked`: 28 packages resolved, 26 checked; `uv build --wheel`: 24 members with required modules, Core pin and entry points. `uv run --locked python scripts/archive_example.py` twice: exit 0, independently restored and restored again after retirement. Final measured run (ms): claim 11.036, close 80.912, seal 92.707, export 129.822, offline inspection 104.961, integrity verification 35.772, restore 139.562, independent restore equality 153.825, retirement including cleanup 113.180, exact retire retry 90.274, post-retirement restore 138.641. Dataset A: g=1/C=114, 35 heads, 42 revisions, 114 frames, 20 workflow receipts, 1 accepted completion, 2 registered blob identities (58 bytes); inspection 40,734 bytes, ciphertext 344,292 bytes, paired 385,026 bytes. B committed seven operations; its during-restore operation completed in 45.552 ms before the import CLI returned. The report includes measured row counts across both schemas and distinct B copy checks. Raw HTTP access-path logging is disabled to avoid disclosing confidential caller IDs. See docs/issue-4-retire.md for the complete deployment walkthrough, precise guarantees and line-by-line upstream comparison. Format 1 remains bounded and refuses multi-generation activated-copy re-export until historical lease/activation-frame coverage is extended; the original verified source archive and isolated replay/activation are supported."
+ },
+ "status": "succeeded",
+ "summary": "Implemented migration 5 and owner-authorized verified conditional retirement, durable exact-key intent, same-case locked rechecks, atomic PostgreSQL scoped purge and terminal acknowledgment, and retryable postcommit source object reclamation. Locked full suite: 67 passed in 263.00 s. All Ruff and Pyright checks passed, locked install and wheel contents were verified, and the repeatable PostgreSQL walkthrough succeeded twice. The final report compares every requirement of upstream pim#124 with the pinned provider/SQL/PIM evidence and documents unsupported upstream history import and remaining format limits."
+}

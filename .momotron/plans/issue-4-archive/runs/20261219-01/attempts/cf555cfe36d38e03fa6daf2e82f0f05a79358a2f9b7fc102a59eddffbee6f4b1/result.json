@@ -1,0 +1,25 @@
+{
+ "outputs": {
+  "artifacts": [
+   "README.md",
+   "scripts/postgres",
+   "docs/issue-4-export.md",
+   "docs/issue-4-fence.md",
+   "docs/issue-4-restore.md",
+   "src/bpim/archive.py",
+   "src/bpim/archive_inventory.py",
+   "src/bpim/cli.py",
+   "src/bpim/client.py",
+   "src/bpim/migrate.py",
+   "src/bpim/restore.py",
+   "src/bpim/service.py",
+   "src/bpim/store.py",
+   "src/bpim/workflow.py",
+   "tests/test_integration.py",
+   "tests/test_restore.py"
+  ],
+  "summary": "Migration 4 adds confined bpim_import and bpim_verifier roles, installation/restore provenance, inert historical leases, activation receipt, and source restore_verification proof storage. The operator restore CLI authenticates both profiles, exact raw row inventories, every typed blob, identity and trusted principal mapping before one isolated import transaction. Replay-only g permits original authorized exact keyed calls and refuses fresh effects; original or destination-qualified local pins normalize consistently. Activation advances once to g+1, journals the transition and starts with zero live leases. Source archive status is verified only after a separate verifier reopens source artifacts and physical bytes and independently compares real destination PostgreSQL rows and bytes at replay-only g/C. Source migration/catalog rows outside the cut track restore_verified and restore_verification bound to exact identity/digests and destination ID, ready for conditional retirement. Tests use separately authenticated destination service processes and real PostgreSQL 16 instances, a network-isolated primary restore CLI with only a destination Unix-socket DB relay, an actual precommit import barrier with a committed independent B heartbeat, full serialized pin/receipt comparisons, source repair before and after seal, two accepted completion keys, malformed authenticated completion packages, failed/occupied/wrong identity restores, rollback, lost postcommit response, restart, concurrent import, activation retry and fresh g+1 work. The later archive of an activated destination's multi-generation history requires a format extension for activation frames and inert historical lease inventories; format 1 refuses that combination rather than dropping history. Current source export, independent restore proof and activation are verified. Operating contract and retirement handoff are in docs/issue-4-restore.md."
+ },
+ "status": "succeeded",
+ "summary": "Implemented transactional isolated restore, replay-only generation authority, exact historical receipt recovery, separate keyed activation and independent source restore verification. All 57 PostgreSQL 16 tests passed in both complete-suite runs; final focused restore regressions passed (2 tests). Targeted Ruff checks and git diff --check passed."
+}

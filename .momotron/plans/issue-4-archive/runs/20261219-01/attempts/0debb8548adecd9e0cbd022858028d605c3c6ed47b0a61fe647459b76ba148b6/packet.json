@@ -1,0 +1,77 @@
+{
+ "accepts": {
+  "artifacts": {
+   "type": "array"
+  },
+  "summary": {
+   "required": true,
+   "type": "string"
+  }
+ },
+ "actor": "worker",
+ "attempt": "0debb8548adecd9e0cbd022858028d605c3c6ed47b0a61fe647459b76ba148b6",
+ "description": null,
+ "element": "plan-task#task/do",
+ "issue": {
+  "acceptance": "Negatives include active/closed/unverified source, incomplete verification, missing or altered archive, wrong digest/locator, wrong generation/cut, wrong case/scope, worker/gate-only/outsider, and targeted use of A's genuine archive cursor/cut handle or old request against B. Invoke the real retirement endpoint on the predecessor fixtures' failure states: unsealed over-limit case, sealed case with missing required blob and no integrity result, and package with a failed completion-inventory round trip. Require refusal, unchanged live inventories and no terminal receipt in each. On an otherwise verified source require retirement denial to both the original gate-only decision maker and a different configured human. Stale handles cannot disclose B or authorize mutation; case creation with the same title/local ids produces new stable identity. Reuse of a bare #2 request key in its own different namespace retains documented semantics. Preserve the terminal descriptor/factory replay, never reroute A's old scope address and refuse stale workflow/lease/retire requests. Race competing retire calls and verifier/retirer; count exactly one terminal result, with all mismatches refused and unchanged B. Exercise interruption before verification, after verification/before intent, after durable intent/before purge, mid-purge after deleting some frames or receipts, before terminal commit and after commit/before reply. Restart real service and retry via public API at each boundary. Specifically crash after intent commit, make the registered locator unavailable and retry after restart. Observe an unacknowledged retirement, same intent tuple and unchanged complete inventory of live heads, revisions, frames, receipts, completion and other live rows in both schemas, with B still usable. Restore access to exactly the same locator and bytes, retry the original key and check its single terminal acknowledgment. Before purge commit all scoped rows/frames/replay are intact; afterwards all specified live rows are gone together and registry/digests/archive persist. Independently query both schemas to prove complete purge and B isolation. Retrieve the archived A after retirement, restore again in a fresh DB and reproduce the original receipt and process checks. Complete the repeatable example and locked full suite against Podman PostgreSQL 16, plus ruff and pyright over src, tests and examples. Record command results, timings, role and crash/race evidence in worker output without secrets. Check packaging/locked install, all existing #1\u2013#3 tests, migrations and service restart; keep implementation, examples and published docs limited to bpim.",
+  "alias": "retire",
+  "description": "Implement owner-authorized keyed conditional retire on the source. Require stable case and scope identities, g, C, exact verified archive digest(s) and immutable locator from the trusted verifier catalog. Reopen that locator and confirm the specific verified bytes are still present before irreversible removal; only store-controlled immutable files can be used. No user-supplied verified flag or arbitrary path. Under the same per-case lock compare the predicate again. Persist intent for that tuple, then execute one scoped PostgreSQL purge transaction including the terminal directory update and acknowledgment. On every retry from durable intent reacquire the case lock, reopen the registered immutable locator and recheck availability, verified digests and tuple before any delete. An unavailable/mismatched archive leaves the intent retryable and the source intact. Persist lifecycle/factory idempotency and terminal registry identity, source g/C, stable address or tombstone routing identity, locator/digests and verifier record independent of the data being purged. Retain only the minimum scope anchor needed by current foreign keys. Candidate/ready and ordinary workflow routes must never dispatch to retired data. Reopening a retired case as the owner returns its terminal descriptor, and original factory create retry cannot replace it. Inventory every table, including historical heads/revisions, external case-owned bytes/links, call frames/ordinals and private replay state in BOTH schemas (workflow_request, completion, leases and membership). Keep replay needed for resume in the private archive. If bytes are shared, remove only this case's live references and keep B's data and archived bytes intact. Ensure a crash cannot leave a public partially purged scope or an acknowledged retirement with missing archive metadata.\n\nPublish lifecycle and archive profile contract in README/docs with public routes, roles, state/generation transitions, cut and cursor binding, migration/legacy limitations, deterministic identity and retry rules, offline versus private guarantee, evidence policy, backup/key custody, role provisioning and a repeatable CLI/client walkthrough with local Podman PostgreSQL. Report against pim#124 line by line, including which provider, SQL or PIM/bpim policy supplies each guarantee, upstream false history-import capability, excluded private replay and service-set metadata issue, supported frame/history fidelity and remaining limits. Classify candidate/ready as rebuildable views of durable plan/occurrence/dependency/lease state. Identity, generations, cut, receipts/frames, archive locator/digests and verifier state are required durable state. Measure claim, seal, export, verification/restore and retirement on actual Podman HTTP/CLI path with dataset sizes/counts, archive byte counts, timings, environment and B progress; no synthetic speed threshold.",
+  "title": "Conditionally purge the verified generation and measure the public deployment path"
+ },
+ "kind": "agent",
+ "namespace": "plan-task",
+ "occurrence": "2e21f3439b53556103044a906268c0df7ff67dac01eb54bf51efa316d0afdc4d",
+ "owner": "retire",
+ "params": {
+  "run": {},
+  "task": {}
+ },
+ "pid": "plan-task",
+ "plan_notes": [
+  {
+   "id": "g1-r3-red-team-1",
+   "role": "red-team",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "fence",
+   "text": "Also exercise migration from the pinned delivery baseline with an already accepted completion. Both named predecessor fixtures start without bpim_scopes.completion. tests/test_completion.py:868 accepts its first completion after migration. At the delivery baseline, src/bpim/store.py:27 creates both completion and workflow_request before a migration ledger exists. Seed an accepted attempt with its keyed acknowledgment and an older resource pin under that layout. After migration and runtime restart, check the old pin and recover the original acknowledgment both by its original key and by the attempt-specific replay path. This covers existing private records across the upgrade."
+  },
+  {
+   "id": "g1-r3-red-team-2",
+   "role": "red-team",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "retire",
+   "text": "Make the retirement acknowledgment's guarantee for external evidence bytes explicit. The export task requires a durable external copy and supports physical repair. The retirement crash assertions enumerate PostgreSQL rows, whose rollback cannot undo a filesystem deletion. If the selected store uses files, retain the bytes until the scoped reference removal commits, and state when exclusively owned files are reclaimed. Exercise restart between that commit and cleanup with one A-only blob and one blob still referenced by B. Check the declared cleanup outcome, B's exact bytes and the independent archive copy."
+  },
+  {
+   "id": "g1-r3-review-1",
+   "role": "review",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "fence",
+   "text": "The two named predecessor fixtures end before bpim_scopes.completion was introduced. Add a populated upgrade fixture from the pinned delivery baseline containing a completed attempt, its keyed receipt and a non-head process-run revision. Compare those records before and after the production migration. This would exercise baseline capture on records that the two earlier schemas could not contain."
+  },
+  {
+   "id": "g1-r3-review-2",
+   "role": "review",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "retire",
+   "text": "Extend the mid-purge rollback assertion to read the registered live blob through its source storage locator and compare the bytes with the fixture. SQL rollback restores rows and references, but cannot undo a filesystem unlink. If physical deletion is deferred until commit, also exercise cleanup retry after restart and verify that B's copy or shared reference and A's immutable archive remain readable."
+  }
+ ],
+ "process_run": "c5b2516353f91f04139742ddb15b7b946b7af2877130c09a4e440154e18c5f6c",
+ "result_path": "{{momotron:run}}/attempts/0debb8548adecd9e0cbd022858028d605c3c6ed47b0a61fe647459b76ba148b6/result.json",
+ "result_shape": "{\"status\": \"succeeded\"|\"failed\", \"summary\": str, \"outputs\": {\u2026accepts}}",
+ "role": {
+  "path": "processes/plan-task/agents/worker.md",
+  "sha256": "7acd17ca3f110a303d3f0530776fa340062d694ab614623520f4f1d6c7c86400",
+  "text": "# Worker: one plan task\n\nYou are the worker session of a Momotron graph run. The packet names one leaf plan task\n(`issue`: alias, title, description, acceptance) and the attempt you are working on.\n\n1. Do the task in the workspace (`workspace`). Stay inside it.\n2. Write the result JSON to `result_path`:\n   `{\"status\": \"succeeded\"|\"failed\", \"summary\": \"...\", \"outputs\": {\"summary\": \"...\", \"artifacts\": [\"relative/path\", ...]}}`\n   List every file you created or changed as a workspace-relative path under `artifacts`;\n   the controller verifies each one exists and records its sha256.\n3. Do not edit the graph, close issues or answer interventions: the controller decides.\n"
+ },
+ "run_id": "20261219-01",
+ "schema": "momotron-graph-packet/1",
+ "title": "Do the plan task",
+ "upstream": {},
+ "workspace": "{{momotron:project}}"
+}
