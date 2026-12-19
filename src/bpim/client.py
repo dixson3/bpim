@@ -2,6 +2,8 @@ from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
 
+from bpim.definitions import PROFILE
+
 
 class Client:
     def __init__(self, base_url, token):
@@ -53,6 +55,57 @@ class Client:
             headers={"Idempotency-Key": request_id},
             json={**arguments, "generation": case["generation"]},
         )
+
+    def definition_profile(self, case):
+        path = quote(case["id"], safe="")
+        capability = self.request(
+            "GET", f"{self.base_url}/bpim/v1/casefiles/{path}/definitions/profile"
+        )
+        if (
+            capability.get("profile") != PROFILE
+            or capability.get("scope") != case["address"]
+            or not {"validate", "publish-definition", "pinned-show"}.issubset(
+                capability.get("operations", [])
+            )
+        ):
+            raise ValueError("Unsupported definition capability")
+        return capability
+
+    def _definition_arguments(self, case, name, source_id, format, source):
+        capability = self.definition_profile(case)
+        if format not in capability.get("formats", []):
+            raise ValueError("Unsupported definition format")
+        return {
+            "name": name,
+            "source_id": source_id,
+            "format": format,
+            "source": source,
+        }
+
+    def validate_definition(self, case, name, source_id, format, source):
+        arguments = self._definition_arguments(case, name, source_id, format, source)
+        path = quote(case["id"], safe="")
+        return self.request(
+            "POST",
+            f"{self.base_url}/bpim/v1/casefiles/{path}/definitions/validate",
+            json={**arguments, "generation": case["generation"]},
+        )
+
+    def publish_definition(self, case, request_id, name, source_id, format, source):
+        arguments = self._definition_arguments(case, name, source_id, format, source)
+        return self.workflow(case, "publish-definition", request_id, **arguments)
+
+    def get_definition(self, case, ref):
+        if not ref.get("rev") or not ref.get("id", "").startswith("definition/"):
+            raise ValueError("Definition revision pin required")
+        result = self.show(case, ref)
+        if (
+            result.get("id") != {"id": ref["id"], "rev": ref["rev"]}
+            or result.get("type") != "bpim/workflow-definition"
+            or result.get("body", {}).get("profile") != PROFILE
+        ):
+            raise ValueError("Unexpected definition revision")
+        return result
 
     def grant_worker(self, case, request_id, worker):
         return self.workflow(case, "grant-worker", request_id, worker=worker)

@@ -9,6 +9,8 @@ from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
+from bpim.definitions import validate_definition
+
 if TYPE_CHECKING:
     from bpim.store import Store
 
@@ -715,7 +717,32 @@ def complete(conn, case, principal, args):
     return result
 
 
+def publish_definition(conn, case, principal, args):
+    body = validate_definition(args)
+    scope = case["scope_id"]
+    resource_id = f"definition/{args['name']}"
+    previous = conn.execute(
+        "SELECT id, rev FROM bpim_scopes.resource_revision "
+        "WHERE scope_id = %s AND id = %s AND type = 'bpim/workflow-definition' "
+        "AND body @> %s LIMIT 1",
+        (
+            scope,
+            resource_id,
+            Jsonb(
+                {
+                    field: body[field]
+                    for field in ("profile", "source_id", "format", "source", "digest")
+                }
+            ),
+        ),
+    ).fetchone()
+    if previous is not None:
+        return row_pin(previous)
+    return write_resource(conn, scope, resource_id, "bpim/workflow-definition", body)
+
+
 OWNER_OPERATIONS = {
+    "publish-definition": publish_definition,
     "grant-worker": grant_worker,
     "put-revision": put_revision,
     "create-occurrence": create_occurrence,
@@ -758,6 +785,15 @@ class WorkflowStore:
             if candidate["ready"]:
                 candidates.append(candidate)
         return candidates
+
+    def validate_definition(self, principal, case_id, generation, args):
+        with self.store.connect() as conn:
+            case, _ = lock_case(conn, principal, case_id, principal in self.humans)
+            if case["owner"] != principal:
+                raise WorkflowError(403, "owner-required")
+            if generation != case["generation"]:
+                raise WorkflowError(409, "stale-generation")
+            return validate_definition(args)
 
     def workflow(self, principal, case_id, generation, operation, key, args):
         with self.store.connect() as conn:

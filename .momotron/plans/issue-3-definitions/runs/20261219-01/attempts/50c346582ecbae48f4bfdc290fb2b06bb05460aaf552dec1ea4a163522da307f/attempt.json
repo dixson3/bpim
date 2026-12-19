@@ -1,0 +1,55 @@
+{
+ "artifacts": {
+  "docs/issue-3-definitions.md": "798585a1ae7f05bf54429a886c1547d2de5ddaec8bd4678c24657c768f87db85",
+  "src/bpim/cli.py": "ff00a90b3664796b6b3b1ba4a64d9239c7641850074ace13227c7ab2af0b325f",
+  "src/bpim/client.py": "1380fdddd33a248846974b67dc433b8746da6a7d3240f44ef14d6d15482197e6",
+  "src/bpim/definitions.py": "6614993b3ceb5ac93c55fba6c0cc90ec67365a05e06982b19e1c1c1eae73fd69",
+  "src/bpim/service.py": "96b20d70ffc7b6a3efef9382ff5f8be64911e0036ad8a50934a14cabfe04eaff",
+  "src/bpim/workflow.py": "a510aec71fb8fb96ccb572996411c0af3c9c1d9d0d4ba6df4a9339053eb56bc3",
+  "tests/fixtures/definitions/checks.edn": "b1ddbf5b8d3ffe0d541256fe20abda7e1203c063392f4210c49af522ee12d1cf",
+  "tests/fixtures/definitions/checks.toml": "a8124424b7404c0930fa667eedad8ec83669bf194e063217ce7a1888b3a8629b",
+  "tests/fixtures/definitions/linear.edn": "fa2f8cffb2de5c2db866797c0920ceae3d1a5637fbcb929db8b9317525bc9cac",
+  "tests/fixtures/definitions/linear.pim.edn": "28f1f013bdcea084dd6d6e3312a383f8a7c1db0c0df0bebfc7429205a425c2e3",
+  "tests/fixtures/definitions/linear.toml": "0e47d2bbe86a059203e09def2856827d8e86f033df8b225515732f2e18b4fee9",
+  "tests/fixtures/definitions/momotron-adapted.edn": "daf416189aa2e2d4da75808c0383f11f2f019d9b6007c04a04254ceab3515050",
+  "tests/fixtures/definitions/momotron-original.edn": "66cc8ee68f7e1c430172241ced7c3639f1f65aa5e42fded204f6f017919ae358",
+  "tests/fixtures/definitions/namespace-lock.edn": "d3ced2d0fee648e7fbd14c9a643f4dc3b321a8061461cb63e75c9a0d0517ec87",
+  "tests/fixtures/definitions/parallel-explicit.edn": "d3e440d55a3ae06ef0e5dc1e2447de273cae809c9c2a18284e2d0d6d08e71824",
+  "tests/fixtures/definitions/parallel-implicit.edn": "7791d954ddbf6bc432a69611aa7a46c08e8bff18b394a239499decf89a2843f2",
+  "tests/test_definitions.py": "ae888e0cd60f98c947689cb8e816f092eb47970f7982f0c5472426f740077619"
+ },
+ "attempt": "50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f",
+ "element": "plan-task#task/do",
+ "kind": "complete",
+ "occurrence": "0059689b54b1351107a9aa4ef48e86c2c81101aef1c7c88c42e241e83c19825c",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "a8b3588799b1c51a30799052e458516d95acf036b410419aeff0acb1a32d76ca",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "artifacts": [
+    "src/bpim/definitions.py",
+    "src/bpim/service.py",
+    "src/bpim/workflow.py",
+    "src/bpim/client.py",
+    "src/bpim/cli.py",
+    "tests/test_definitions.py",
+    "tests/fixtures/definitions/checks.toml",
+    "tests/fixtures/definitions/checks.edn",
+    "tests/fixtures/definitions/linear.toml",
+    "tests/fixtures/definitions/linear.edn",
+    "tests/fixtures/definitions/linear.pim.edn",
+    "tests/fixtures/definitions/momotron-original.edn",
+    "tests/fixtures/definitions/momotron-adapted.edn",
+    "tests/fixtures/definitions/parallel-explicit.edn",
+    "tests/fixtures/definitions/parallel-implicit.edn",
+    "tests/fixtures/definitions/namespace-lock.edn",
+    "docs/issue-3-definitions.md"
+   ],
+   "summary": "Published source identity and transaction semantics verified across scope, history, format/origin/byte changes, restart, replay, concurrency and pre-commit failure recovery. Native Momotron adaptation preserves the chain and original source remains attributed and unchanged. Final verification: uv sync --locked exit 0; uv run --locked pytest -q exit 0 (31 passed); ruff check src tests exit 0; pyright src tests exit 0. Full evidence and milestone 2 handoff in docs/issue-3-definitions.md."
+  },
+  "status": "succeeded",
+  "summary": "Implemented and verified workflow definition profile v1 on the existing scoped service, with bounded TOML/EDN/native PIM validation, immutable source editions, owner-only atomic keyed publication, pinned Core reads, public Client and CLI, fixtures and provider contract. Final real disposable Podman PostgreSQL suite: 31 passed in 69.17s. uv sync --locked, Ruff and Pyright passed. Pinned PIM validation qualified both native positives and Momotron original/adaptation, and refused the two parallel controls and .lock namespace. Interim failures and corrections, example revision pins and milestone 2 test matrix are recorded in docs/issue-3-definitions.md. Changes are in the workspace on baseline commit 500f518aa7c5454a2aee02cfc65bf0c7e244cd35; controller retains commit authority."
+ }
+}

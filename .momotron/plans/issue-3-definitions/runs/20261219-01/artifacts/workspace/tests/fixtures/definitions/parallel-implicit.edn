@@ -1,0 +1,11 @@
+(pim {:format :pim/document :version 1 :role :definition :id "linear"}
+  (namespace checks {:app process}
+    (process linear {:title "Linear" :parameters {:repo {:type :string :default ""}}}
+      (start begin)
+      (task lint {:title "Lint (literal)" :executor {:kind :agent :role "worker.md"}})
+      (task test {:title "Test ; literal" :executor {:kind :agent :role "worker.md"}})
+      (end done)
+      (sequence-flow f4 begin test)
+      (sequence-flow f1 begin lint)
+      (sequence-flow f2 lint test)
+      (sequence-flow f3 test done))))

@@ -14,6 +14,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from bpim import BDP_REVISION
+from bpim.definitions import FORMATS, MAX_BYTES, PROFILE, DefinitionError, text
 from bpim.store import ProvisioningFailure, RequestConflict, Store
 from bpim.workflow import WorkflowError, WorkflowStore
 
@@ -147,7 +148,12 @@ LEASE_FIELDS = {
     "attempt_id": acquisition_id,
     "token": text_value,
 }
+DEFINITION_FIELDS = {
+    name: lambda value: isinstance(value, str)
+    for name in ("name", "source_id", "format", "source")
+}
 WORKFLOW_FIELDS = {
+    "publish-definition": DEFINITION_FIELDS,
     "grant-worker": {"worker": text_value},
     "put-revision": {
         "id": local_id,
@@ -179,6 +185,28 @@ WORKFLOW_FIELDS = {
 }
 
 
+async def definition_request(request):
+    # JSON escaping can expand each source byte to six ASCII characters.
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 6 * MAX_BYTES + 8192:
+            raise DefinitionError("source", "size-limit")
+        body.extend(chunk)
+    try:
+        data = json.loads(body)
+    except (ValueError, RecursionError) as exc:
+        raise DefinitionError("arguments", "malformed-request") from exc
+    if not isinstance(data, dict) or set(data) != {"generation", *DEFINITION_FIELDS}:
+        raise DefinitionError("arguments", "invalid-arguments")
+    if type(data["generation"]) is not int or data["generation"] <= 0:
+        raise DefinitionError("generation", "expected-positive-integer")
+    for field in DEFINITION_FIELDS:
+        text(data[field], field)
+    if len(data["source"].encode("utf-8")) > MAX_BYTES:
+        raise DefinitionError("source", "size-limit")
+    return data
+
+
 def valid_json(value):
     # PostgreSQL JSONB requires finite JSON numbers and valid Unicode without NUL.
     if isinstance(value, str):
@@ -191,6 +219,17 @@ def valid_json(value):
 
 
 def workflow_problem(exc):
+    if isinstance(exc, DefinitionError):
+        response = problem(exc.status, exc.code, str(exc))
+        return JSONResponse(
+            {
+                **json.loads(bytes(response.body)),
+                "field": exc.field,
+                "cause": exc.cause,
+            },
+            status_code=exc.status,
+            media_type="application/problem+json",
+        )
     if exc.status == 404:
         return missing()
     return problem(
@@ -296,6 +335,44 @@ def make_app(store, credentials, humans=()):
         except WorkflowError as exc:
             return workflow_problem(exc)
 
+    def definition_profile(request):
+        principal = authenticate(request)
+        if principal is None:
+            return unauthorized()
+        case = store.open(
+            principal, request.path_params["case_id"], principal in humans
+        )
+        if not case or case["state"] != "active":
+            return missing()
+        return JSONResponse(
+            {
+                "profile": PROFILE,
+                "formats": FORMATS,
+                "scope": case["address"],
+                "operations": ["validate", "publish-definition", "pinned-show"],
+            }
+        )
+
+    async def validate(request):
+        principal = authenticate(request)
+        if principal is None:
+            return unauthorized()
+        try:
+            data = await definition_request(request)
+            generation = data.pop("generation")
+            result = await run_in_threadpool(
+                workflow.validate_definition,
+                principal,
+                request.path_params["case_id"],
+                generation,
+                data,
+            )
+        except (WorkflowError, DefinitionError) as exc:
+            return workflow_problem(exc)
+        except ValueError, UnicodeError, RecursionError:
+            return problem(400, "malformed-request", "Expected valid JSON object")
+        return JSONResponse(result)
+
     async def mutate(request):
         principal = authenticate(request)
         if principal is None:
@@ -306,10 +383,16 @@ def make_app(store, credentials, humans=()):
         fields = WORKFLOW_FIELDS[operation]
         key = request.headers.get("Idempotency-Key")
         try:
-            data = await request.json()
+            data = (
+                await definition_request(request)
+                if operation == "publish-definition"
+                else await request.json()
+            )
             json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
             if not valid_json(data):
                 raise ValueError
+        except DefinitionError as exc:
+            return workflow_problem(exc)
         except ValueError, UnicodeError, RecursionError:
             return problem(400, "malformed-request", "Expected valid JSON object")
         if (
@@ -336,7 +419,7 @@ def make_app(store, credentials, humans=()):
                 key,
                 data,
             )
-        except WorkflowError as exc:
+        except (WorkflowError, DefinitionError) as exc:
             return workflow_problem(exc)
         return JSONResponse(result)
 
@@ -383,6 +466,14 @@ def make_app(store, credentials, humans=()):
             Route("/bpim/v1/casefiles/{case_id}", open_case),
             Route("/bpim/v1/candidates", candidates),
             Route("/bpim/v1/casefiles/{case_id}/ready", ready),
+            Route(
+                "/bpim/v1/casefiles/{case_id}/definitions/profile", definition_profile
+            ),
+            Route(
+                "/bpim/v1/casefiles/{case_id}/definitions/validate",
+                validate,
+                methods=["POST"],
+            ),
             Route(
                 "/bpim/v1/casefiles/{case_id}/workflow/{operation}",
                 mutate,

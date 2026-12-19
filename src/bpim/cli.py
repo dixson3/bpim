@@ -34,6 +34,7 @@ def main():
         "operation",
         choices=[
             "grant-worker",
+            "publish-definition",
             "put-revision",
             "create-occurrence",
             "add-dependency",

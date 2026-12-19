@@ -1,0 +1,15 @@
+formula = "checks"
+version = 1
+type = "workflow"
+[vars.repo]
+required = true
+[[steps]]
+id = "lint"
+title = "Lint {{repo}}"
+[[steps]]
+id = "test"
+title = "Test {{repo}}"
+[[steps]]
+id = "report"
+title = "Report {{repo}}"
+needs = ["lint", "test"]

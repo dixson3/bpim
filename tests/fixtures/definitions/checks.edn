@@ -1,0 +1,5 @@
+{:formula "checks" :version 1 :type "workflow"
+ :vars {"repo" {:required true}}
+ :steps [{:id "lint" :title "Lint {{repo}}"}
+         {:id "test" :title "Test {{repo}}"}
+         {:id "report" :title "Report {{repo}}" :needs ["lint" "test"]}]}
