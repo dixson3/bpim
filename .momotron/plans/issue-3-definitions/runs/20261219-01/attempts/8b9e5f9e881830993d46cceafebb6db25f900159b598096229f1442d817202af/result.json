@@ -1,0 +1,15 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "publish",
+    "text": "Include two identity cases in the milestone 2 test matrix delivered under criterion 6. First, invoke the same pin and target with identical supplied parameters under two fresh keys and require distinct invocation IDs. Second, reuse one key after replacing an omitted defaulted parameter with its explicit default value and require a conflict. The planned two-binding example alone would also pass an implementation that deduplicated by effective parameters."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "Astra accepts revision 2 of the issue #3 definitions plan. Publication identifies a source edition within a scoped definition and recovers its original pin across intervening editions. Invocation has a separate keyed identity. The three encodings have testable boundaries, including native chain qualification and refusal of unsupported parallelism. The milestone verifies publication and pinned retrieval independently of the runtime work assigned to milestone 2."
+}
