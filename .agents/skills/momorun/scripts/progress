@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (( $# != 3 )); then
+    echo 'Usage: progress WORKTREE PLAN RUN_ID' >&2
+    exit 2
+fi
+cd -- "$1"
+cli=${MOMOTRON_CLI:-"$HOME/.agents/skills/momotron/scripts/momotron.py"}
+uv run "$cli" graph observe "$2" | jq -ce --arg plan "$2" --arg run "$3" '
+    if .result != "ok" or .plan != $plan or .run_id != $run then
+        error("expected \($plan)/\($run); observed \(.plan)/\(.run_id) (\(.result))")
+    else
+        (.graph | to_entries) as $owners |
+        {
+            plan, run_id,
+            controller: (.controller | {health, state, phase}),
+            current_owner: .controller.current.owner,
+            closed_tasks: [$owners[] | select(.value.kind == "task" and .value.closed) | .key],
+            total_tasks: ([$owners[] | select(.value.kind == "task")] | length),
+            all_owners_closed: (($owners | length) > 0 and all($owners[]; .value.closed)),
+            interventions: (.interventions | length)
+        }
+    end'
