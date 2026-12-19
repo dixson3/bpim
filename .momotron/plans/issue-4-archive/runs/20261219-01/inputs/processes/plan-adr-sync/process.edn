@@ -1,0 +1,24 @@
+; Momotron graph runtime: ADR sync hook, invoked once per selected owner (hook "adr-sync") after
+; the owner's work and before its guarded close. The agent compares decisions and accepted
+; evidence with the ADR index and decides update or no-change; the bundled idempotent writer
+; updates the index entry; the bundled checker verifies links and titles. An evidenced
+; no-change decision succeeds. A failed verification exhausts the run (rework is a retry).
+(pim {:format :pim/document :version 1 :role :definition :id "plan-adr-sync"}
+  (namespace plan-adr-sync {:app process}
+    (process adr-sync {:title "ADR sync" :parameters {:index {:type :string :required true} :adr_dir {:type :string :required true}}}
+      (start begin)
+      (task compare {:title "Compare decisions with the ADR index"
+                     :executor {:kind :agent :role "agents/adr-sync.md"}
+                     :accepts {:route {:type :string :required true} :decision {:type :string :required true}
+                               :key {:type :string} :text {:type :string} :evidence {:type :array :required true}}})
+      (exclusive-gateway changed {:title "Records to update?" :outcomes [:update :no-change] :default :no-change})
+      (task update {:title "Create or update the ADR index entry"
+                    :executor {:kind :tool :tool "index-entry" :args {:index "{param:index}" :key "{param:key}" :text "{param:text}"}}
+                    :rework {:max_cycles 0}})
+      (task verify {:title "Verify ADR links, titles and status"
+                    :executor {:kind :tool :tool "adr-index-check" :args {:index "{param:index}" :adr_dir "{param:adr_dir}"}}
+                    :rework {:max_cycles 0}})
+      (end done {:outputs {:decision {:type :string :from :compare}}})
+      (sequence-flow f1 begin compare) (sequence-flow f2 compare changed)
+      (sequence-flow f3 changed update {:outcome :update}) (sequence-flow f4 changed verify {:outcome :no-change})
+      (sequence-flow f5 update verify) (sequence-flow f6 verify done))))
