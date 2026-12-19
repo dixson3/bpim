@@ -1,0 +1,31 @@
+{
+ "attempt": "20230f482be07a6fbae7d73b87010e083bc924a7fcff2b8267961f6e3dc763e2",
+ "element": "plan-validation#round/red-team",
+ "kind": "complete",
+ "occurrence": "fad01522a6cdf85dbf937df31ec8c94c054ecf384d9e8123abba36bc6715e850",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "2b4c7cc267a49640c4f94a97fa984deecf74117dd8b4aa04b255bfdf4c19d230",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "fence",
+     "text": "The migration acceptance contract conflicts with two existing tests in the required #1\u2013#3 suite. tests/test_workflow.py:774 drops four tables to simulate the #1 schema. tests/test_completion.py:886 drops bpim_scopes.completion while preserving previously issued grants. Both restart the service and immediately exercise the reconstructed schema. The plan requires a runtime role without DDL, limits the maintenance fixture DSN to generation and clock updates, and moves migration out of service startup. Those test sequences therefore cannot pass under the stated role and startup rules. Specify how to adapt both fixtures: provision a populated predecessor schema under a test bootstrap identity, run the explicit versioned migration under its own authority, then start the service with the runtime DSN only. Use a genuine predecessor migration version, since dropping a table from an already migrated database can leave the version ledger current. Preserve the existing factory-replay, exact-pin and live legacy claim/completion assertions, and exercise a second ordinary restart with no migration privileges."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "fence",
+     "text": "The B-progress proof can pass by claiming against B's known case ID while worker discovery still waits on A. In src/bpim/workflow.py, WorkflowStore.candidates iterates every visible case and calls ready, which takes the case row FOR UPDATE through lock_case. While A's close is uncommitted, a separate directory read can still see A as active. Add a shared-worker acceptance check: hold A's close transaction before commit, call GET /bpim/v1/candidates, and require discovery and claim of an eligible B occurrence before releasing A's lock. Use a barrier and bounded wait, then verify A's stale candidate cannot authorize a claim after close. This covers the directory path in pim#124 as well as direct case access."
+    }
+   ],
+   "verdict": "revise"
+  },
+  "status": "succeeded",
+  "summary": "Independent validation:red-team by magpie/codex/gpt-6.2-astra for bpim #4, revision 2, subject 9bf040be6544dcd27519b8c35004dce3bdf25d1a6c1d87a5bb95298985eaba86. Revise the migration acceptance contract. The bounded PostgreSQL importer is consistent with the upstream history and receipt limitations. A separate note concerns progress through public candidate discovery."
+ }
+}
