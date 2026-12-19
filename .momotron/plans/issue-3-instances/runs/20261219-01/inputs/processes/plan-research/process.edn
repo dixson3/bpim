@@ -1,0 +1,24 @@
+; Momotron graph runtime: research invoked for a plan revision (hook "research"). The published
+; report and source references become artifacts linked to that revision.
+(pim {:format :pim/document :version 1 :role :definition :id "plan-research"}
+  (namespace plan-research {:app process}
+    (process research {:title "Research a planning question"}
+      (start begin)
+      (task retrieve {:title "Retrieve independent sources" :executor {:kind :agent :role "agents/retriever.md"}
+                      :accepts {:sources {:type :array :required true}}})
+      (task assess {:title "Assess the sources" :executor {:kind :agent :role "agents/assessor.md"}
+                    :accepts {:assessment {:type :array :required true}}})
+      (task synthesize {:title "Synthesize findings" :executor {:kind :agent :role "agents/synthesizer.md"}
+                        :accepts {:draft {:type :string :required true}}})
+      (task critique {:title "Critique the synthesis" :executor {:kind :agent :role "agents/critic.md"}
+                      :accepts {:route {:type :string :required true} :critique {:type :string}}})
+      (exclusive-gateway sufficient {:title "Sufficient?" :outcomes [:accept :refine] :default :refine})
+      (task refine {:title "Refine once" :executor {:kind :agent :role "agents/synthesizer.md"}
+                    :accepts {:draft {:type :string :required true}}})
+      (task publish {:title "Publish the cited report" :executor {:kind :agent :role "agents/publisher.md"}
+                     :accepts {:report {:type :string :required true} :sources {:type :array :required true}}})
+      (end done {:outputs {:report {:type :string :from :publish}}})
+      (sequence-flow f1 begin retrieve) (sequence-flow f2 retrieve assess) (sequence-flow f3 assess synthesize)
+      (sequence-flow f4 synthesize critique) (sequence-flow f5 critique sufficient)
+      (sequence-flow f6 sufficient publish {:outcome :accept}) (sequence-flow f7 sufficient refine {:outcome :refine})
+      (sequence-flow f8 refine publish) (sequence-flow f9 publish done))))

@@ -1,0 +1,32 @@
+{
+ "created_at": "2026-12-19T18:59:55+00:00",
+ "inputs_manifest_sha256": "c14b640ca7137493587955dca76a816f062ef333e1cf0af6b368c797d6551deb",
+ "pim": {
+  "contract": {
+   "compatible": [
+    3
+   ],
+   "name": "pim-plan-contract",
+   "version": 3
+  },
+  "manifest_sha256": "887957f83083d4501e32e78491fec8be8519ab84469828c8e38bdd45ad39b873",
+  "source_revision": "b1ad0f6c893a0f6be811757b40f570160a0735ff"
+ },
+ "plan": {
+  "digest": "1e15e49112d2e26ad86086b0513a24ebfd4c97b1470c5e7a9d9b8d6df702948c",
+  "inputs": "file:runs/20261219-01/inputs/plan.edn",
+  "mount": "plan",
+  "mount_sha256": "11ff7cdc7e40cce92613b312ddb8060d4530abbfc4ddbcafc6719dda857a728e",
+  "namespace": "work",
+  "revision": "file:revisions/1e15e49112d2e26ad86086b0513a24ebfd4c97b1470c5e7a9d9b8d6df702948c.edn",
+  "source_sha256": "6f29e967488a8ba63ce3057228f1bf2512c96e6a4d099d7bdaa82b0554aa712d"
+ },
+ "plan_name": "issue-3-instances",
+ "rerun_of": null,
+ "run_id": "20261219-01",
+ "schema": "momotron-graph-run/1",
+ "store": {
+  "dsn": "edn:runs/20261219-01/store/store.edn",
+  "store_uuid": "03ad7311-8f12-43e2-9db3-522ffb4f90c4"
+ }
+}
