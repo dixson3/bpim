@@ -1,0 +1,29 @@
+{
+ "attempt": "c0d276985331a63a6a0c2ee17a230335e87ebc9d814ba324713692b92382777c",
+ "element": "plan-validation#round/red-team",
+ "kind": "complete",
+ "occurrence": "92c7afc9a8ee29577cf59e905ff3a83602a7886c2e6a106e62513e1f23732174",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "69f415edcf475721884809f083da32dc14bf007abd52be47f0008a4e6815b01f",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Start concurrent creates with an unused request identifier. If a fixture creates the case before launching concurrent retries, every caller can take the existing-case path and the test never exercises competing first writes. Release two callers together on a fresh principal/key pair, then assert both receive the same ID and PostgreSQL contains one matching scope and mapping."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Use the scope address returned by open for the wire-level resource read. A test that builds its own URL can pass even if the registry returns a stable but unusable address. After restart, reopen each stable ID and use its returned address to read that case\u2019s distinct expected resource through the public transport."
+    }
+   ],
+   "verdict": "accept"
+  },
+  "status": "succeeded",
+  "summary": "Revision 2 covers the issue #1 service and gives it testable acceptance criteria on PostgreSQL. Two fixture details would make the integration evidence stronger."
+ }
+}

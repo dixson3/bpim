@@ -1,0 +1,25 @@
+{
+ "attempt": "8b9e5f9e881830993d46cceafebb6db25f900159b598096229f1442d817202af",
+ "element": "plan-validation#round/review",
+ "kind": "complete",
+ "occurrence": "a5d8307545174ee339309455035cb6e7d69f27529da2d84f353596d6880a2d91",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "9b9d89bbdbdb669781f068878a885b8dd8d08770cc95a94616967f4beadaab0e",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "slice",
+     "text": "For the ID-substitution check, compare the public status and error details returned to the same caller for an inaccessible Casefile ID and an unknown ID. Two failed opens can still disclose which Casefile exists if their responses distinguish the two cases."
+    }
+   ],
+   "verdict": "accept"
+  },
+  "status": "succeeded",
+  "summary": "Revision 2 covers all four checklist items in dixson3/bpim#1. Its single implementation issue has no dependency cycle or missing prerequisite. The acceptance criteria exercise the public client, the pinned BDP operation, persistence and retry recovery against real PostgreSQL, and continued access to the second Casefile."
+ }
+}

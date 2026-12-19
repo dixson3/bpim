@@ -1,0 +1,19 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "Start concurrent creates with an unused request identifier. If a fixture creates the case before launching concurrent retries, every caller can take the existing-case path and the test never exercises competing first writes. Release two callers together on a fresh principal/key pair, then assert both receive the same ID and PostgreSQL contains one matching scope and mapping."
+   },
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "Use the scope address returned by open for the wire-level resource read. A test that builds its own URL can pass even if the registry returns a stable but unusable address. After restart, reopen each stable ID and use its returned address to read that case\u2019s distinct expected resource through the public transport."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "Revision 2 covers the issue #1 service and gives it testable acceptance criteria on PostgreSQL. Two fixture details would make the integration evidence stronger."
+}
