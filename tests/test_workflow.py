@@ -556,7 +556,7 @@ def test_workflow_claims(database):  # noqa: F811
                 (case["address"] + "-/import", "POST"),
                 (case["address"] + "-/batch", "POST"),
                 (case["address"] + "task/-/call", "POST"),
-                (f"{base}/bpim/v1/casefiles/{case['id']}/workflow/complete", "POST"),
+                (f"{base}/bpim/v1/casefiles/{case['id']}/workflow/arbitrary", "POST"),
             ):
                 assert httpx.request(
                     method, url, headers=headers("alice"), json={}

@@ -112,6 +112,40 @@ class Client:
             token=grant["token"],
         )
 
+    def configure_policy(self, case, request_id, gates, plan_gate, legacy_base=None):
+        return self.workflow(
+            case,
+            "configure-policy",
+            request_id,
+            gates=gates,
+            plan_gate=plan_gate,
+            legacy_base=legacy_base,
+        )
+
+    def propose_plan(self, case, request_id, base, plan):
+        return self.workflow(case, "propose-plan", request_id, base=base, plan=plan)
+
+    def decide_plan(self, case, request_id, proposal, base, decision):
+        return self.workflow(
+            case,
+            "decide-plan",
+            request_id,
+            proposal=proposal,
+            base=base,
+            decision=decision,
+        )
+
+    def complete(self, case, request_id, occurrence_id, grant, submission):
+        return self.workflow(
+            case,
+            "complete",
+            request_id,
+            occurrence_id=occurrence_id,
+            attempt_id=grant["attempt"]["id"],
+            token=grant["token"],
+            submission=submission,
+        )
+
     def show(self, case, ref):
         address = case["address"]
         # Resolve only local references and references qualified to this opened scope.

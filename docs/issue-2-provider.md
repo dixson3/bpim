@@ -1,6 +1,6 @@
 # Issue 2 provider decision
 
-Status: accepted design for both execution milestones. The first milestone implements discovery, scoped setup, claims, fencing, heartbeat, release, immutable dispatch snapshots and durable acknowledgments. Completion, evidence acceptance and plan amendment are the second milestone.
+Status: implemented for both execution milestones. The first milestone implements discovery, scoped setup, claims, fencing, heartbeat, release, immutable dispatch snapshots and durable acknowledgments. The second milestone implements completion, evidence acceptance and plan amendment.
 
 ## Protocol and provider evidence
 
@@ -41,7 +41,7 @@ Effects and receipt insertion share one transaction and commit together. A failu
 
 ## Second milestone transaction contract
 
-The next milestone adds explicit keyed completion and amendment operations at the same case-row serialization boundary. It will retain the following rules.
+The second milestone adds explicit keyed completion and amendment operations at the same case-row serialization boundary. The implementation retains the following rules.
 
 ### Completion and the dependency race
 
@@ -60,7 +60,22 @@ Milestone 2 must distinguish draft plan resource revisions from the trusted acti
 
 ## Supported mutation boundary
 
-The first milestone supports factory create and the explicitly allowlisted workflow operations documented in the [README](../README.md). Scope-level Core PUT, PATCH, DELETE, create, import, atomic batch and arbitrary callable invocation are closed. There is no generic domain-resource write route. Explicit setup operations accept only their defined resource kinds and fields. Completion and amendment will add dedicated routes and retain the same closed boundary. Integration tests exercise the service over real HTTP, including direct attempts against unsupported Core and package writes.
+The first milestone supports factory create and the explicitly allowlisted workflow operations documented in the [README](../README.md). Scope-level Core PUT, PATCH, DELETE, create, import, atomic batch and arbitrary callable invocation are closed. There is no generic domain-resource write route. Explicit setup operations accept only their defined resource kinds and fields. Completion and amendment add `complete`, `configure-policy`, `propose-plan` and `decide-plan` to the workflow allowlist and retain the same closed boundary. Integration tests exercise the service over real HTTP, including direct attempts against unsupported Core and package writes.
+
+## Second milestone implementation and verification
+
+- Initialization adds `bpim_scopes.completion` with a primary key of scope, generation and attempt ID. It retains occurrence, authenticated worker, acquisition token hash, normalized JSONB submission and original acknowledgment. First acceptance, immutable evidence and outcome resources, the closed occurrence revision, any pending successor obligations, lease deletion and workflow request receipt commit together. After authorization and generation checks, a completion lookup precedes live-lease validation to recover the original acknowledgment from an accepted attempt with a fresh key. The submitted proof and data must match the accepted record. Current dependencies and the DB clock are evaluated only for first acceptance.
+- `workflow/policy` and `workflow/active-plan` are reserved versioned resources owned by the workflow provider. Legacy cases without policy retain the earlier setup semantics. Owners can establish policy with an empty active plan or adopt a plan already enabled by a legacy occurrence. Adoption persists the active-plan revision and cannot be repeated to replace it. Prior claims can still complete their frozen work. New claims and occurrence setup enforce the managed active plan. A managed amendment must use the exact active-state revision frozen at claim time.
+- Proposal creation freezes the required gate, designated approvers, policy revision and base active-state pin. A gate-specific grant requires `BPIM_HUMANS` membership and authorizes reads and that gate's decisions. Worker members cannot decide a gate. The owner may update policy only with no pending proposal on the current base. Approvals and refusals are recorded against the exact pending proposal; ungated proposals use the same transition inside their creation transaction. A keyed replay of the original authorized decision precedes the current-base check. A fresh decision against a superseded base refuses without effects.
+- Failed completion with an amendment reserves two pinned occurrences with the proposed plan, original evidence, and a directed retest-to-fix dependency. Both start pending. An approval records the decision and enables both occurrences transactionally; a rejection makes them permanently ineligible. Readiness requires every prerequisite to be completed successfully, so a failed fix cannot release retest. Claim of retest freezes the successful fix outcome and its resulting commit. Completion verifies a passing retest against that commit. The original failed attempt, tested commit, evidence and plan remain inspectable by revision.
+
+The HTTP integration suite in `tests/test_completion.py` uses disposable Podman PostgreSQL, the real installed service and independent public clients. It exercises the new operation contract, rollback after receipt insertion, lost-response and attempt-specific replay, generation and acquisition fencing, gate-specific human authority, proposed and active plan history, ordered obligations, claim fencing and the dependency/completion serialization orders. The repeatable public-client example in `scripts/completion_example.py` runs an actual failing command and a subsequent passing command against distinct Git commits and traverses the linked evidence. Run it with the credentials and service configuration in the README.
+
+```sh
+uv run --locked pytest
+pyright src/bpim tests scripts/completion_example.py
+ruff check src/bpim tests scripts/completion_example.py
+```
 
 ## First milestone verification
 

@@ -40,6 +40,10 @@ def main():
             "claim",
             "heartbeat",
             "release",
+            "complete",
+            "configure-policy",
+            "propose-plan",
+            "decide-plan",
         ],
     )
     workflow.add_argument("--generation", required=True, type=int)

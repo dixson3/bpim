@@ -1,6 +1,6 @@
 # bpim
 
-`bpim` is a greenfield prototype for managing Casefiles over the Beads Protocol (BDP) with PostgreSQL. A Casefile records how a team resolved one request, such as a GitHub or Jira story. It keeps successive plan revisions, worker attempts, decisions and evidence together. The runnable prototype creates, discovers and reopens authorized Casefiles, then supports revision-pinned work setup and worker claims with durable replay, heartbeat and handoff. [First milestone](https://github.com/dixson3/bpim/issues/1) · [Execution milestone](https://github.com/dixson3/bpim/issues/2)
+`bpim` is a greenfield prototype for managing Casefiles over the Beads Protocol (BDP) with PostgreSQL. A Casefile records how a team resolved one request, such as a GitHub or Jira story. It keeps successive plan revisions, worker attempts, decisions and evidence together. The runnable prototype creates, discovers and reopens authorized Casefiles, then supports revision-pinned work, worker claims with durable replay, heartbeat and handoff, exactly-once accepted completion and human-gated plan amendments. [First milestone](https://github.com/dixson3/bpim/issues/1) · [Execution milestone](https://github.com/dixson3/bpim/issues/2)
 
 ## Design
 
@@ -54,7 +54,7 @@ Every registry and scope request takes `Authorization: Bearer <token>`. The serv
 | Method and path | Behavior |
 | --- | --- |
 | `POST /bpim/v1/casefiles` | Header `Idempotency-Key` (1–200 characters), body `{"title":"..."}` (1–1000 characters, nonblank). Returns the stable case descriptor, including on retry. A changed title with the same principal/key returns 409 `request-conflict`. |
-| `GET /bpim/v1/casefiles` | Array of case descriptors owned by or granted to the authenticated principal. |
+| `GET /bpim/v1/casefiles` | Array of case descriptors owned by or granted to the authenticated principal, including case-specific human gate grants. |
 | `GET /bpim/v1/casefiles/{id}` | Open a case by stable ID; inaccessible and unknown IDs both return the same 404 Problem. |
 
 A descriptor has `id`, `address`, `generation` (initially 1), and `state` (`active`). Active is the only implemented lifecycle state. The address is the absolute BDP scope URL. The registry routes are bpim extensions.
@@ -67,7 +67,7 @@ The implemented subset of Core is `show`: `GET {address}{id}` (scope addresses e
 curl -H "Authorization: Bearer $BPIM_TOKEN" "${CASE_ADDRESS}casefile"
 ```
 
-The Python client `Client.show(case, {"scope": case["address"], "id": "casefile"})` accepts a local or matching scope-qualified reference. Foreign references are refused before dereferencing. Direct HTTP access checks the registry's active state and owner or worker membership before reading scoped resources. Unauthorized scope and unknown scope reads have the same 404 RFC 9457 Problem. Selector parameters (`include`, `omit`, `expand`, `select`) return 400 `invalid-parameter`. Unknown revision pins return 404. The service offers JSON only. The implemented Core subset is `show`; workflow mutations use the specific bpim package operations below. Core discovery, capabilities, mutations, batch, arbitrary call, projection and change streams are unsupported.
+The Python client `Client.show(case, {"scope": case["address"], "id": "casefile"})` accepts a local or matching scope-qualified reference. Foreign references are refused before dereferencing. Direct HTTP access checks the registry's active state and owner, worker or configured human gate membership before reading scoped resources. Unauthorized scope and unknown scope reads have the same 404 RFC 9457 Problem. Selector parameters (`include`, `omit`, `expand`, `select`) return 400 `invalid-parameter`. Unknown revision pins return 404. The service offers JSON only. The implemented Core subset is `show`; workflow mutations use the specific bpim package operations below. Core discovery, capabilities, mutations, batch, arbitrary call, projection and change streams are unsupported.
 
 The exact generated Core OpenAPI document from the referenced revision is vendored in `src/bpim/baseline/`, with its upstream license and SHA-256 pin in `pyproject.toml`. `bpim.BDP_REVISION` and the scope response's `BDP-Revision` header identify the baseline. The service is a Python PostgreSQL provider implementing this subset directly; no changes to the upstream TypeScript provider or Core specification are required for this milestone.
 
@@ -91,10 +91,45 @@ Every write below is `POST /bpim/v1/casefiles/{id}/workflow/{operation}` with an
 | `claim` | Worker | `occurrence` (current candidate pin), `duration_seconds` (integer 1–3600) | `attempt` (pin), `token`, `deadline` (ISO 8601) |
 | `heartbeat` | Worker | `occurrence_id`, `attempt_id`, `token`, `duration_seconds` (integer 1–3600) | `attempt_id`, extended `deadline` (ISO 8601) |
 | `release` | Worker | `occurrence_id`, `attempt_id`, `token` | `attempt_id`, `released: true` |
+| `complete` | Worker | `occurrence_id`, `attempt_id`, `token`, `submission` (see below) | `outcome`, `occurrence`, `evidence`, `proposal`, `active`, `decision` pins (the last three may be null) |
+| `configure-policy` | Owner | `gates` (gate name to `{required: bool, approvers: [principal]}`), `plan_gate` (gate name), `legacy_base` (plan pin or null) | `policy`, `active` pins |
+| `propose-plan` | Owner | `base` (active-state pin), `plan` (draft plan pin) | `proposal`, `active`, `decision` pins (decision is null when pending) |
+| `decide-plan` | Designated human | `proposal` (pending proposal pin), `base` (expected active-state pin), `decision` (`approve` or `reject`) | `proposal`, `active`, `decision` pins |
 
-An open occurrence is ready when all its prerequisites are completed and no live acquisition exists for the active generation. The first execution milestone creates open occurrences and dependencies; the completion operation belongs to the next milestone. A claim rechecks readiness under a case lock and records a unique attempt with exact pins. Heartbeat adds the requested duration to a live deadline using the PostgreSQL clock to verify liveness. Release allows immediate handoff with a fresh claim. Expiry also permits a fresh acquisition. A new claim always receives a new attempt identity and token.
+An open occurrence is ready when all its prerequisites completed successfully, its plan is active in a policy-managed case, and no live acquisition exists for the active generation. Failed prerequisites keep dependents blocked. Pending and rejected obligations are ineligible for claims. A claim rechecks readiness under a case lock and records a unique attempt with exact pins. Heartbeat adds the requested duration to a live deadline using the PostgreSQL clock to verify liveness. Release allows immediate handoff with a fresh claim. Expiry also permits a fresh acquisition. A new claim always receives a new attempt identity and token.
 
 Keep the original key, generation and arguments until the acknowledgment has been received and recorded. Retrying an identical successful request with the same key returns its retained original result, including after restart or lease expiry. Use a new key for a new acquisition or extension. Changed arguments conflict (`request-conflict`); obsolete generations are refused before receipt lookup (`stale-generation`). Ineligible claims return `not-ready`, fresh heartbeat/release requests for expired or replaced acquisitions return `stale-acquisition`, and insufficient case permissions return 403 or 404 as appropriate. Claim tokens are private credentials. Store claim acknowledgments securely and prevent tokens from appearing in logs, shared resources or evidence.
+
+#### Completion and plan decisions
+
+A completion `submission` contains `verdict` (`passed` or `failed`), `commit` (full lowercase Git SHA-1 or SHA-256), `evidence` (JSON object containing the deciding observation, such as command, exit code and captured output), `refs` (array of prepared, local immutable input, guidance or evidence pins) and `amendment` (null or `{plan: draft_plan_pin, fix: occurrence_id, retest: occurrence_id}`). The provider accepts at most one completion per attempt. The original worker can recover the exact acknowledgment with the original or a fresh request key, even after the lease expires or the service restarts. Changed normalized submission data under a fresh key returns `submission-conflict`. Wrong or replaced acquisition proof returns `stale-acquisition`. A first acceptance checks the current lease and dependencies using the database clock under the case lock. Failed outcomes close the occurrence as `failed` and successful outcomes close it as `completed`. The resulting evidence contains the exact attempt revision, verdict and commit.
+
+Configure `BPIM_HUMANS` as a JSON array of principal names already in `BPIM_CREDENTIALS`. For cases requiring plan approval, call `configure-policy` before dispatching any work. It creates a versioned `workflow/active-plan` resource with a null plan initially. `put-revision` stages draft plans, and `propose-plan` binds one draft to the exact expected active-state pin. `create-occurrence` and `claim` enforce that pin's active plan, while already acquired attempts retain their frozen dispatch. Legacy cases can continue milestone-1 setup and completion. To adopt managed policy for an existing case, supply a `legacy_base` that was already enabled by an occurrence, or null for an empty active plan. Policy adoption is permanent. Policy updates supply null `legacy_base`, preserve the active state and are refused while a proposal on the current base is pending.
+
+Each proposal freezes the policy revision and selected gate. A required gate can be decided only by an authenticated, server-configured human explicitly designated for that gate who has no worker membership in the case. A gate grant provides scoped reading and decision authority. Worker and owner privileges require their respective grants. For an ungated policy (`required: false`), proposal creation atomically records the policy-based approval and activates the revision. For a required gate, an explicit human approval activates the exact pending proposal against its expected base. Rejection retains the previous active revision. The original authorized decision key recovers the acknowledgment even after activation changes the base. A fresh decision on a superseded base returns `stale-base`.
+
+A failed completion with an amendment pins the evidence and original dispatch to a proposal, and reserves the requested fix and retest occurrences in the same transaction. The attempt must have been dispatched under the proposal's current active-state revision. Approval enables the two obligations once, with a dependency from retest to a successful fix. A failed fix keeps retest blocked. The retest dispatch includes `fix_outcome` and `expected_commit` from the accepted fix outcome, and a passing retest against another commit returns `commit-mismatch`. Every historical outcome, decision, evidence, dispatch, proposal and plan revision remains accessible via `show`.
+
+#### Repeatable public-client example
+
+Start the service with three separate local credentials and a configured human.
+
+```sh
+export BPIM_CREDENTIALS='{"example-owner":"owner-local","example-worker":"worker-local","example-reviewer":"reviewer-local"}'
+export BPIM_HUMANS='["example-reviewer"]'
+uv run --locked bpim-service
+```
+
+From a second terminal with the same base URL, run:
+
+```sh
+export BPIM_EXAMPLE_OWNER_TOKEN=owner-local
+export BPIM_EXAMPLE_WORKER_TOKEN=worker-local
+export BPIM_EXAMPLE_REVIEWER_TOKEN=reviewer-local
+uv run --locked python scripts/completion_example.py
+```
+
+The example creates a temporary Git fixture, runs a deliberately failing integration command at the first commit, records the result, obtains human approval, commits a fix and runs a passing integration command at the new commit. It verifies the fresh-key completion replay, the fix/retest ordering and the immutable evidence, then prints the case and evidence references without acquisition tokens. Each run creates its own case.
 
 #### Python client example
 
@@ -131,7 +166,7 @@ Use the returned revision pin in `create-occurrence`. With the worker credential
 
 ### Storage and recovery
 
-`bpim_registry.casefile` contains the authoritative stable ID, owner, address, scope mapping and lifecycle state/generation. `bpim_registry.create_request` retains the authoritative per-principal request identity, original parameters and case mapping. `bpim_registry.worker` records case-local worker grants. `bpim_scopes.scope`, `bpim_scopes.resource` and `bpim_scopes.resource_revision` hold logical BDP stores, current resource pointers and immutable revision history. Initialization copies original #1 rows into revision history. The private `bpim_scopes.lease` table contains current acquisition information and token hashes, while `bpim_registry.workflow_request` retains authorized operation identities, arguments and results. PostgreSQL constraints enforce unique mappings and referential integrity. There are no external search indexes or caches.
+`bpim_registry.casefile` contains the authoritative stable ID, owner, address, scope mapping and lifecycle state/generation. `bpim_registry.create_request` retains the authoritative per-principal request identity, original parameters and case mapping. `bpim_registry.worker` records case-local worker grants. `bpim_scopes.scope`, `bpim_scopes.resource` and `bpim_scopes.resource_revision` hold logical BDP stores, current resource pointers and immutable revision history. Initialization copies original #1 rows into revision history. The private `bpim_scopes.lease` table contains current acquisition information and token hashes, `bpim_scopes.completion` retains the normalized submission, hashed acquisition proof and original acknowledgment uniquely by scope, generation and attempt, while `bpim_registry.workflow_request` retains authorized operation identities, arguments and results. PostgreSQL constraints enforce unique mappings and referential integrity. There are no external search indexes or caches.
 
 Provisioning acquires a transaction-scoped PostgreSQL advisory lock keyed by principal and request ID, checks the exact persisted request pair, then creates the scope, resource, registry record and request mapping in one transaction. An exception rolls back every write. The same key in another principal's namespace creates a different case. The service supports a deterministic test fault using `BPIM_FAIL_REQUEST=<request-id>` after inserting the scope and before completing provisioning. Unset the variable and restart to retry.
 
@@ -142,6 +177,8 @@ Workflow mutations serialize at the case row, recheck authorization and generati
 ```sh
 uv sync --locked
 uv run --locked pytest
+pyright src/bpim tests scripts/completion_example.py
+ruff check src/bpim tests scripts/completion_example.py
 ```
 
 The tests start and clean up rootless Podman PostgreSQL containers and run the real service, clients and CLI over HTTP. They verify the #1 Core wire schema and factory lifecycle, worker isolation, race competing claims, check dependencies and historical resource pins, exercise the live lease and handoff, recover lost responses across restarts, fence old generations, and use PostgreSQL to observe a heartbeat waiting on a case lock until after expiry. They also verify migration of a persisted #1 case, rollback before commit and closure of unsupported write routes.

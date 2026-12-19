@@ -15,12 +15,7 @@ from starlette.routing import Route
 
 from bpim import BDP_REVISION
 from bpim.store import ProvisioningFailure, RequestConflict, Store
-from bpim.workflow import (
-    OWNER_OPERATIONS,
-    WORKER_OPERATIONS,
-    WorkflowError,
-    WorkflowStore,
-)
+from bpim.workflow import WorkflowError, WorkflowStore
 
 
 def problem(status, code, title, retry="never"):
@@ -75,7 +70,7 @@ def pin(value):
     return (
         isinstance(value, dict)
         and set(value) in ({"id", "rev"}, {"id", "rev", "scope"})
-        and local_id(value["id"])
+        and (local_id(value["id"]) or internal_id(value["id"]))
         and text_value(value["rev"])
         and ("scope" not in value or text_value(value["scope"], 2000))
     )
@@ -93,6 +88,57 @@ def acquisition_id(value):
     return (
         isinstance(value, str)
         and re.fullmatch(r"attempt/[a-f0-9-]{36}", value) is not None
+    )
+
+
+def internal_id(value):
+    return isinstance(value, str) and (
+        value == "workflow/active-plan"
+        or re.fullmatch(r"(?:proposal|evidence)/[a-f0-9-]{36}", value) is not None
+    )
+
+
+def amendment(value):
+    return value is None or (
+        isinstance(value, dict)
+        and set(value) == {"plan", "fix", "retest"}
+        and pin(value["plan"])
+        and local_id(value["fix"])
+        and local_id(value["retest"])
+    )
+
+
+def submission(value):
+    return (
+        isinstance(value, dict)
+        and set(value) == {"verdict", "commit", "evidence", "refs", "amendment"}
+        and value["verdict"] in ("passed", "failed")
+        and isinstance(value["commit"], str)
+        and re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", value["commit"]) is not None
+        and isinstance(value["evidence"], dict)
+        and pins(value["refs"])
+        and amendment(value["amendment"])
+        and (value["amendment"] is None or value["verdict"] == "failed")
+    )
+
+
+def gate(value):
+    return (
+        isinstance(value, dict)
+        and set(value) == {"required", "approvers"}
+        and type(value["required"]) is bool
+        and isinstance(value["approvers"], list)
+        and all(text_value(name) for name in value["approvers"])
+        and (not value["required"] or bool(value["approvers"]))
+        and len(set(value["approvers"])) == len(value["approvers"])
+    )
+
+
+def gates(value):
+    return (
+        isinstance(value, dict)
+        and bool(value)
+        and all(local_id(name) and gate(policy) for name, policy in value.items())
     )
 
 
@@ -118,6 +164,18 @@ WORKFLOW_FIELDS = {
     "claim": {"occurrence": pin, "duration_seconds": duration},
     "heartbeat": {**LEASE_FIELDS, "duration_seconds": duration},
     "release": LEASE_FIELDS,
+    "complete": {**LEASE_FIELDS, "submission": submission},
+    "configure-policy": {
+        "gates": gates,
+        "plan_gate": local_id,
+        "legacy_base": lambda value: value is None or pin(value),
+    },
+    "propose-plan": {"base": pin, "plan": pin},
+    "decide-plan": {
+        "base": pin,
+        "proposal": pin,
+        "decision": lambda value: value in ("approve", "reject"),
+    },
 }
 
 
@@ -143,7 +201,7 @@ def workflow_problem(exc):
     )
 
 
-def make_app(store, credentials):
+def make_app(store, credentials, humans=()):
     if not credentials or any(
         not isinstance(p, str)
         or not p
@@ -155,7 +213,11 @@ def make_app(store, credentials):
         raise ValueError("Configure nonempty principal names and ASCII bearer tokens")
     if len(set(credentials.values())) != len(credentials):
         raise ValueError("Each principal must have a distinct token")
-    workflow = WorkflowStore(store, credentials)
+    if not isinstance(humans, (list, tuple)) or any(
+        not isinstance(name, str) or name not in credentials for name in humans
+    ):
+        raise ValueError("Configure BPIM_HUMANS as a list of authenticated principals")
+    workflow = WorkflowStore(store, credentials, humans)
 
     def authenticate(request):
         scheme, _, token = request.headers.get("Authorization", "").partition(" ")
@@ -206,13 +268,15 @@ def make_app(store, credentials):
         principal = authenticate(request)
         if principal is None:
             return unauthorized()
-        return JSONResponse(store.list(principal))
+        return JSONResponse(store.list(principal, principal in humans))
 
     def open_case(request):
         principal = authenticate(request)
         if principal is None:
             return unauthorized()
-        result = store.open(principal, request.path_params["case_id"])
+        result = store.open(
+            principal, request.path_params["case_id"], principal in humans
+        )
         return JSONResponse(result) if result else missing()
 
     def candidates(request):
@@ -237,7 +301,7 @@ def make_app(store, credentials):
         if principal is None:
             return unauthorized()
         operation = request.path_params["operation"]
-        if operation not in OWNER_OPERATIONS and operation not in WORKER_OPERATIONS:
+        if operation not in WORKFLOW_FIELDS:
             return missing()
         fields = WORKFLOW_FIELDS[operation]
         key = request.headers.get("Idempotency-Key")
@@ -255,6 +319,10 @@ def make_app(store, credentials):
             or type(data["generation"]) is not int
             or data["generation"] <= 0
             or not all(check(data[name]) for name, check in fields.items())
+            or (
+                operation == "configure-policy"
+                and data["plan_gate"] not in data["gates"]
+            )
         ):
             return problem(400, "invalid-parameter", "Invalid workflow parameters")
         generation = data.pop("generation")
@@ -288,6 +356,7 @@ def make_app(store, credentials):
             request.path_params["scope_id"],
             request.path_params["resource_id"],
             query.get("revision"),
+            principal in humans,
         )
         if result is None:
             return missing()
@@ -359,7 +428,8 @@ def main():
         ) from exc
     if not isinstance(credentials, dict):
         raise SystemExit("BPIM_CREDENTIALS must be a JSON principal-to-token object")
-    app = make_app(store, credentials)
+    humans = json.loads(os.getenv("BPIM_HUMANS", "[]"))
+    app = make_app(store, credentials, humans)
     uvicorn.run(
         app,
         host=os.getenv("BPIM_HOST", "127.0.0.1"),

@@ -21,7 +21,7 @@
  },
  "pid": "plan-validation",
  "process_run": "3e59642b2dfb3ce29ce5c4e2ceb5ca80934fe8a7a1a9f8e12ce66e7e936bf086",
- "result_path": "/home/james/workspace/dixson3/bpim/.momotron/plans/issue-2-completion/runs/20261219-01/attempts/66a926d9f7dd61fd863ba2cde56e8ac15cbe63640ef5cdffd143d07d057a8804/result.json",
+ "result_path": "{{momotron:run}}/attempts/66a926d9f7dd61fd863ba2cde56e8ac15cbe63640ef5cdffd143d07d057a8804/result.json",
  "result_shape": "{\"status\": \"succeeded\"|\"failed\", \"summary\": str, \"outputs\": {\u2026accepts}}",
  "role": {
   "path": "processes/plan-validation/agents/reviewer.md",

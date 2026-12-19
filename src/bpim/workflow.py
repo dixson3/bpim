@@ -58,9 +58,30 @@ def token_hash(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def lock_case(conn, principal, case_id):
+POLICY_ID = "workflow/policy"
+ACTIVE_ID = "workflow/active-plan"
+
+
+def gate_access(conn, scope, principal):
+    # Pending and historical proposals retain the gate that authorized their decision.
+    policy = resource(conn, scope, POLICY_ID)
+    if policy is not None and any(
+        principal in gate["approvers"] for gate in policy["body"]["gates"].values()
+    ):
+        return True
+    return (
+        conn.execute(
+            "SELECT 1 FROM bpim_scopes.resource WHERE scope_id = %s "
+            "AND type = 'bpim/proposal' AND (body->'gate'->'approvers') ? %s LIMIT 1",
+            (scope, principal),
+        ).fetchone()
+        is not None
+    )
+
+
+def lock_case(conn, principal, case_id, human=False):
     # Lock first, then evaluate authorization and generation using fresh statements.
-    # Every supported case mutation (including a future completion) takes this lock.
+    # Every supported case mutation takes this lock.
     case = conn.execute(
         "SELECT * FROM bpim_registry.casefile WHERE id = %s FOR UPDATE",
         (case_id,),
@@ -74,7 +95,11 @@ def lock_case(conn, principal, case_id):
         ).fetchone()
         is not None
     )
-    if case["owner"] != principal and not member:
+    if (
+        case["owner"] != principal
+        and not member
+        and not (human and gate_access(conn, case["scope_id"], principal))
+    ):
         raise WorkflowError(404, "resource-not-found")
     return case, member
 
@@ -98,6 +123,17 @@ def normalize_refs(case, operation, args):
         refs = [args["occurrence"]]
     elif operation == "create-occurrence":
         refs = [args["plan"], *args["inputs"], *args["guidance"]]
+    elif operation == "configure-policy":
+        refs = [args["legacy_base"]] if args["legacy_base"] is not None else []
+    elif operation == "propose-plan":
+        refs = [args["base"], args["plan"]]
+    elif operation == "decide-plan":
+        refs = [args["base"], args["proposal"]]
+    elif operation == "complete":
+        submission = args["submission"]
+        refs = list(submission["refs"])
+        if submission["amendment"] is not None:
+            refs.append(submission["amendment"]["plan"])
     else:
         return args
     for ref in refs:
@@ -136,8 +172,25 @@ def active_lease(conn, case, occurrence_id):
     ).fetchone()
 
 
+def row_pin(row):
+    return {"id": row["id"], "rev": row["rev"]}
+
+
+def active_plan(conn, scope):
+    return resource(conn, scope, ACTIVE_ID)
+
+
+def check_active(conn, scope, plan):
+    active = active_plan(conn, scope)
+    if active is not None and active["body"]["plan"] != plan:
+        raise WorkflowError(409, "plan-not-active")
+
+
 def is_ready(conn, case, row, now):
     if row["body"]["state"] != "open" or blockers(conn, case["scope_id"], row["id"]):
+        return False
+    active = active_plan(conn, case["scope_id"])
+    if active is not None and active["body"]["plan"] != row["body"]["plan"]:
         return False
     lease = active_lease(conn, case, row["id"])
     return lease is None or lease["deadline"] <= now
@@ -187,6 +240,7 @@ def create_occurrence(conn, case, principal, args):
         ],
         "dependencies": [],
     }
+    check_active(conn, scope, body["plan"])
     return write_resource(conn, scope, args["id"], "bpim/occurrence", body)
 
 
@@ -246,6 +300,19 @@ def claim(conn, case, principal, args):
         "acquired_at": now.isoformat(),
         "initial_deadline": deadline.isoformat(),
     }
+    active = active_plan(conn, scope)
+    if active is not None:
+        snapshot["active"] = row_pin(active)
+    if "proposal" in body:
+        snapshot["proposal"] = body["proposal"]
+        snapshot["evidence"] = body["evidence"]
+        snapshot["role"] = body["role"]
+    if "fix" in body:
+        fix = occurrence(conn, scope, body["fix"])
+        fix_outcome = fix["body"]["outcome"]
+        outcome = resource(conn, scope, fix_outcome["id"], fix_outcome["rev"])
+        snapshot["fix_outcome"] = fix_outcome
+        snapshot["expected_commit"] = outcome["body"]["commit"]
     attempt = write_resource(conn, scope, attempt_id, "bpim/attempt", snapshot)
     token = secrets.token_urlsafe(32)
     conn.execute(
@@ -300,23 +367,380 @@ def release(conn, case, principal, args):
     return {"attempt_id": lease["attempt_id"], "released": True}
 
 
+def configure_policy(conn, case, principal, args):
+    scope = case["scope_id"]
+    active = active_plan(conn, scope)
+    legacy = args["legacy_base"]
+    if active is None:
+        if legacy is not None:
+            legacy = resolve_pin(conn, case, legacy, "plan")
+            # Only adopt a revision already enabled through legacy occurrence setup.
+            prior = conn.execute(
+                "SELECT 1 FROM bpim_scopes.resource WHERE scope_id = %s "
+                "AND type = 'bpim/occurrence' AND body->'plan' = %s LIMIT 1",
+                (scope, Jsonb(legacy)),
+            ).fetchone()
+            if prior is None:
+                raise WorkflowError(409, "invalid-legacy-base")
+        active_ref = write_resource(
+            conn,
+            scope,
+            ACTIVE_ID,
+            "bpim/active-plan",
+            {
+                "plan": legacy,
+                "proposal": None,
+                "decision": None,
+            },
+        )
+    else:
+        if legacy is not None:
+            raise WorkflowError(409, "invalid-legacy-base")
+        active_ref = row_pin(active)
+        pending = conn.execute(
+            "SELECT 1 FROM bpim_scopes.resource WHERE scope_id = %s "
+            "AND type = 'bpim/proposal' AND body->>'state' = 'pending' "
+            "AND body->'base' = %s AND body->'generation' = %s LIMIT 1",
+            (scope, Jsonb(active_ref), Jsonb(case["generation"])),
+        ).fetchone()
+        if pending:
+            raise WorkflowError(409, "pending-proposal")
+    policy = write_resource(
+        conn,
+        scope,
+        POLICY_ID,
+        "bpim/policy",
+        {
+            "gates": args["gates"],
+            "plan_gate": args["plan_gate"],
+        },
+    )
+    return {"policy": policy, "active": active_ref}
+
+
+def require_base(conn, case, base):
+    active = active_plan(conn, case["scope_id"])
+    if active is None or row_pin(active) != base:
+        raise WorkflowError(409, "stale-base")
+    return active
+
+
+def decide(conn, case, principal, proposal, decision):
+    scope = case["scope_id"]
+    body = proposal["body"]
+    base = body["base"]
+    require_base(conn, case, base)
+    if body["state"] != "pending":
+        raise WorkflowError(409, "proposal-closed")
+    decision_ref = write_resource(
+        conn,
+        scope,
+        f"decision/{uuid4()}",
+        "bpim/decision",
+        {
+            "proposal": row_pin(proposal),
+            "base": base,
+            "plan": body["plan"],
+            "gate": body["gate"],
+            "generation": case["generation"],
+            "principal": principal,
+            "decision": decision,
+        },
+    )
+    active_ref = base
+    if decision == "approve":
+        active_ref = write_resource(
+            conn,
+            scope,
+            ACTIVE_ID,
+            "bpim/active-plan",
+            {
+                "plan": body["plan"],
+                "proposal": row_pin(proposal),
+                "decision": decision_ref,
+            },
+        )
+    for ref in body["obligations"]:
+        row = occurrence(conn, scope, ref["id"])
+        if row_pin(row) != ref or row["body"]["state"] != "pending":
+            raise WorkflowError(409, "obligation-conflict")
+        row["body"]["state"] = "open" if decision == "approve" else "rejected"
+        row["body"]["decision"] = decision_ref
+        row["body"]["proposal"] = row_pin(proposal)
+        write_resource(conn, scope, row["id"], "bpim/occurrence", row["body"])
+    body["state"] = "approved" if decision == "approve" else "rejected"
+    body["decision"] = decision_ref
+    proposal_ref = write_resource(conn, scope, proposal["id"], "bpim/proposal", body)
+    return {"proposal": proposal_ref, "active": active_ref, "decision": decision_ref}
+
+
+def create_proposal(
+    conn, case, principal, base, plan, amendment=None, evidence=None, attempt=None
+):
+    scope = case["scope_id"]
+    active = require_base(conn, case, base)
+    plan = resolve_pin(conn, case, plan, "plan")
+    if active["body"]["plan"] == plan:
+        raise WorkflowError(409, "plan-already-active")
+    duplicate = conn.execute(
+        "SELECT 1 FROM bpim_scopes.resource WHERE scope_id = %s "
+        "AND type = 'bpim/proposal' AND body->'base' = %s AND body->'plan' = %s "
+        "AND body->'generation' = %s LIMIT 1",
+        (scope, Jsonb(base), Jsonb(plan), Jsonb(case["generation"])),
+    ).fetchone()
+    if duplicate:
+        raise WorkflowError(409, "duplicate-proposal")
+    policy = resource(conn, scope, POLICY_ID)
+    gate_name = policy["body"]["plan_gate"]
+    gate = {"name": gate_name, **policy["body"]["gates"][gate_name]}
+    proposal_id = f"proposal/{uuid4()}"
+    obligations = []
+    if amendment is not None:
+        fix, retest = amendment["fix"], amendment["retest"]
+        if fix == retest or any(resource(conn, scope, item) for item in (fix, retest)):
+            raise WorkflowError(409, "resource-conflict")
+        common = {
+            "state": "pending",
+            "plan": plan,
+            "inputs": [],
+            "guidance": [],
+            "proposal_id": proposal_id,
+            "evidence": evidence,
+        }
+        obligations.append(
+            write_resource(
+                conn,
+                scope,
+                fix,
+                "bpim/occurrence",
+                {
+                    **common,
+                    "dependencies": [],
+                    "role": "fix",
+                },
+            )
+        )
+        edge = write_resource(
+            conn,
+            scope,
+            f"dependency/{uuid4()}",
+            "bpim/dependency",
+            {
+                "dependent": retest,
+                "prerequisite": fix,
+            },
+        )
+        obligations.append(
+            write_resource(
+                conn,
+                scope,
+                retest,
+                "bpim/occurrence",
+                {
+                    **common,
+                    "dependencies": [edge],
+                    "role": "retest",
+                    "fix": fix,
+                },
+            )
+        )
+    proposal_ref = write_resource(
+        conn,
+        scope,
+        proposal_id,
+        "bpim/proposal",
+        {
+            "state": "pending",
+            "generation": case["generation"],
+            "base": base,
+            "plan": plan,
+            "policy": row_pin(policy),
+            "gate": gate,
+            "obligations": obligations,
+            "evidence": evidence,
+            "attempt": attempt,
+        },
+    )
+    if not gate["required"]:
+        return decide(
+            conn, case, principal, resource(conn, scope, proposal_id), "approve"
+        )
+    return {"proposal": proposal_ref, "active": base, "decision": None}
+
+
+def propose_plan(conn, case, principal, args):
+    return create_proposal(conn, case, principal, args["base"], args["plan"])
+
+
+def decision_authority(conn, case, principal, args, humans, member):
+    # Check the immutable gate before any keyed receipt lookup, even on replay.
+    proposal_ref = resolve_pin(conn, case, args["proposal"], "proposal")
+    proposal = resource(conn, case["scope_id"], proposal_ref["id"], proposal_ref["rev"])
+    if proposal["body"]["generation"] != case["generation"]:
+        raise WorkflowError(409, "stale-generation")
+    gate = proposal["body"]["gate"]
+    if (
+        principal not in humans
+        or member
+        or not gate["required"]
+        or principal not in gate["approvers"]
+    ):
+        raise WorkflowError(403, "approver-required")
+
+
+def decide_plan(conn, case, principal, args):
+    require_base(conn, case, args["base"])
+    proposal = resource(conn, case["scope_id"], args["proposal"]["id"])
+    if (
+        row_pin(proposal) != args["proposal"]
+        or proposal["body"]["base"] != args["base"]
+    ):
+        raise WorkflowError(409, "stale-proposal")
+    return decide(conn, case, principal, proposal, args["decision"])
+
+
+def complete(conn, case, principal, args):
+    scope = case["scope_id"]
+    submission = args["submission"]
+    proof = token_hash(args["token"])
+    accepted = conn.execute(
+        "SELECT *, submission = %s AS matches FROM bpim_scopes.completion "
+        "WHERE scope_id = %s AND generation = %s AND attempt_id = %s",
+        (Jsonb(submission), scope, case["generation"], args["attempt_id"]),
+    ).fetchone()
+    if accepted is not None:
+        if (
+            accepted["worker"] != principal
+            or accepted["occurrence_id"] != args["occurrence_id"]
+            or not hmac.compare_digest(accepted["token_hash"], proof)
+        ):
+            raise WorkflowError(409, "stale-acquisition")
+        if not accepted["matches"]:
+            raise WorkflowError(409, "submission-conflict")
+        return accepted["result"]
+    lease = live_lease(conn, case, principal, args)
+    row = occurrence(conn, scope, args["occurrence_id"])
+    if row["body"]["state"] != "open" or blockers(conn, scope, row["id"]):
+        raise WorkflowError(409, "not-ready")
+    attempt = resource(conn, scope, lease["attempt_id"])
+    attempt_ref = row_pin(attempt)
+    expected = attempt["body"].get("expected_commit")
+    if (
+        submission["verdict"] == "passed"
+        and expected is not None
+        and submission["commit"] != expected
+    ):
+        raise WorkflowError(409, "commit-mismatch")
+    for ref in submission["refs"]:
+        target = resource(conn, scope, ref["id"], ref["rev"])
+        if target is None or target["type"] not in (
+            "bpim/input",
+            "bpim/guidance",
+            "bpim/evidence",
+        ):
+            raise WorkflowError(404, "resource-not-found")
+    evidence = write_resource(
+        conn,
+        scope,
+        f"evidence/{uuid4()}",
+        "bpim/evidence",
+        {
+            "attempt": attempt_ref,
+            "commit": submission["commit"],
+            "verdict": submission["verdict"],
+            "data": submission["evidence"],
+            "refs": submission["refs"],
+        },
+    )
+    active = active_plan(conn, scope)
+    transition = {
+        "proposal": None,
+        "active": row_pin(active) if active else None,
+        "decision": None,
+    }
+    amendment = submission["amendment"]
+    if amendment is not None:
+        if active is None or attempt["body"].get("active") != row_pin(active):
+            raise WorkflowError(409, "stale-base")
+        transition = create_proposal(
+            conn,
+            case,
+            principal,
+            row_pin(active),
+            amendment["plan"],
+            amendment,
+            evidence,
+            attempt_ref,
+        )
+    outcome = write_resource(
+        conn,
+        scope,
+        f"outcome/{uuid4()}",
+        "bpim/outcome",
+        {
+            "attempt": attempt_ref,
+            "commit": submission["commit"],
+            "verdict": submission["verdict"],
+            "evidence": evidence,
+            "proposal": transition["proposal"],
+        },
+    )
+    body = row["body"]
+    body["state"] = "completed" if submission["verdict"] == "passed" else "failed"
+    body["outcome"] = outcome
+    occurrence_ref = write_resource(conn, scope, row["id"], "bpim/occurrence", body)
+    conn.execute(
+        "DELETE FROM bpim_scopes.lease WHERE scope_id = %s AND occurrence_id = %s",
+        (scope, row["id"]),
+    )
+    result = {
+        "outcome": outcome,
+        "occurrence": occurrence_ref,
+        "evidence": evidence,
+        **transition,
+    }
+    conn.execute(
+        "INSERT INTO bpim_scopes.completion VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            scope,
+            case["generation"],
+            attempt["id"],
+            row["id"],
+            principal,
+            proof,
+            Jsonb(submission),
+            Jsonb(result),
+        ),
+    )
+    return result
+
+
 OWNER_OPERATIONS = {
     "grant-worker": grant_worker,
     "put-revision": put_revision,
     "create-occurrence": create_occurrence,
     "add-dependency": add_dependency,
+    "configure-policy": configure_policy,
+    "propose-plan": propose_plan,
 }
-WORKER_OPERATIONS = {"claim": claim, "heartbeat": heartbeat, "release": release}
+WORKER_OPERATIONS = {
+    "claim": claim,
+    "heartbeat": heartbeat,
+    "release": release,
+    "complete": complete,
+}
+DECISION_OPERATIONS = {"decide-plan": decide_plan}
 
 
 class WorkflowStore:
-    def __init__(self, store: Store, principals):
+    def __init__(self, store: Store, principals, humans=()):
         self.store = store
         self.principals = principals
+        self.humans = humans
 
     def ready(self, principal, case_id):
         with self.store.connect() as conn:
-            case, member = lock_case(conn, principal, case_id)
+            case, member = lock_case(conn, principal, case_id, principal in self.humans)
             if not member:
                 raise WorkflowError(403, "worker-required")
             return {"case": descriptor(case), "ready": ready_on(conn, case)}
@@ -337,11 +761,13 @@ class WorkflowStore:
 
     def workflow(self, principal, case_id, generation, operation, key, args):
         with self.store.connect() as conn:
-            case, member = lock_case(conn, principal, case_id)
+            case, member = lock_case(conn, principal, case_id, principal in self.humans)
             if operation in OWNER_OPERATIONS:
                 if case["owner"] != principal:
                     raise WorkflowError(403, "owner-required")
                 execute = OWNER_OPERATIONS[operation]
+            elif operation in DECISION_OPERATIONS:
+                execute = DECISION_OPERATIONS[operation]
             else:
                 if not member:
                     raise WorkflowError(403, "worker-required")
@@ -349,6 +775,14 @@ class WorkflowStore:
             if generation != case["generation"]:
                 raise WorkflowError(409, "stale-generation")
             args = normalize_refs(case, operation, args)
+            if operation in DECISION_OPERATIONS:
+                decision_authority(conn, case, principal, args, self.humans, member)
+            if operation == "configure-policy" and any(
+                approver not in self.humans
+                for gate in args["gates"].values()
+                for approver in gate["approvers"]
+            ):
+                raise WorkflowError(400, "unknown-approver")
             identity = (case_id, generation, principal, operation, key)
             previous = conn.execute(
                 "SELECT result, arguments = %s AS matches FROM bpim_registry.workflow_request "
