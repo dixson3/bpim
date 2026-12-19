@@ -6,7 +6,19 @@ compatibility: Requires the Momotron skill and compatible PIM binding, uv, pi, a
 
 # momorun
 
-Read the installed `momotron` skill and use its bundled `scripts/momotron.py` with `uv run`. In the commands below `momo` denotes that command. Work in the requested checkout. Resolve `scripts/` below relative to this skill. Keep planning responses and raw ACP traffic outside the published record. Momotron records the packets, structured results and acknowledgments.
+Read the installed `momotron` skill and use its bundled `scripts/momotron.py` with `uv run`. In the commands below `momo` denotes that command. Resolve `scripts/` relative to this skill. Keep planning responses and raw ACP traffic outside the published record. Momotron records the packets, structured results and acknowledgments.
+
+## Start in a dedicated worktree
+
+Every new delivery gets its own named task branch and linked Git worktree before `momo init`, planning, or edits. Use the requested repository to locate the authorized remote and target branch. Check `git worktree list --porcelain` for active sessions. Choose a unique branch and an unused absolute worktree path outside the primary checkout. For an existing run, locate its original branch and worktree and resume there so its live Momotron store remains available.
+
+```sh
+git fetch "$remote"
+git worktree add --no-track -b "$delivery" "$worktree" "$remote/$target"
+cd -- "$worktree"
+```
+
+Run all planning, review, Sol dispatch, recovery, tests, publication and delivery commits from this worktree. Give every agent its absolute path as the working directory and resolve packet and result paths there. Reuse the same branch and worktree for sequential milestones in this delivery. Leave the primary checkout and other sessions' branches, files, indexes and live stores alone.
 
 ## Plan with Astra
 
@@ -17,7 +29,7 @@ Read the installed `momotron` skill and use its bundled `scripts/momotron.py` wi
 
 ## Implement with Sol
 
-Set `MOMOTRON_CLI` to the absolute path of the installed Momotron skill’s `scripts/momotron.py`. From the project root run:
+Set `MOMOTRON_CLI` to the absolute path of the installed Momotron skill’s `scripts/momotron.py`. From the root of the delivery worktree run:
 
 ```sh
 "$MOMORUN_DIR/scripts/execute" NAME "$PWD"
@@ -32,6 +44,15 @@ Require completed owners and passing acceptance tests. Run `momo graph publish N
 ## Merge and push the completed work
 
 1. After the final milestone, use the operator-authorized target branch and remote (typically `main` and `origin`). Check `git status` and confirm the implementation, skill changes if applicable, and published records are committed on the delivery branch.
-2. Fetch the remote target, switch to the local target, and update it with `git merge --ff-only REMOTE/TARGET`. Merge the delivery branch following the repository’s merge policy. Include the issue-closing reference when the merged work fulfills the issue.
-3. Run the acceptance suite and project checks against the merged commit. Run `momo graph verify RUN_DIR` for each milestone delivered. Resolve any integration failures and repeat verification before pushing.
-4. Push the verified target with `git push REMOTE TARGET`. If the remote advanced, fetch and integrate its commits, then repeat verification and push. Confirm the pushed commit with `git ls-remote REMOTE refs/heads/TARGET`, and report the target, commit, test results and linked issue state.
+2. Fetch the remote target and integrate in a separate temporary worktree at the fetched commit. `integration` is an unused absolute path outside every existing checkout. This works even when the target branch is checked out by another session.
+
+   ```sh
+   git fetch "$remote"
+   git worktree add --detach "$integration" "$remote/$target"
+   cd -- "$integration"
+   git merge --no-ff "$delivery"
+   ```
+
+   Follow repository merge policy and include the issue-closing reference when applicable. Resolve ordinary conflicts and run the acceptance suite, project checks and `momo graph verify RUN_DIR` for each delivered milestone in this integration worktree.
+3. Push the verified commit with `git push "$remote" "HEAD:refs/heads/$target"`. If another session advanced the remote, fetch the new target, integrate it and repeat the checks before retrying the ordinary push. Confirm the published tip with `git ls-remote "$remote" "refs/heads/$target"`.
+4. After a verified push, check both worktrees for remaining work and confirm `git merge-base --is-ancestor "$delivery" HEAD` from the integration worktree. Remove the clean delivery worktree, run `git branch -d -- "$delivery"` from the verified integration commit, then leave the integration directory and remove its worktree. Scope cleanup to this delivery. Preserve worktrees on failure or when they contain uncommitted work. Report the published commit, verification, cleanup and linked issue state. The session using the primary checkout controls when it updates its local target branch.
