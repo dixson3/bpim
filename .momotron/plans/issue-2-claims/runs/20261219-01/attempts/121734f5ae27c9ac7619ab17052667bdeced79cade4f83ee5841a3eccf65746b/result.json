@@ -1,0 +1,19 @@
+{
+ "outputs": {
+  "artifacts": [
+   "README.md",
+   "docs/issue-2-provider.md",
+   "src/bpim/cli.py",
+   "src/bpim/client.py",
+   "src/bpim/service.py",
+   "src/bpim/store.py",
+   "src/bpim/workflow.py",
+   "tests/test_integration.py",
+   "tests/test_workflow.py",
+   ".momotron/plans/issue-2-claims/runs/20261219-01/attempts/121734f5ae27c9ac7619ab17052667bdeced79cade4f83ee5841a3eccf65746b/test-evidence.md"
+  ],
+  "summary": "Implemented and verified the authorized worker claim, heartbeat, expiry and handoff loop. PostgreSQL serializes case operations and commits effects with durable receipts; public scope reads resolve immutable snapshots. The two-milestone provider decision and API usage are documented. All existing and new integration tests passed against real HTTP and rootless Podman PostgreSQL, including the separate lock-wait expiry test and both release replay assertions. Verification evidence contains no live credentials or tokens."
+ },
+ "status": "succeeded",
+ "summary": "Implemented the first Casefile execution milestone and documented the reviewed provider decision for completion and amendment. All four tests passed via uv run --locked pytest with rootless Podman PostgreSQL (24.58s); Ruff and git diff --check passed. Verified authorized discovery and setup, immutable revision pinning, atomic claims with fresh fencing tokens, database-clock heartbeat and expiry, live handoff including original release replay, durable keyed results across restart and expiry, generation refusal before receipt lookup, rollback, migration and the closed write boundary. Completion and amendment implementation remains the second milestone. Git integration is left to the operator."
+}

@@ -21,7 +21,7 @@
  },
  "pid": "plan-validation",
  "process_run": "df530b12f2e3ae94256f856e80b05f83d947a66c15da4292e0bac6164bb47ae6",
- "result_path": "/home/james/workspace/dixson3/bpim/.momotron/plans/issue-2-claims/runs/20261219-01/attempts/6d592905224725919bc160d3f55c00330d8f342719a3703e1ffec3249872f81f/result.json",
+ "result_path": "{{momotron:run}}/attempts/6d592905224725919bc160d3f55c00330d8f342719a3703e1ffec3249872f81f/result.json",
  "result_shape": "{\"status\": \"succeeded\"|\"failed\", \"summary\": str, \"outputs\": {\u2026accepts}}",
  "role": {
   "path": "processes/plan-validation/agents/red-team.md",

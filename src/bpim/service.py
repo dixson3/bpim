@@ -1,6 +1,7 @@
 import hmac
 import json
 import os
+import re
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -14,6 +15,12 @@ from starlette.routing import Route
 
 from bpim import BDP_REVISION
 from bpim.store import ProvisioningFailure, RequestConflict, Store
+from bpim.workflow import (
+    OWNER_OPERATIONS,
+    WORKER_OPERATIONS,
+    WorkflowError,
+    WorkflowStore,
+)
 
 
 def problem(status, code, title, retry="never"):
@@ -53,6 +60,89 @@ def accepts_json(header):
     return False
 
 
+def text_value(value, maximum=200):
+    return isinstance(value, str) and 0 < len(value) <= maximum and "\x00" not in value
+
+
+def local_id(value):
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,199}", value) is not None
+    )
+
+
+def pin(value):
+    return (
+        isinstance(value, dict)
+        and set(value) in ({"id", "rev"}, {"id", "rev", "scope"})
+        and local_id(value["id"])
+        and text_value(value["rev"])
+        and ("scope" not in value or text_value(value["scope"], 2000))
+    )
+
+
+def pins(value):
+    return isinstance(value, list) and all(pin(ref) for ref in value)
+
+
+def duration(value):
+    return type(value) is int and 1 <= value <= 3600
+
+
+def acquisition_id(value):
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"attempt/[a-f0-9-]{36}", value) is not None
+    )
+
+
+LEASE_FIELDS = {
+    "occurrence_id": local_id,
+    "attempt_id": acquisition_id,
+    "token": text_value,
+}
+WORKFLOW_FIELDS = {
+    "grant-worker": {"worker": text_value},
+    "put-revision": {
+        "id": local_id,
+        "kind": lambda value: value in ("plan", "input", "guidance"),
+        "body": lambda value: isinstance(value, dict),
+    },
+    "create-occurrence": {
+        "id": local_id,
+        "plan": pin,
+        "inputs": pins,
+        "guidance": pins,
+    },
+    "add-dependency": {"dependent": local_id, "prerequisite": local_id},
+    "claim": {"occurrence": pin, "duration_seconds": duration},
+    "heartbeat": {**LEASE_FIELDS, "duration_seconds": duration},
+    "release": LEASE_FIELDS,
+}
+
+
+def valid_json(value):
+    # PostgreSQL JSONB requires finite JSON numbers and valid Unicode without NUL.
+    if isinstance(value, str):
+        return "\x00" not in value
+    if isinstance(value, dict):
+        return all(valid_json(key) and valid_json(item) for key, item in value.items())
+    if isinstance(value, list):
+        return all(valid_json(item) for item in value)
+    return True
+
+
+def workflow_problem(exc):
+    if exc.status == 404:
+        return missing()
+    return problem(
+        exc.status,
+        exc.code,
+        exc.code.replace("-", " "),
+        "after-delay" if exc.status == 503 else "never",
+    )
+
+
 def make_app(store, credentials):
     if not credentials or any(
         not isinstance(p, str)
@@ -65,6 +155,7 @@ def make_app(store, credentials):
         raise ValueError("Configure nonempty principal names and ASCII bearer tokens")
     if len(set(credentials.values())) != len(credentials):
         raise ValueError("Each principal must have a distinct token")
+    workflow = WorkflowStore(store, credentials)
 
     def authenticate(request):
         scheme, _, token = request.headers.get("Authorization", "").partition(" ")
@@ -124,6 +215,63 @@ def make_app(store, credentials):
         result = store.open(principal, request.path_params["case_id"])
         return JSONResponse(result) if result else missing()
 
+    def candidates(request):
+        principal = authenticate(request)
+        if principal is None:
+            return unauthorized()
+        return JSONResponse(workflow.candidates(principal))
+
+    def ready(request):
+        principal = authenticate(request)
+        if principal is None:
+            return unauthorized()
+        try:
+            return JSONResponse(
+                workflow.ready(principal, request.path_params["case_id"])
+            )
+        except WorkflowError as exc:
+            return workflow_problem(exc)
+
+    async def mutate(request):
+        principal = authenticate(request)
+        if principal is None:
+            return unauthorized()
+        operation = request.path_params["operation"]
+        if operation not in OWNER_OPERATIONS and operation not in WORKER_OPERATIONS:
+            return missing()
+        fields = WORKFLOW_FIELDS[operation]
+        key = request.headers.get("Idempotency-Key")
+        try:
+            data = await request.json()
+            json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
+            if not valid_json(data):
+                raise ValueError
+        except ValueError, UnicodeError, RecursionError:
+            return problem(400, "malformed-request", "Expected valid JSON object")
+        if (
+            not text_value(key)
+            or not isinstance(data, dict)
+            or set(data) != {"generation", *fields}
+            or type(data["generation"]) is not int
+            or data["generation"] <= 0
+            or not all(check(data[name]) for name, check in fields.items())
+        ):
+            return problem(400, "invalid-parameter", "Invalid workflow parameters")
+        generation = data.pop("generation")
+        try:
+            result = await run_in_threadpool(
+                workflow.workflow,
+                principal,
+                request.path_params["case_id"],
+                generation,
+                operation,
+                key,
+                data,
+            )
+        except WorkflowError as exc:
+            return workflow_problem(exc)
+        return JSONResponse(result)
+
     def show(request):
         principal = authenticate(request)
         if principal is None:
@@ -164,6 +312,13 @@ def make_app(store, credentials):
             Route("/bpim/v1/casefiles", create, methods=["POST"]),
             Route("/bpim/v1/casefiles", list_cases),
             Route("/bpim/v1/casefiles/{case_id}", open_case),
+            Route("/bpim/v1/candidates", candidates),
+            Route("/bpim/v1/casefiles/{case_id}/ready", ready),
+            Route(
+                "/bpim/v1/casefiles/{case_id}/workflow/{operation}",
+                mutate,
+                methods=["POST"],
+            ),
             Route("/scopes/{scope_id}/{resource_id:path}", show),
         ],
         lifespan=lifespan,

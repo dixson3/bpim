@@ -25,6 +25,31 @@ def main():
     show.add_argument("resource_id", default="casefile", nargs="?")
     show.add_argument("--scope")
     show.add_argument("--revision")
+    commands.add_parser("candidates")
+    ready = commands.add_parser("ready")
+    ready.add_argument("case_id")
+    workflow = commands.add_parser("workflow", help="Run a keyed workflow operation")
+    workflow.add_argument("case_id")
+    workflow.add_argument(
+        "operation",
+        choices=[
+            "grant-worker",
+            "put-revision",
+            "create-occurrence",
+            "add-dependency",
+            "claim",
+            "heartbeat",
+            "release",
+        ],
+    )
+    workflow.add_argument("--generation", required=True, type=int)
+    workflow.add_argument("--request-id", required=True)
+    workflow.add_argument(
+        "--data-file",
+        type=argparse.FileType("r"),
+        default=sys.stdin,
+        help="Operation arguments as JSON (default: standard input)",
+    )
     args = parser.parse_args()
     token = os.getenv("BPIM_TOKEN")
     if not token:
@@ -37,6 +62,22 @@ def main():
                 result = client.list()
             elif args.command == "open":
                 result = client.open(args.case_id)
+            elif args.command == "candidates":
+                result = client.candidates()
+            elif args.command == "ready":
+                result = client.ready({"id": args.case_id})
+            elif args.command == "workflow":
+                arguments = json.load(args.data_file)
+                if not isinstance(arguments, dict) or "generation" in arguments:
+                    raise ValueError(
+                        "Expected JSON object with operation arguments; use --generation"
+                    )
+                result = client.workflow(
+                    {"id": args.case_id, "generation": args.generation},
+                    args.operation,
+                    args.request_id,
+                    **arguments,
+                )
             else:
                 ref = {"id": args.resource_id, "scope": args.scope}
                 if args.revision is not None:
