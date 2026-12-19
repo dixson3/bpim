@@ -1,0 +1,35 @@
+{
+ "reviews": [
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Managed-plan claim after approval",
+     "text": "In checks.toml and checks.edn, acquiring lint and test leaves only report unclaimed, and its prerequisites already prevent a claim. On each target, leave a root from a second A/v1 invocation unclaimed and verify it is ready immediately before B is approved. After approval, use its current occurrence revision to check both discovery and direct claim. This isolates supersession as the reason for refusal."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Single-pass binding and native literal titles",
+     "text": "The checks fixtures interpolate only titles, and linear.pim.edn has no title containing a parameter marker. Add a Beads description containing {{repo}} and supply repo as the literal {{other}} with other bound to a distinct string. Assert the rendered description is exactly {{other}}. Use a native task titled {{repo}} with repo supplied and assert the title remains exactly {{repo}}. These examples exercise the stated rendering rules on both targets."
+    }
+   ],
+   "role": "red-team",
+   "verdict": "accept"
+  },
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "For each target, use an open generated occurrence and an unrelated open legacy occurrence in the same case. Try a new acyclic dependency in each direction and assert the documented refusal. At the pinned commit, workflow.add_dependency already rejects duplicates, cycles and closed dependents. These two probes isolate the generated-endpoint rule and catch an implementation that checks only the dependent."
+    }
+   ],
+   "role": "review",
+   "verdict": "accept"
+  }
+ ],
+ "round": "88947a957a0c6c78e9bfadd9bd3c239598b8df926d204018d7110dc2a905751c"
+}

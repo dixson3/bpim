@@ -1,0 +1,21 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "Managed-plan claim after approval",
+    "text": "In checks.toml and checks.edn, acquiring lint and test leaves only report unclaimed, and its prerequisites already prevent a claim. On each target, leave a root from a second A/v1 invocation unclaimed and verify it is ready immediately before B is approved. After approval, use its current occurrence revision to check both discovery and direct claim. This isolates supersession as the reason for refusal."
+   },
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "Single-pass binding and native literal titles",
+    "text": "The checks fixtures interpolate only titles, and linear.pim.edn has no title containing a parameter marker. Add a Beads description containing {{repo}} and supply repo as the literal {{other}} with other bound to a distinct string. Assert the rendered description is exactly {{other}}. Use a native task titled {{repo}} with repo supplied and assert the title remains exactly {{repo}}. These examples exercise the stated rendering rules on both targets."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "Astra accepts revision 2 (b6142291c56de59356ab1328a06d4603186a9d1e8a3393bfde861aaf0d462563). The plan covers instance-local graph dependencies, reuse of an unbound process revision across independent runs, atomic invocation and receipt recovery, and join readiness after sibling success or failure. Two nonblocking test details would make failures easier to distinguish."
+}
