@@ -1,0 +1,21 @@
+{
+ "outputs": {
+  "artifacts": [
+   "README.md",
+   "pyproject.toml",
+   "uv.lock",
+   "scripts/postgres",
+   "src/bpim/__init__.py",
+   "src/bpim/baseline/LICENSE",
+   "src/bpim/baseline/core.openapi.json",
+   "src/bpim/cli.py",
+   "src/bpim/client.py",
+   "src/bpim/service.py",
+   "src/bpim/store.py",
+   "tests/test_integration.py"
+  ],
+  "summary": "Implementation: Python/uv service and client, installed bpim and bpim-service commands, PostgreSQL registry and separate logical scope storage, server-controlled bearer credentials, per-principal idempotency and atomic provisioning under transaction advisory locks. Pinned dixson3/bdp at 8d9cab6765af898f67e88cd91fd2e09aa3767eaa; the exact generated Core OpenAPI SHA-256 is 4336fdd7ffb06c15fe852ca45dff5647f5b8c6ddbfcbe254d7d32277ae913db2. The implemented BDP subset is direct GET show, including revision pins, representation, ETag, BDP-Cause and Problem responses; selectors are declined. Registry operations are separately documented. No upstream changes are required for this subset. Repeatable verification from the workspace: `uv sync --locked` then `uv run --locked pytest -q tests/test_integration.py` (final run: 1 passed in 4.48s). The test launched a disposable postgres:16-alpine Podman container and installed service/CLI over actual loopback HTTP; created Alice and Bob independently with the same key; verified per-principal discovery and open, qualified reads from returned scope URLs, rejection of foreign qualified refs, indistinguishable inaccessible/substituted and unknown IDs, separate resource bodies, unchanged case parameters on retry and conflict on changed title; raced two first-time requests on a fresh key and verified one mapping/scope; restarted against the same database and verified persisted descriptors, generations, state, revisions, resources and retries. Injected a deterministic failure immediately after the first scope insert, compared the complete PostgreSQL tables before and after failure, restarted with injection disabled, retried and verified one new matching scope/resource/registry/request mapping and continued use of Bob's independent case. The test separately validates direct BDP show and missing-resource Problems against the pinned generated Core schema. `ruff check src tests` passed; `pyright src tests` returned 0 errors, 0 warnings, 0 informations; `git diff --check` passed. The helper cleaned up the test database. Scope URLs end in a slash and wire tests use URL resolution from reopened descriptors. Lifecycle transitions, general BDP writes/discovery and projections are outside this milestone. Git integration and publication remain with the operator."
+ },
+ "status": "succeeded",
+ "summary": "Implemented issue #1 end to end and passed the real Podman PostgreSQL/public HTTP integration test. The service persists principal-scoped registry and create-request identities, provisions each logical BDP scope atomically, and implements versioned Core show at the returned scope URL. The registry API is a documented bpim extension."
+}

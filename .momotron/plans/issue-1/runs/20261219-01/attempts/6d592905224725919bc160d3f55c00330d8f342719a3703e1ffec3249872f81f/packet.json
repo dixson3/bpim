@@ -1,0 +1,41 @@
+{
+ "accepts": {
+  "findings": {
+   "required": true,
+   "type": "array"
+  },
+  "verdict": {
+   "required": true,
+   "type": "string"
+  }
+ },
+ "actor": "red-team",
+ "attempt": "6d592905224725919bc160d3f55c00330d8f342719a3703e1ffec3249872f81f",
+ "description": null,
+ "element": "plan-validation#round/red-team",
+ "kind": "agent",
+ "occurrence": "9d2f1cec90d57a50ee644493cb31959f0b2539b456d40dd018f09a164539a18b",
+ "params": {
+  "run": {},
+  "task": {}
+ },
+ "pid": "plan-validation",
+ "process_run": "a2e5a51895fea5e78b09d365f40462b8ebaf41009a3201fb76c1e1746fa46aad",
+ "result_path": "{{momotron:run}}/attempts/6d592905224725919bc160d3f55c00330d8f342719a3703e1ffec3249872f81f/result.json",
+ "result_shape": "{\"status\": \"succeeded\"|\"failed\", \"summary\": str, \"outputs\": {\u2026accepts}}",
+ "role": {
+  "path": "processes/plan-validation/agents/red-team.md",
+  "sha256": "b944c7e91bbf66ff5e577e0f23a7a0d7e74052d51f45ab1649353d986db3f68b",
+  "text": "# Plan red-team\n\nChallenge the plan revision in the packet independently: you do not see the reviewer's findings\nfor this round. Look for contradictory criteria, hidden assumptions, unbounded work and missing\nfailure paths. Return the same shape as the reviewer: `outputs.verdict` and `outputs.findings`\n(each with `subject`, `severity: blocking|nonblocking` and `disposition: open`). Only `blocking`\nfindings send an accepted round back for revision; `nonblocking` ones become notes with the\naccepted revision.\n"
+ },
+ "round": "a2e5a51895fea5e78b09d365f40462b8ebaf41009a3201fb76c1e1746fa46aad",
+ "run_id": "20261219-01",
+ "schema": "momotron-graph-packet/1",
+ "subject": {
+  "digest": "c999aa28542cb51c58ab979176f141552127d191aa1d05aa311f7ab88d6920fd",
+  "file": "file:revisions/c999aa28542cb51c58ab979176f141552127d191aa1d05aa311f7ab88d6920fd.edn",
+  "plan": "(pim {:format :pim/document :version 1 :role :definition :id \"issue-1\"}\n  (namespace work {:app issue}\n    (epic casefiles {:title \"Provision and discover an authorized BDP scope per Casefile\" :description \"Deliver GitHub dixson3/bpim#1. Use PostgreSQL managed by rootless Podman for local setup and integration tests.\"})\n    (issue slice\n      {:title \"Implement the Casefile service, client and PostgreSQL integration tests\"\n       :description \"Implement issue #1 end to end in this checkout. Pin dixson3/bdp at 8d9cab6765af898f67e88cd91fd2e09aa3767eaa in the service, inspect the baseline specification (matching checkout at ../../gastownhall/bdp if available), and implement and identify the actual BDP wire subset offered at a Casefile scope. Keep registry operations a documented bpim extension. Use uv for Python. Maintain a PostgreSQL registry outside the managed scopes for stable identity, caller access, scope address, lifecycle generation/state and create-request deduplication. Provision each scope and its registry mapping consistently under concurrent retries and failures. Authenticate principals using server-controlled credentials; authorize listing, opening and the supported scope operations on every request. Serve an authorized scope-qualified resource operation, with foreign scope references rejected before access. Provide a public client/CLI, a reproducible Podman local setup with bounded readiness and cleanup, and README instructions including protocol baseline, supported operations, provider changes, authoritative data and rebuildable indexes. Attribute new package metadata to James Dixson. Limit work to issue #1.\"\n       :acceptance \"Run an integration test using a real Podman-managed PostgreSQL database and the service's public transport. Create two independently authorized Casefiles on the same database, list only permitted cases, open by stable ID and use an actual scoped resource operation. Exercise a permitted qualified target, a foreign qualified target, substituted case IDs, and unknown IDs; denied calls must not disclose the other case or affect its continued use. Restart the service against the same database and verify both scopes, resources, registry addresses, lifecycle state and generations. Concurrent and post-restart identical create retries return the original case with exactly one scope. Verify the service's implemented BDP operation against the baseline wire contract, separately from the bpim registry API. Include repeatable commands and passing test evidence in the worker result. Declare all changed product files as artifacts; leave Git integration and publication to the operator.\"})\n    (contains c1 casefiles slice)))\n",
+  "revision": 1
+ },
+ "title": "Challenge the same revision"
+}

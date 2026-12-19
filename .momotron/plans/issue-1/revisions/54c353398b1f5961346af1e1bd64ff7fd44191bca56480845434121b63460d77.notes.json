@@ -1,0 +1,29 @@
+{
+ "notes": [
+  {
+   "id": "g1-r2-red-team-1",
+   "role": "red-team",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "Start concurrent creates with an unused request identifier. If a fixture creates the case before launching concurrent retries, every caller can take the existing-case path and the test never exercises competing first writes. Release two callers together on a fresh principal/key pair, then assert both receive the same ID and PostgreSQL contains one matching scope and mapping.",
+   "text": null
+  },
+  {
+   "id": "g1-r2-red-team-2",
+   "role": "red-team",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "Use the scope address returned by open for the wire-level resource read. A test that builds its own URL can pass even if the registry returns a stable but unusable address. After restart, reopen each stable ID and use its returned address to read that case\u2019s distinct expected resource through the public transport.",
+   "text": null
+  },
+  {
+   "id": "g1-r2-review-1",
+   "role": "review",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "slice",
+   "text": "For the ID-substitution check, compare the public status and error details returned to the same caller for an inaccessible Casefile ID and an unknown ID. Two failed opens can still disclose which Casefile exists if their responses distinguish the two cases."
+  }
+ ],
+ "subject": "54c353398b1f5961346af1e1bd64ff7fd44191bca56480845434121b63460d77"
+}
