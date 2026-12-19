@@ -1,0 +1,69 @@
+{
+ "accepts": {
+  "artifacts": {
+   "type": "array"
+  },
+  "summary": {
+   "required": true,
+   "type": "string"
+  }
+ },
+ "actor": "worker",
+ "attempt": "50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f",
+ "description": null,
+ "element": "plan-task#task/do",
+ "issue": {
+  "acceptance": "Run an integration test using a real Podman-managed PostgreSQL database and the service's public transport. Create two independently authorized Casefiles on the same database, list only permitted cases, open by stable ID and use an actual scoped resource operation. Exercise a permitted qualified target, a foreign qualified target, substituted case IDs, and unknown IDs; denied calls must not disclose the other case or affect its continued use. Restart the service against the same database and verify both scopes, resources, registry addresses, lifecycle state and generations. Drive create, list and open through the documented CLI. Reuse the same request identifier for two principals: each creates a distinct case and each retry returns only its own original stable ID. Reject changed create parameters under the same principal and key if parameters are supported. Concurrent and post-restart identical create retries return the original case with exactly one scope. Induce a deterministic failure within provisioning after its first database write and before completion, verify rollback, then retry. Inspect PostgreSQL for exactly one provisioned scope with matching registry and request identity; verify the previously created independent case before and after recovery. Verify the service's implemented BDP operation against the baseline wire contract, separately from the bpim registry API. Include repeatable commands and passing test evidence in the worker result. Declare all changed product files as artifacts; leave Git integration and publication to the operator.",
+  "alias": "slice",
+  "description": "Implement issue #1 end to end in this checkout. Pin dixson3/bdp at 8d9cab6765af898f67e88cd91fd2e09aa3767eaa in the service, inspect the baseline specification (matching checkout at ../../gastownhall/bdp if available), and implement and identify the actual BDP wire subset offered at a Casefile scope. Keep registry operations a documented bpim extension. Use uv for Python. Maintain a PostgreSQL registry outside the managed scopes for stable identity, caller access, scope address, lifecycle generation/state and create-request deduplication. Provision each scope and its registry mapping consistently under concurrent retries and failures. Authenticate principals using server-controlled credentials; authorize listing, opening and the supported scope operations on every request. Serve an authorized scope-qualified resource operation, with foreign scope references rejected before access. Provide a public client/CLI, a reproducible Podman local setup with bounded readiness and cleanup, and README instructions including protocol baseline, supported operations, provider changes, authoritative data and rebuildable indexes. Attribute new package metadata to James Dixson. Limit work to issue #1.",
+  "title": "Implement the Casefile service, client and PostgreSQL integration tests"
+ },
+ "kind": "agent",
+ "namespace": "plan-task",
+ "occurrence": "0059689b54b1351107a9aa4ef48e86c2c81101aef1c7c88c42e241e83c19825c",
+ "owner": "slice",
+ "params": {
+  "run": {},
+  "task": {}
+ },
+ "pid": "plan-task",
+ "plan_notes": [
+  {
+   "id": "g1-r2-red-team-1",
+   "role": "red-team",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "Start concurrent creates with an unused request identifier. If a fixture creates the case before launching concurrent retries, every caller can take the existing-case path and the test never exercises competing first writes. Release two callers together on a fresh principal/key pair, then assert both receive the same ID and PostgreSQL contains one matching scope and mapping.",
+   "text": null
+  },
+  {
+   "id": "g1-r2-red-team-2",
+   "role": "red-team",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "Use the scope address returned by open for the wire-level resource read. A test that builds its own URL can pass even if the registry returns a stable but unusable address. After restart, reopen each stable ID and use its returned address to read that case\u2019s distinct expected resource through the public transport.",
+   "text": null
+  },
+  {
+   "id": "g1-r2-review-1",
+   "role": "review",
+   "round": 2,
+   "severity": "nonblocking",
+   "subject": "slice",
+   "text": "For the ID-substitution check, compare the public status and error details returned to the same caller for an inaccessible Casefile ID and an unknown ID. Two failed opens can still disclose which Casefile exists if their responses distinguish the two cases."
+  }
+ ],
+ "process_run": "35ed144a536a26c9176472f6e9390b80d0282e926dcc3dc36524fe83fcf9b457",
+ "result_path": "{{momotron:run}}/attempts/50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f/result.json",
+ "result_shape": "{\"status\": \"succeeded\"|\"failed\", \"summary\": str, \"outputs\": {\u2026accepts}}",
+ "role": {
+  "path": "processes/plan-task/agents/worker.md",
+  "sha256": "7acd17ca3f110a303d3f0530776fa340062d694ab614623520f4f1d6c7c86400",
+  "text": "# Worker: one plan task\n\nYou are the worker session of a Momotron graph run. The packet names one leaf plan task\n(`issue`: alias, title, description, acceptance) and the attempt you are working on.\n\n1. Do the task in the workspace (`workspace`). Stay inside it.\n2. Write the result JSON to `result_path`:\n   `{\"status\": \"succeeded\"|\"failed\", \"summary\": \"...\", \"outputs\": {\"summary\": \"...\", \"artifacts\": [\"relative/path\", ...]}}`\n   List every file you created or changed as a workspace-relative path under `artifacts`;\n   the controller verifies each one exists and records its sha256.\n3. Do not edit the graph, close issues or answer interventions: the controller decides.\n"
+ },
+ "run_id": "20261219-01",
+ "schema": "momotron-graph-packet/1",
+ "title": "Do the plan task",
+ "upstream": {},
+ "workspace": "{{momotron:project}}"
+}

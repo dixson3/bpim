@@ -1,0 +1,45 @@
+{
+ "artifacts": {
+  "README.md": "4dc11f19d34ed14a2a961b7eb29d01d253451beac39816a4c1cad7813cf62f19",
+  "pyproject.toml": "b7200db6d62b4ad9cf1b5eeac7e069e1206fe56d958d897397fa623d3265ab3a",
+  "scripts/postgres": "9df8882b72392e6c4a4d0982eb53a85f7a7cc43d79fedee894f5167889aa3ce3",
+  "src/bpim/__init__.py": "b2ff251c89325999e28b2bf7ba5d12f0b791a70ea9b8d0a0c4fc84d20e8b79a0",
+  "src/bpim/baseline/LICENSE": "1bc5a9f778e62e7383078d5588aed7296f6e266934de1cb9bff35fc9ee240816",
+  "src/bpim/baseline/core.openapi.json": "4336fdd7ffb06c15fe852ca45dff5647f5b8c6ddbfcbe254d7d32277ae913db2",
+  "src/bpim/cli.py": "d2ce586fb5b7dd0fc95d9874229a915e9393956cd7332433ad54259e40166f3a",
+  "src/bpim/client.py": "e60cf39576282e46b39fda8a505ecb4c74e1fffa0acbff6cc0e0b1512bd948a6",
+  "src/bpim/service.py": "443e77c3181f0f446f369082f10ab38fc3290e65733959e532bfb4ce72aec822",
+  "src/bpim/store.py": "72950c8db05f5a9ce364c0e5b2a96414991beed429a6666838a75213719d1c96",
+  "tests/test_integration.py": "b49a0d9ae009e89885505b2907a0e7552d9d9ba5bebc6f7c6f450d4c7115e150",
+  "uv.lock": "579229965c55794bee3a94b4e7b5daa92ed7c0f1847d9e02be28c6b5d7dd1eea"
+ },
+ "attempt": "50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f",
+ "element": "plan-task#task/do",
+ "kind": "complete",
+ "occurrence": "0059689b54b1351107a9aa4ef48e86c2c81101aef1c7c88c42e241e83c19825c",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "a21f593f21ef271891e42b8bd8703fad772e9c0370d716718b9255a11f1771c0",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "artifacts": [
+    "README.md",
+    "pyproject.toml",
+    "uv.lock",
+    "scripts/postgres",
+    "src/bpim/__init__.py",
+    "src/bpim/baseline/LICENSE",
+    "src/bpim/baseline/core.openapi.json",
+    "src/bpim/cli.py",
+    "src/bpim/client.py",
+    "src/bpim/service.py",
+    "src/bpim/store.py",
+    "tests/test_integration.py"
+   ],
+   "summary": "Implementation: Python/uv service and client, installed bpim and bpim-service commands, PostgreSQL registry and separate logical scope storage, server-controlled bearer credentials, per-principal idempotency and atomic provisioning under transaction advisory locks. Pinned dixson3/bdp at 8d9cab6765af898f67e88cd91fd2e09aa3767eaa; the exact generated Core OpenAPI SHA-256 is 4336fdd7ffb06c15fe852ca45dff5647f5b8c6ddbfcbe254d7d32277ae913db2. The implemented BDP subset is direct GET show, including revision pins, representation, ETag, BDP-Cause and Problem responses; selectors are declined. Registry operations are separately documented. No upstream changes are required for this subset. Repeatable verification from the workspace: `uv sync --locked` then `uv run --locked pytest -q tests/test_integration.py` (final run: 1 passed in 4.48s). The test launched a disposable postgres:16-alpine Podman container and installed service/CLI over actual loopback HTTP; created Alice and Bob independently with the same key; verified per-principal discovery and open, qualified reads from returned scope URLs, rejection of foreign qualified refs, indistinguishable inaccessible/substituted and unknown IDs, separate resource bodies, unchanged case parameters on retry and conflict on changed title; raced two first-time requests on a fresh key and verified one mapping/scope; restarted against the same database and verified persisted descriptors, generations, state, revisions, resources and retries. Injected a deterministic failure immediately after the first scope insert, compared the complete PostgreSQL tables before and after failure, restarted with injection disabled, retried and verified one new matching scope/resource/registry/request mapping and continued use of Bob's independent case. The test separately validates direct BDP show and missing-resource Problems against the pinned generated Core schema. `ruff check src tests` passed; `pyright src tests` returned 0 errors, 0 warnings, 0 informations; `git diff --check` passed. The helper cleaned up the test database. Scope URLs end in a slash and wire tests use URL resolution from reopened descriptors. Lifecycle transitions, general BDP writes/discovery and projections are outside this milestone. Git integration and publication remain with the operator."
+  },
+  "status": "succeeded",
+  "summary": "Implemented issue #1 end to end and passed the real Podman PostgreSQL/public HTTP integration test. The service persists principal-scoped registry and create-request identities, provisions each logical BDP scope atomically, and implements versioned Core show at the returned scope URL. The registry API is a documented bpim extension."
+ }
+}

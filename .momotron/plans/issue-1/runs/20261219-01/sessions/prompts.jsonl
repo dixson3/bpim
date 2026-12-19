@@ -1,0 +1,2 @@
+{"at": "2026-12-19T04:54:59+00:00", "event": "launch", "parent": "execute", "pid": 4050477, "prompt": "{{momotron:run}}/controller/prompt-001/prompt.md", "role": "controller", "session": "momo-issue-1-20261219-01-controller-58a5d48bca2f1dab"}
+{"at": "2026-12-19T04:55:17+00:00", "event": "prompt", "parent": "dispatch:50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f", "prompt": "{{momotron:run}}/attempts/50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f/prompt.md", "role": "worker", "session": "momo-issue-1-20261219-01-worker-b74a8dd4a59a7079"}

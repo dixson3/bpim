@@ -54,5 +54,5 @@
   "script_sha256": "122aeab2c5363f69f8389b35e5bf1379cddeac9cae85618312d7396e575f8389",
   "version": "1.1.0"
  },
- "workspace": "/home/james/workspace/dixson3/bpim/.momotron/plans/issue-1/runs/20261219-01"
+ "workspace": "{{momotron:run}}"
 }

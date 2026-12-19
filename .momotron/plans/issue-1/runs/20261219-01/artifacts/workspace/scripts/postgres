@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+name=${BPIM_POSTGRES_CONTAINER:-bpim-postgres}
+case ${1:-} in
+  start)
+    podman run --detach --name "$name" --publish 127.0.0.1::5432 \
+      --env POSTGRES_USER=bpim --env POSTGRES_PASSWORD=bpim \
+      --env POSTGRES_DB=bpim docker.io/library/postgres:16-alpine >/dev/null
+    trap 'podman rm -f -v "$name" >/dev/null' ERR
+    for ((attempt=0; attempt<60; attempt++)); do
+      if podman exec "$name" pg_isready -h 127.0.0.1 -U bpim -d bpim >/dev/null 2>&1; then
+        port=$(podman port "$name" 5432/tcp)
+        echo "postgresql://bpim:bpim@${port}/bpim"
+        exit 0
+      fi
+      sleep 1
+    done
+    echo 'PostgreSQL readiness timed out' >&2
+    podman rm -f -v "$name" >/dev/null
+    exit 1
+    ;;
+  stop) podman rm -f -v "$name" >/dev/null ;;
+  *) echo 'Usage: scripts/postgres start|stop' >&2; exit 2 ;;
+esac
