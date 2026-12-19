@@ -1,0 +1,25 @@
+{
+ "attempt": "ea821997e623e7cbcbfcb09bbac745260afebf00aa92e11318757e11e877bfba",
+ "element": "plan-validation#round/review",
+ "kind": "complete",
+ "occurrence": "cd2a1dd36b9263bfce8561fb76a5d1390857423e333abd3042a82361c2727de3",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "19eb85b914af66fb54d73b9ffa6f1c969ac8f1ddd9dd1ad02d30de92943f2983",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "The live handoff test checks that delayed requests from A cannot change B\u2019s lease. It could pass even if a retry of A\u2019s already-committed release incorrectly returns a stale-token error. After B claims, retry A\u2019s release with its original key and arguments and assert the original acknowledgment. Then send the release with a fresh key and A\u2019s old token and assert refusal. In both cases verify that B retains the same acquisition and deadline. This exercises the public replay contract specifically at handoff."
+    }
+   ],
+   "verdict": "accept"
+  },
+  "status": "succeeded",
+  "summary": "Astra accepts revision 3. At BDP commit 8d9cab6765af898f67e88cd91fd2e09aa3767eaa, retain Core resource identity and revision-pin semantics. Reuse the reference Issue and Callable semantics where applicable. Implement the scoped operations and authorization policy in bpim and enforce revision history, lease fencing, serialization and atomic receipt persistence in its PostgreSQL provider. The decision covers both milestones. Milestone 1 delivers discovery through live release and reacquisition. Milestone 2 delivers completion and amendment."
+ }
+}

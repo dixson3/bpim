@@ -1,0 +1,21 @@
+{
+ "notes": [
+  {
+   "id": "g1-r3-red-team-1",
+   "role": "red-team",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "implement",
+   "text": "Give the handoff test two distinct assertions after B claims. If A retries its successful release with the original key and arguments, A receives the original acknowledgment. If A sends a fresh release key with the old acquisition token, the operation is refused. Check B\u2019s acquisition and deadline after both calls. Both cases follow from the stated replay and fencing guarantees, but checking only that B keeps its lease could miss a lost release acknowledgment."
+  },
+  {
+   "id": "g1-r3-review-1",
+   "role": "review",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "implement",
+   "text": "The live handoff test checks that delayed requests from A cannot change B\u2019s lease. It could pass even if a retry of A\u2019s already-committed release incorrectly returns a stale-token error. After B claims, retry A\u2019s release with its original key and arguments and assert the original acknowledgment. Then send the release with a fresh key and A\u2019s old token and assert refusal. In both cases verify that B retains the same acquisition and deadline. This exercises the public replay contract specifically at handoff."
+  }
+ ],
+ "subject": "625343c808efe5a537d3a4dfb18b5752d00105d3f5727c4a986ecfdb1d7227ae"
+}
