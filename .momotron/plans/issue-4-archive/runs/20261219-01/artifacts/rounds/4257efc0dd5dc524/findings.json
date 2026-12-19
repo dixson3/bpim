@@ -1,0 +1,60 @@
+{
+ "reviews": [
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "Export \u2014 define which identifiers can appear verbatim in offline pins, head maps and inventory keys. The plan calls for exact IDs and a typed allowlist, but existing callers choose input and occurrence IDs (service.py local_id and workflow.py put_revision/create_occurrence). An ID field can therefore contain private data even when its type and syntax are valid. Specify how unreleased identifiers are represented consistently across public links, or refuse that inspection profile before publication. Keep exact originals in the private profile. Add a fixture with a confidential synthetic marker in an identifier and assert both its absence from all inspection files and the offline traversability of the resulting links, or the specified refusal."
+    },
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "Fence/export \u2014 define recovery when the required evidence inventory cannot be satisfied. Seal makes the scope and its evidence bytes immutable, while export requires every registered byte and directs the operator to resolve missing or mismatched evidence. A retry against the same incomplete storage cannot succeed by itself. Enforce complete registered references before the last transition that allows repair, or specify how to restore the exact already-pinned bytes without changing the cut. Also state when whole-bundle size limits can make a case ineligible. Exercise a missing required blob through correction and successful verification at the documented boundary, or explicitly record a terminal unsupported condition with the source retained and retirement refused."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Retire \u2014 combine the durable-intent crash with loss of access to the registered archive. Restart after intent commit, make the locator unavailable before retry, then verify that every live row and receipt survives and retirement remains unacknowledged. Restore access to the same bytes and retry. This distinguishes a recovery path that rechecks the archive from one that treats an earlier intent as sufficient proof."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Restore \u2014 name bpim_scopes.completion explicitly in an independent verification failure test. WorkflowStore.workflow returns an exact-key hit from workflow_request before calling complete. Both positive acknowledgment tests can therefore pass with a missing or inconsistent attempt-specific completion record. With the generic receipt intact, require the validator to reject an inconsistent private completion record and leave the source unverified. This works with the proposed exact-key-only replay policy."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Restore \u2014 settle replay eligibility for the fixture's gate-only human. The replay-only policy names the original worker or owner, while the inherited decide-plan contract authorizes a designated human independently of ownership and explicitly excludes worker members (workflow.py decision_authority). Specify whether that original human can recover the recorded decision at g. Exercise the chosen result, including denial to a different human, without creating a new decision or granting archive authority."
+    }
+   ],
+   "role": "red-team",
+   "verdict": "revise"
+  },
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "fence",
+     "text": "Account for the existing test setup when introducing the runtime role. tests/test_workflow.py:672 and tests/test_completion.py:817 and :1214 directly update casefile.generation, and tests/test_workflow.py:81 directly expires a lease. Adapt the fixtures so these arrangements do not require granting the service role direct lifecycle writes. Keep the existing stale-generation and stale-acquisition assertions, and verify that a direct generation update under the actual runtime role is refused."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "restore",
+     "text": "Order the managed-case fixture so v1 exists before creating the plan revision that authorizes both invocations. put_revision resolves every formula_pins entry immediately, and invoke_definition checks the exact pin against the active approved plan (src/bpim/workflow.py:226 and :780). Publishing v1, putting a plan that names its returned pin, and approving that plan through the human gate gives both runs the required authorization and supplies the decision edge for the restore assertions."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "restore",
+     "text": "Choose a missing or mismatched bpim_scopes.completion row for the structurally inconsistent private-inventory test, while retaining its matching workflow_request. The original-key API retry returns from workflow_request before complete() reads the separate proof-bound completion row (src/bpim/workflow.py:992 and :629). This case makes the verifier demonstrate that both records survived even when the public acknowledgment alone would match."
+    }
+   ],
+   "role": "review",
+   "verdict": "accept"
+  }
+ ],
+ "round": "4257efc0dd5dc52498cd1736365d28cd6c72b1bcefaf45f0ab6c36799f0f81f4"
+}
