@@ -172,13 +172,17 @@ Provisioning acquires a transaction-scoped PostgreSQL advisory lock keyed by pri
 
 Workflow mutations serialize at the case row, recheck authorization and generation, and commit effects and receipts together. The service also supports the same deterministic failure key after inserting a workflow effect and receipt and before committing. See the [provider decision](docs/issue-2-provider.md) for the protocol evidence, concurrency model and design of completion and human-gated amendments.
 
+### Workflow formulas
+
+Publish Beads TOML, its supported EDN encoding, or a native PIM process from the supported linear subset. Use the returned revision pin to instantiate an issue graph or a reusable process with independent runs. The public example exercises both targets. [Publication and fixtures](docs/issue-3-definitions.md) · [Invocation and example](docs/issue-3-instances.md#public-example)
+
 ### Integration tests
 
 ```sh
 uv sync --locked
 uv run --locked pytest
-pyright src/bpim tests scripts/completion_example.py
-ruff check src/bpim tests scripts/completion_example.py
+pyright src/bpim tests scripts/completion_example.py scripts/invocation_example.py
+ruff check src/bpim tests scripts/completion_example.py scripts/invocation_example.py
 ```
 
 The tests start and clean up rootless Podman PostgreSQL containers and run the real service, clients and CLI over HTTP. They verify the #1 Core wire schema and factory lifecycle, worker isolation, race competing claims, check dependencies and historical resource pins, exercise the live lease and handoff, recover lost responses across restarts, fence old generations, and use PostgreSQL to observe a heartbeat waiting on a case lock until after expiry. They also verify migration of a persisted #1 case, rollback before commit and closure of unsupported write routes.

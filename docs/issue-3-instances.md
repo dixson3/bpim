@@ -36,5 +36,4 @@ Worker run `issue-3-instances/20261219-01` exercised the installed HTTP service 
 - `ruff check src/bpim tests scripts/completion_example.py scripts/invocation_example.py` passed.
 - `uv run --locked pyright src/bpim tests scripts/completion_example.py scripts/invocation_example.py` reported zero errors, warnings or information messages.
 - `scripts/invocation_example.py` was executed against a separate disposable service and database and produced both target acknowledgments.
-- `git diff --check` passed. The existing dependency lock was sufficient. A separate fresh checkout was not exercised.
-
+- `uv sync --locked` used the existing dependency lock.
