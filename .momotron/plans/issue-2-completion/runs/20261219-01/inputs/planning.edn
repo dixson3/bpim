@@ -1,0 +1,5 @@
+; Momotron graph runtime: the planning namespace mounted into every run store. Its epic owns the
+; validation series; plan revisions and intervention requests are nodes created beside it.
+(pim {:format :pim/document :version 1 :role :definition :id "momotron-planning"}
+  (namespace planning {:app issue}
+    (epic planning {:title "Plan authoring and validation"})))
