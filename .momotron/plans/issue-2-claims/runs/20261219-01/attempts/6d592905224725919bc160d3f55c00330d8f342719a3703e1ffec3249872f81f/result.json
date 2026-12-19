@@ -1,0 +1,21 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "blocking",
+    "subject": "Milestone 1 package calls \u2014 retrying a claim or heartbeat",
+    "text": "At BDP 8d9cab6, specs/generated/core.md defines the required Request.idempotencyKey at lines 1294\u20131301 and forbids a repeat invocation from duplicating its effects at line 1468. The plan specifies retry behavior for completion only. A worker can lose a successful claim response, wait out the lease, and resend the same keyed claim. The case lock, expiry check and fresh-token rule can all pass while the provider creates a second attempt. Similarly, retrying a successful keyed heartbeat can move the expiry a second time. Specify how the bpim provider recognizes repeat invocations of its allowed package calls. Add public-path tests that drop the first response and repeat the same key, asserting one acquisition or one lease extension. A fresh claim key after expiry must still create a new acquisition for the same worker."
+   },
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "Milestone 2 blocker race \u2014 identify the dependent endpoint",
+    "text": "The plan describes a new dependency racing with closure of \u2018its target\u2019. In the pinned Issue package, specs/src/packages/issue/issue.lumen.md lines 215\u2013216 define Blocks.source as the dependent and Blocks.target as the prerequisite. Name the roles in the test fixture. For example, race completion of A against adding \u2018A depends on open B\u2019. If the edge commits first, completion of A must fail. If completion of A commits first, adding that edge must fail."
+   }
+  ],
+  "verdict": "revise"
+ },
+ "status": "succeeded",
+ "summary": "Astra red-team review of issue-2-claims revision 1 requests revision. The provider split covers revision pins, fencing, transactional completion, acknowledgment replay and gated amendments across both milestones. Milestone 1 leaves keyed retries of its package operations unspecified."
+}

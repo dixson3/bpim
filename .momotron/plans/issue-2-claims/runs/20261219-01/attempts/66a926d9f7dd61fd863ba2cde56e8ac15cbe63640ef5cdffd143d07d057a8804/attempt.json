@@ -1,0 +1,31 @@
+{
+ "attempt": "66a926d9f7dd61fd863ba2cde56e8ac15cbe63640ef5cdffd143d07d057a8804",
+ "element": "plan-validation#round/review",
+ "kind": "complete",
+ "occurrence": "27e9410b25998989a0cd8ac774adbc0425fe6d1d75227ec021d90688e46d94a8",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "45071d14be9d918df0ed19b60a821f70a7990580cb9de2bd696427853cb3727f",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "implement",
+     "text": "The decision answers what Core requires and what bpim will implement, but leaves out what the pinned provider already enforces. For milestone 1, the opt-in Issue policy rejects duplicate ordered pairs and cycles for selected dependency types (packages/server/src/retained-v01/issue-policy.ts, dependencyRefusal). For milestone 2, an opt-in format8 batch Callable commits effects with its retained outcome. Its tests verify original-result replay across reopen, changed-argument rejection and atomic rollback (packages/server/src/retained-v01/callables.test.ts, CB-7, \u00a76 and CB-13). This is a separate mechanism from the six-CRUD atomic batch. Add these capabilities and their configuration limits to the reviewed decision. The Python provider in bpim #1 does not inherit them. Its operations still need to define worker authority, acquisition fencing, completion versus blocker ordering and gate policy, and its PostgreSQL implementation must enforce those rules."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "The handoff and restart cases can all pass if heartbeat ignores the case generation. In bpim #1 every case starts at generation 1 (src/bpim/store.py, Store.create), and none of the specified races changes it. Add an integration assertion that acquires at generation 1, advances the registry generation using a PostgreSQL fixture while the lease is still live, then calls heartbeat over HTTP as the original worker with the original token. Assert rejection and an unchanged lease deadline. This isolates generation fencing without adding a public lifecycle operation."
+    }
+   ],
+   "verdict": "revise"
+  },
+  "status": "succeeded",
+  "summary": "Astra reviewed revision 1 against bpim #2, bpim #1 and BDP 8d9cab6. Revise the provider decision for both milestones. The PostgreSQL design can implement the requested behavior, but the decision omits guarantees already demonstrated by the pinned reference provider. Milestone 1 also needs a test that distinguishes a stale case generation from an expired lease."
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "reviews": [
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "Milestone 1 package calls \u2014 retrying a claim or heartbeat",
+     "text": "At BDP 8d9cab6, specs/generated/core.md defines the required Request.idempotencyKey at lines 1294\u20131301 and forbids a repeat invocation from duplicating its effects at line 1468. The plan specifies retry behavior for completion only. A worker can lose a successful claim response, wait out the lease, and resend the same keyed claim. The case lock, expiry check and fresh-token rule can all pass while the provider creates a second attempt. Similarly, retrying a successful keyed heartbeat can move the expiry a second time. Specify how the bpim provider recognizes repeat invocations of its allowed package calls. Add public-path tests that drop the first response and repeat the same key, asserting one acquisition or one lease extension. A fresh claim key after expiry must still create a new acquisition for the same worker."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Milestone 2 blocker race \u2014 identify the dependent endpoint",
+     "text": "The plan describes a new dependency racing with closure of \u2018its target\u2019. In the pinned Issue package, specs/src/packages/issue/issue.lumen.md lines 215\u2013216 define Blocks.source as the dependent and Blocks.target as the prerequisite. Name the roles in the test fixture. For example, race completion of A against adding \u2018A depends on open B\u2019. If the edge commits first, completion of A must fail. If completion of A commits first, adding that edge must fail."
+    }
+   ],
+   "role": "red-team",
+   "verdict": "revise"
+  },
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "implement",
+     "text": "The decision answers what Core requires and what bpim will implement, but leaves out what the pinned provider already enforces. For milestone 1, the opt-in Issue policy rejects duplicate ordered pairs and cycles for selected dependency types (packages/server/src/retained-v01/issue-policy.ts, dependencyRefusal). For milestone 2, an opt-in format8 batch Callable commits effects with its retained outcome. Its tests verify original-result replay across reopen, changed-argument rejection and atomic rollback (packages/server/src/retained-v01/callables.test.ts, CB-7, \u00a76 and CB-13). This is a separate mechanism from the six-CRUD atomic batch. Add these capabilities and their configuration limits to the reviewed decision. The Python provider in bpim #1 does not inherit them. Its operations still need to define worker authority, acquisition fencing, completion versus blocker ordering and gate policy, and its PostgreSQL implementation must enforce those rules."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "The handoff and restart cases can all pass if heartbeat ignores the case generation. In bpim #1 every case starts at generation 1 (src/bpim/store.py, Store.create), and none of the specified races changes it. Add an integration assertion that acquires at generation 1, advances the registry generation using a PostgreSQL fixture while the lease is still live, then calls heartbeat over HTTP as the original worker with the original token. Assert rejection and an unchanged lease deadline. This isolates generation fencing without adding a public lifecycle operation."
+    }
+   ],
+   "role": "review",
+   "verdict": "revise"
+  }
+ ],
+ "round": "df530b12f2e3ae94256f856e80b05f83d947a66c15da4292e0bac6164bb47ae6"
+}
