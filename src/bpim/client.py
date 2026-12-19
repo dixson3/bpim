@@ -95,6 +95,22 @@ class Client:
         arguments = self._definition_arguments(case, name, source_id, format, source)
         return self.workflow(case, "publish-definition", request_id, **arguments)
 
+    def invoke_definition(self, case, request_id, definition, plan, target, bindings):
+        capability = self.definition_profile(case)
+        if "invoke-definition" not in capability[
+            "operations"
+        ] or target not in capability.get("targets", []):
+            raise ValueError("Unsupported invocation target")
+        return self.workflow(
+            case,
+            "invoke-definition",
+            request_id,
+            definition=definition,
+            plan=plan,
+            target=target,
+            bindings=bindings,
+        )
+
     def get_definition(self, case, ref):
         if not ref.get("rev") or not ref.get("id", "").startswith("definition/"):
             raise ValueError("Definition revision pin required")

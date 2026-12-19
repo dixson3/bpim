@@ -137,7 +137,7 @@ Commands and results:
 
 The HTTP tests check dry-validation counts, exact editions across origin/format and LF/CRLF changes, history/current after restart, stable keyed and fresh-key reload, independent local IDs, concurrent same/different editions and conflicting receipt arguments, pre-commit failure with same-key recovery, reader and owner authority, generation, managed-case active-plan and pending-decision stability, and no-write rejection. The milestone 1 verified Momotron run is `issue-3-definitions/20261219-01`, attempt `50c346582ecbae48f4bfdc290fb2b06bb05460aaf552dec1ea4a163522da307f`, based on commit `500f518aa7c5454a2aee02cfc65bf0c7e244cd35` with the changes listed below. Commit/merge authority belongs to the controlling graph/operator.
 
-Milestone 2 test matrix should include:
+Milestone 2 is implemented by the [invocation profile](issue-3-instances.md). Its original acceptance matrix follows.
 
 | Case | Required result |
 | --- | --- |
@@ -154,4 +154,4 @@ Milestone 2 test matrix should include:
 | Concurrent duplicate and conflicting invocation requests, injected pre-commit failure | Atomic invocation graph and receipt, retryable original key |
 | Completion, claim and gate regression | Existing lease, acquisition, decision and active-plan semantics preserved |
 
-Changed paths are `src/bpim/definitions.py`, `src/bpim/service.py`, `src/bpim/workflow.py`, `src/bpim/client.py`, `src/bpim/cli.py`, `tests/test_definitions.py`, the nine files under `tests/fixtures/definitions/`, and this document.
+Changed paths are `src/bpim/definitions.py`, `src/bpim/service.py`, `src/bpim/workflow.py`, `src/bpim/client.py`, `src/bpim/cli.py`, `tests/test_definitions.py`, the ten files under `tests/fixtures/definitions/`, and this document.

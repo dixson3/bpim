@@ -9,7 +9,8 @@ from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
-from bpim.definitions import validate_definition
+from bpim.definitions import PROFILE, validate_definition
+from bpim.instances import COMPILER, bind
 
 if TYPE_CHECKING:
     from bpim.store import Store
@@ -121,7 +122,9 @@ def resolve_pin(conn, case, ref, kind):
 
 def normalize_refs(case, operation, args):
     """Canonicalize explicitly local pins before comparing a keyed request."""
-    if operation == "claim":
+    if operation == "invoke-definition":
+        refs = [args["definition"], args["plan"]]
+    elif operation == "claim":
         refs = [args["occurrence"]]
     elif operation == "create-occurrence":
         refs = [args["plan"], *args["inputs"], *args["guidance"]]
@@ -223,10 +226,28 @@ def grant_worker(conn, case, principal, args):
 def put_revision(conn, case, principal, args):
     scope = case["scope_id"]
     current = resource(conn, scope, args["id"])
+    if args["kind"] == "plan" and "formula_pins" in args["body"]:
+        refs = args["body"]["formula_pins"]
+        if not isinstance(refs, list):
+            raise WorkflowError(400, "invalid-formula-pins")
+        normalized = []
+        for ref in refs:
+            if (
+                not isinstance(ref, dict)
+                or set(ref) not in ({"id", "rev"}, {"id", "rev", "scope"})
+                or not all(isinstance(value, str) for value in ref.values())
+            ):
+                raise WorkflowError(400, "invalid-formula-pins")
+            normalized.append(resolve_pin(conn, case, ref, "workflow-definition"))
+        if len({(ref["id"], ref["rev"]) for ref in normalized}) != len(normalized):
+            raise WorkflowError(400, "invalid-formula-pins")
+        body = {**args["body"], "formula_pins": normalized}
+    else:
+        body = args["body"]
     resource_type = f"bpim/{args['kind']}"
     if current is not None and current["type"] != resource_type:
         raise WorkflowError(409, "resource-conflict")
-    return write_resource(conn, scope, args["id"], resource_type, args["body"])
+    return write_resource(conn, scope, args["id"], resource_type, body)
 
 
 def create_occurrence(conn, case, principal, args):
@@ -250,7 +271,9 @@ def add_dependency(conn, case, principal, args):
     scope = case["scope_id"]
     dependent, prerequisite = args["dependent"], args["prerequisite"]
     row = occurrence(conn, scope, dependent)
-    occurrence(conn, scope, prerequisite)
+    other = occurrence(conn, scope, prerequisite)
+    if "dispatch" in row["body"] or "dispatch" in other["body"]:
+        raise WorkflowError(409, "generated-topology-sealed")
     if row["body"]["state"] != "open":
         raise WorkflowError(409, "occurrence-closed")
     edges = conn.execute(
@@ -302,6 +325,8 @@ def claim(conn, case, principal, args):
         "acquired_at": now.isoformat(),
         "initial_deadline": deadline.isoformat(),
     }
+    if "dispatch" in body:
+        snapshot["dispatch"] = body["dispatch"]
     active = active_plan(conn, scope)
     if active is not None:
         snapshot["active"] = row_pin(active)
@@ -685,12 +710,23 @@ def complete(conn, case, principal, args):
             "verdict": submission["verdict"],
             "evidence": evidence,
             "proposal": transition["proposal"],
+            **(
+                {"dispatch": row["body"]["dispatch"]}
+                if "dispatch" in row["body"]
+                else {}
+            ),
         },
     )
     body = row["body"]
     body["state"] = "completed" if submission["verdict"] == "passed" else "failed"
     body["outcome"] = outcome
     occurrence_ref = write_resource(conn, scope, row["id"], "bpim/occurrence", body)
+    if "dispatch" in body and body["dispatch"].get("run"):
+        run = resource(conn, scope, body["dispatch"]["run"])
+        run_body = run["body"]
+        step = run_body["steps"][body["dispatch"]["step"]]
+        step.update(state=body["state"], occurrence=occurrence_ref, outcome=outcome)
+        write_resource(conn, scope, run["id"], "bpim/process-run", run_body)
     conn.execute(
         "DELETE FROM bpim_scopes.lease WHERE scope_id = %s AND occurrence_id = %s",
         (scope, row["id"]),
@@ -741,7 +777,139 @@ def publish_definition(conn, case, principal, args):
     return write_resource(conn, scope, resource_id, "bpim/workflow-definition", body)
 
 
+def invoke_definition(conn, case, principal, args):
+    scope = case["scope_id"]
+    definition = resolve_pin(conn, case, args["definition"], "workflow-definition")
+    plan = resolve_pin(conn, case, args["plan"], "plan")
+    check_active(conn, scope, plan)
+    if active_plan(conn, scope) is not None:
+        approved = resource(conn, scope, plan["id"], plan["rev"])
+        authorized = approved["body"].get("formula_pins", [])
+        if not isinstance(authorized, list) or definition not in authorized:
+            raise WorkflowError(409, "formula-not-authorized")
+    edition = resource(conn, scope, definition["id"], definition["rev"])["body"]
+    if edition["profile"] != PROFILE:
+        raise WorkflowError(400, "unsupported-profile")
+    graph = edition["graph"]
+    bound = bind(graph, edition["format"], args["bindings"])
+    invocation_id = f"invocation-{uuid4()}"
+    template = None
+    run_id = None
+    if args["target"] == "process":
+        template_id = f"template/{token_hash(definition['id'] + ':' + definition['rev'] + ':' + COMPILER)}"
+        existing = resource(conn, scope, template_id)
+        template = (
+            row_pin(existing)
+            if existing
+            else write_resource(
+                conn,
+                scope,
+                template_id,
+                "bpim/process-definition",
+                {"compiler": COMPILER, "definition": definition, "graph": graph},
+            )
+        )
+        run_id = f"run-{uuid4()}"
+    mapping = {step["id"]: f"work-{uuid4()}" for step in bound["steps"]}
+    dependencies = {name: [] for name in mapping}
+    for edge in graph["edges"]:
+        edge_ref = write_resource(
+            conn,
+            scope,
+            f"dependency/{uuid4()}",
+            "bpim/dependency",
+            {
+                "dependent": mapping[edge["to"]],
+                "prerequisite": mapping[edge["from"]],
+                "source": edge,
+                "invocation": invocation_id,
+            },
+        )
+        dependencies[edge["to"]].append(edge_ref)
+    dispatch = {
+        "invocation": invocation_id,
+        "definition": definition,
+        "target": args["target"],
+        "run": run_id,
+        "template": template,
+    }
+    steps = {}
+    for step in bound["steps"]:
+        name = step["id"]
+        linkage = {**dispatch, "step": name}
+        input_ref = write_resource(
+            conn,
+            scope,
+            f"bound/{uuid4()}",
+            "bpim/input",
+            {
+                "dispatch": linkage,
+                "step": step,
+                "provenance": graph["provenance"]
+                .get("nodes", {})
+                .get(name, {"locator": step["locator"]}),
+            },
+        )
+        work = write_resource(
+            conn,
+            scope,
+            mapping[name],
+            "bpim/occurrence",
+            {
+                "state": "open",
+                "plan": plan,
+                "inputs": [input_ref],
+                "guidance": [],
+                "dependencies": dependencies[name],
+                "dispatch": linkage,
+                "bound_input": input_ref,
+            },
+        )
+        steps[name] = {"occurrence": work, "input": input_ref, "state": "open"}
+    run = None
+    if run_id:
+        run = write_resource(
+            conn,
+            scope,
+            run_id,
+            "bpim/process-run",
+            {
+                "template": template,
+                "invocation": invocation_id,
+                "plan": plan,
+                "steps": steps,
+                "bindings": bound["resolved"],
+            },
+        )
+    invocation = write_resource(
+        conn,
+        scope,
+        invocation_id,
+        "bpim/invocation",
+        {
+            **dispatch,
+            "run": run,
+            "plan": plan,
+            "steps": steps,
+            "source": {key: edition[key] for key in ("source_id", "format", "digest")},
+            "provenance": graph["provenance"],
+            "bindings": {
+                key: bound[key] for key in ("supplied", "resolved", "defaulted")
+            },
+            "description": bound["description"],
+        },
+    )
+    return {
+        "invocation": invocation,
+        "target": args["target"],
+        "template": template,
+        "run": run,
+        "steps": steps,
+    }
+
+
 OWNER_OPERATIONS = {
+    "invoke-definition": invoke_definition,
     "publish-definition": publish_definition,
     "grant-worker": grant_worker,
     "put-revision": put_revision,

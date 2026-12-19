@@ -15,6 +15,7 @@ from starlette.routing import Route
 
 from bpim import BDP_REVISION
 from bpim.definitions import FORMATS, MAX_BYTES, PROFILE, DefinitionError, text
+from bpim.instances import TARGETS
 from bpim.store import ProvisioningFailure, RequestConflict, Store
 from bpim.workflow import WorkflowError, WorkflowStore
 
@@ -95,7 +96,8 @@ def acquisition_id(value):
 def internal_id(value):
     return isinstance(value, str) and (
         value == "workflow/active-plan"
-        or re.fullmatch(r"(?:proposal|evidence)/[a-f0-9-]{36}", value) is not None
+        or re.fullmatch(r"(?:proposal|evidence|bound)/[a-f0-9-]{36}", value) is not None
+        or re.fullmatch(r"definition/[A-Za-z][A-Za-z0-9_-]{0,63}", value) is not None
     )
 
 
@@ -153,6 +155,15 @@ DEFINITION_FIELDS = {
     for name in ("name", "source_id", "format", "source")
 }
 WORKFLOW_FIELDS = {
+    "invoke-definition": {
+        "definition": pin,
+        "plan": pin,
+        "target": lambda value: value in TARGETS,
+        "bindings": lambda value: (
+            isinstance(value, dict)
+            and all(isinstance(item, str) for item in value.values())
+        ),
+    },
     "publish-definition": DEFINITION_FIELDS,
     "grant-worker": {"worker": text_value},
     "put-revision": {
@@ -185,17 +196,21 @@ WORKFLOW_FIELDS = {
 }
 
 
-async def definition_request(request):
-    # JSON escaping can expand each source byte to six ASCII characters.
+async def bounded_request(request, field):
+    # JSON escaping can expand each source or binding byte to six ASCII characters.
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 6 * MAX_BYTES + 8192:
-            raise DefinitionError("source", "size-limit")
+            raise DefinitionError(field, "size-limit")
         body.extend(chunk)
     try:
-        data = json.loads(body)
+        return json.loads(body)
     except (ValueError, RecursionError) as exc:
         raise DefinitionError("arguments", "malformed-request") from exc
+
+
+async def definition_request(request):
+    data = await bounded_request(request, "source")
     if not isinstance(data, dict) or set(data) != {"generation", *DEFINITION_FIELDS}:
         raise DefinitionError("arguments", "invalid-arguments")
     if type(data["generation"]) is not int or data["generation"] <= 0:
@@ -349,7 +364,13 @@ def make_app(store, credentials, humans=()):
                 "profile": PROFILE,
                 "formats": FORMATS,
                 "scope": case["address"],
-                "operations": ["validate", "publish-definition", "pinned-show"],
+                "operations": [
+                    "validate",
+                    "publish-definition",
+                    "pinned-show",
+                    "invoke-definition",
+                ],
+                "targets": TARGETS,
             }
         )
 
@@ -383,11 +404,12 @@ def make_app(store, credentials, humans=()):
         fields = WORKFLOW_FIELDS[operation]
         key = request.headers.get("Idempotency-Key")
         try:
-            data = (
-                await definition_request(request)
-                if operation == "publish-definition"
-                else await request.json()
-            )
+            if operation == "publish-definition":
+                data = await definition_request(request)
+            elif operation == "invoke-definition":
+                data = await bounded_request(request, "bindings")
+            else:
+                data = await request.json()
             json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
             if not valid_json(data):
                 raise ValueError
