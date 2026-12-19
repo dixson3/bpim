@@ -27,4 +27,11 @@ Set `MOMORUN_DIR` to this skill directory. The launcher pins the pi ACP agent an
 
 ## Finish each milestone
 
-Require completed owners and passing acceptance tests. Run `momo graph publish NAME --workspace "$PWD" --refuse-drift`, then `momo graph verify RUN_DIR`. Resolve failures or relay operator decisions under the Momotron skill. Record the reviewed plan, dispositions, accepted implementation and verified run in version control according to project policy. Preserve the commit and run ID so the next plan can pin them. For sequential milestones, finish and verify each before starting the next. Follow the operator’s authorization for integration and publication to a remote.
+Require completed owners and passing acceptance tests. Run `momo graph publish NAME --workspace "$PWD" --refuse-drift`, then `momo graph verify RUN_DIR`. Resolve failures or relay operator decisions under the Momotron skill. Record the reviewed plan, dispositions, accepted implementation and verified run in version control according to project policy. Preserve the commit and run ID so the next plan can pin them. For sequential milestones, finish and verify each before starting the next.
+
+## Merge and push the completed work
+
+1. After the final milestone, use the operator-authorized target branch and remote (typically `main` and `origin`). Check `git status` and confirm the implementation, skill changes if applicable, and published records are committed on the delivery branch.
+2. Fetch the remote target, switch to the local target, and update it with `git merge --ff-only REMOTE/TARGET`. Merge the delivery branch following the repository’s merge policy. Include the issue-closing reference when the merged work fulfills the issue.
+3. Run the acceptance suite and project checks against the merged commit. Run `momo graph verify RUN_DIR` for each milestone delivered. Resolve any integration failures and repeat verification before pushing.
+4. Push the verified target with `git push REMOTE TARGET`. If the remote advanced, fetch and integrate its commits, then repeat verification and push. Confirm the pushed commit with `git ls-remote REMOTE refs/heads/TARGET`, and report the target, commit, test results and linked issue state.
