@@ -1,0 +1,37 @@
+{
+ "notes": [
+  {
+   "id": "g1-r3-red-team-1",
+   "role": "red-team",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "fence",
+   "text": "Also exercise migration from the pinned delivery baseline with an already accepted completion. Both named predecessor fixtures start without bpim_scopes.completion. tests/test_completion.py:868 accepts its first completion after migration. At the delivery baseline, src/bpim/store.py:27 creates both completion and workflow_request before a migration ledger exists. Seed an accepted attempt with its keyed acknowledgment and an older resource pin under that layout. After migration and runtime restart, check the old pin and recover the original acknowledgment both by its original key and by the attempt-specific replay path. This covers existing private records across the upgrade."
+  },
+  {
+   "id": "g1-r3-red-team-2",
+   "role": "red-team",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "retire",
+   "text": "Make the retirement acknowledgment's guarantee for external evidence bytes explicit. The export task requires a durable external copy and supports physical repair. The retirement crash assertions enumerate PostgreSQL rows, whose rollback cannot undo a filesystem deletion. If the selected store uses files, retain the bytes until the scoped reference removal commits, and state when exclusively owned files are reclaimed. Exercise restart between that commit and cleanup with one A-only blob and one blob still referenced by B. Check the declared cleanup outcome, B's exact bytes and the independent archive copy."
+  },
+  {
+   "id": "g1-r3-review-1",
+   "role": "review",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "fence",
+   "text": "The two named predecessor fixtures end before bpim_scopes.completion was introduced. Add a populated upgrade fixture from the pinned delivery baseline containing a completed attempt, its keyed receipt and a non-head process-run revision. Compare those records before and after the production migration. This would exercise baseline capture on records that the two earlier schemas could not contain."
+  },
+  {
+   "id": "g1-r3-review-2",
+   "role": "review",
+   "round": 3,
+   "severity": "nonblocking",
+   "subject": "retire",
+   "text": "Extend the mid-purge rollback assertion to read the registered live blob through its source storage locator and compare the bytes with the fixture. SQL rollback restores rows and references, but cannot undo a filesystem unlink. If physical deletion is deferred until commit, also exercise cleanup retry after restart and verify that B's copy or shared reference and A's immutable archive remain readable."
+  }
+ ],
+ "subject": "e4f95a39137e2eb0651a4d03c02f2804a1173c6c4d56fcad8056d87627620051"
+}

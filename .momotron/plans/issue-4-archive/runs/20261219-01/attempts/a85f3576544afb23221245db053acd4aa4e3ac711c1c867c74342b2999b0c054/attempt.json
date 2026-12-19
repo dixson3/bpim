@@ -1,0 +1,31 @@
+{
+ "attempt": "a85f3576544afb23221245db053acd4aa4e3ac711c1c867c74342b2999b0c054",
+ "element": "plan-validation#round/red-team",
+ "kind": "complete",
+ "occurrence": "e6851882ab86b19f49ef37ff9ca6f217428457d31a239de4c8653a1d2a361e3e",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "eaad43067c404b4f60b866d305b3953957f4dcd8b8280e53ca537a9da0a6199a",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "fence",
+     "text": "Also exercise migration from the pinned delivery baseline with an already accepted completion. Both named predecessor fixtures start without bpim_scopes.completion. tests/test_completion.py:868 accepts its first completion after migration. At the delivery baseline, src/bpim/store.py:27 creates both completion and workflow_request before a migration ledger exists. Seed an accepted attempt with its keyed acknowledgment and an older resource pin under that layout. After migration and runtime restart, check the old pin and recover the original acknowledgment both by its original key and by the attempt-specific replay path. This covers existing private records across the upgrade."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "retire",
+     "text": "Make the retirement acknowledgment's guarantee for external evidence bytes explicit. The export task requires a durable external copy and supports physical repair. The retirement crash assertions enumerate PostgreSQL rows, whose rollback cannot undo a filesystem deletion. If the selected store uses files, retain the bytes until the scoped reference removal commits, and state when exclusively owned files are reclaimed. Exercise restart between that commit and cleanup with one A-only blob and one blob still referenced by B. Check the declared cleanup outcome, B's exact bytes and the independent archive copy."
+    }
+   ],
+   "verdict": "accept"
+  },
+  "status": "succeeded",
+  "summary": "GPT-6.2 Astra (codex/gpt-6.2-astra), independent red-team review. Accept revision 3, subject e4f95a39137e2eb0651a4d03c02f2804a1173c6c4d56fcad8056d87627620051. The packet text matches the stored revision. The plan covers bpim #4 and the provider obligations in pim #124, including a real writer race, independent progress in case B, recovery of private acknowledgments under the original generation, isolated activation and conditional retirement. Two nonblocking notes concern upgrade coverage and physical evidence cleanup."
+ }
+}
