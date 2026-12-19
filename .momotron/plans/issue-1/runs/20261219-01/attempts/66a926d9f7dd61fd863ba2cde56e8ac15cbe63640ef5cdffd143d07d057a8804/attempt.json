@@ -1,0 +1,25 @@
+{
+ "attempt": "66a926d9f7dd61fd863ba2cde56e8ac15cbe63640ef5cdffd143d07d057a8804",
+ "element": "plan-validation#round/review",
+ "kind": "complete",
+ "occurrence": "27e9410b25998989a0cd8ac774adbc0425fe6d1d75227ec021d90688e46d94a8",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "2463ade0507719e2b664e535c0a02a6482d91c786c609731d99aa080467be9a3",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "slice",
+     "text": "The plan requires consistent provisioning under failure, but the specified retry tests can pass even if an interrupted create leaves an orphan scope. Exercise a failure between the first provisioning write and completion, retry the same request, and verify that exactly one scope and its matching registry entry exist and the other Casefile remains usable."
+    }
+   ],
+   "verdict": "accept"
+  },
+  "status": "succeeded",
+  "summary": "Revision 1 covers GitHub issue #1 in one executable slice with no dependency cycle or missing predecessor. Its integration criteria exercise authorization, persistence, retry behavior and the scoped BDP operation against the pinned baseline."
+ }
+}

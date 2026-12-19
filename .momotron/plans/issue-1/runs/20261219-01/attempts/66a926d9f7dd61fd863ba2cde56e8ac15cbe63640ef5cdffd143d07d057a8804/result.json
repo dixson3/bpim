@@ -1,0 +1,15 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "slice",
+    "text": "The plan requires consistent provisioning under failure, but the specified retry tests can pass even if an interrupted create leaves an orphan scope. Exercise a failure between the first provisioning write and completion, retry the same request, and verify that exactly one scope and its matching registry entry exist and the other Casefile remains usable."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "Revision 1 covers GitHub issue #1 in one executable slice with no dependency cycle or missing predecessor. Its integration criteria exercise authorization, persistence, retry behavior and the scoped BDP operation against the pinned baseline."
+}
