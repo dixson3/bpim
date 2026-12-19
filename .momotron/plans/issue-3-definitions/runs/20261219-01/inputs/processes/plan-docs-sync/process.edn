@@ -1,0 +1,23 @@
+; Momotron graph runtime: end-user documentation sync hook (hook "docs-sync"), independent of ADR
+; sync. The agent compares changed user-visible behaviour with the guides and examples and
+; decides update or no-change; the bundled writer updates the guide index entry; the bundled
+; link check verifies every relative Markdown link under the docs root.
+(pim {:format :pim/document :version 1 :role :definition :id "plan-docs-sync"}
+  (namespace plan-docs-sync {:app process}
+    (process docs-sync {:title "Documentation sync" :parameters {:index {:type :string :required true} :root {:type :string :required true}}}
+      (start begin)
+      (task compare {:title "Compare user-visible behaviour with the guides"
+                     :executor {:kind :agent :role "agents/docs-sync.md"}
+                     :accepts {:route {:type :string :required true} :decision {:type :string :required true}
+                               :key {:type :string} :text {:type :string} :evidence {:type :array :required true}}})
+      (exclusive-gateway changed {:title "Guides to update?" :outcomes [:update :no-change] :default :no-change})
+      (task update {:title "Update the guide index entry"
+                    :executor {:kind :tool :tool "index-entry" :args {:index "{param:index}" :key "{param:key}" :text "{param:text}"}}
+                    :rework {:max_cycles 0}})
+      (task check {:title "Check guide and example links"
+                   :executor {:kind :tool :tool "md-link-check" :args {:root "{param:root}"}}
+                   :rework {:max_cycles 0}})
+      (end done {:outputs {:decision {:type :string :from :compare}}})
+      (sequence-flow f1 begin compare) (sequence-flow f2 compare changed)
+      (sequence-flow f3 changed update {:outcome :update}) (sequence-flow f4 changed check {:outcome :no-change})
+      (sequence-flow f5 update check) (sequence-flow f6 check done))))
