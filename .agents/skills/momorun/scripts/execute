@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (( $# != 2 )); then
+    echo 'Usage: execute PLAN WORKSPACE' >&2
+    exit 2
+fi
+: "${MOMOTRON_CLI:?Set MOMOTRON_CLI to the installed Momotron skill CLI path}"
+script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
+MOMORUN_ACPX=$(command -v acpx)
+export MOMORUN_ACPX
+export PATH="$script_dir/transport:$PATH"
+exec uv run "$MOMOTRON_CLI" graph execute "$1" --workspace "$2" \
+    --acpx-agent pi --model magpie/codex/gpt-6.2-sol --timeout 3600
