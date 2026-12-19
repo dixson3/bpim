@@ -1,0 +1,37 @@
+{
+ "attempt": "66a926d9f7dd61fd863ba2cde56e8ac15cbe63640ef5cdffd143d07d057a8804",
+ "element": "plan-validation#round/review",
+ "kind": "complete",
+ "occurrence": "27e9410b25998989a0cd8ac774adbc0425fe6d1d75227ec021d90688e46d94a8",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "73ae785bcbb03f303e2d38bba02de8551514ebddfa897a7e085b00b333006a5c",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "Template pin equality proves reuse. To also demonstrate process execution, invoke one edition twice with different bindings, resolve each run's step states through its scoped reads, and complete a branch in only one run. Trace that completion to the corresponding step in the shared unbound template. Verify that the second run still has both branches ready and that the template body and revision are unchanged. This exercises per-run state even when both targets share the occurrence scheduler."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "Combine the replay and managed-plan tests. Invoke under approved plan A, acquire one child, stage plan B behind a gate, and verify B cannot dispatch while pending. After approval and service restart, replay A's original key and arguments as the owner in the same generation. Expect the exact stored acknowledgment and unchanged resource and receipt counts. A fresh key against A must fail and an unclaimed A child must stay ineligible. Exercise ordinary completion of the still-live preapproval acquisition, which #2 permits at 5fa24d4 in workflow.py::complete."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "implement",
+     "text": "Define \u2018eligible exactly once\u2019 as one logical join occurrence per invocation. At 5fa24d4 workflow.py::ready_on is an advisory read, and claim rechecks eligibility under the case lock. After both branches pass, repeat discovery and assert the same join ID appears once in each response. Race two worker claims for that pin and verify one live acquisition and one accepted completion. This leaves the existing release and expiry behavior intact."
+    }
+   ],
+   "verdict": "accept"
+  },
+  "status": "succeeded",
+  "summary": "Independent Astra review accepts Momotron plan issue-3-instances revision 1 (1e15e49112d2e26ad86086b0513a24ebfd4c97b1470c5e7a9d9b8d6df702948c) against docs/issue-3-definitions.md and provider commit 5fa24d4. The single implementation issue has no dependency cycle. It distinguishes request replay, invocation identity and reusable template identity, requires exact edition authorization for managed dispatch, and exercises split, join and failure on both targets. Three nonblocking notes sharpen the public-client checks."
+ }
+}
