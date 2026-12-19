@@ -1,0 +1,29 @@
+{
+ "outputs": {
+  "artifacts": [
+   "README.md",
+   "pyproject.toml",
+   "scripts/postgres",
+   "src/bpim/cli.py",
+   "src/bpim/service.py",
+   "src/bpim/store.py",
+   "src/bpim/workflow.py",
+   "src/bpim/migrate.py",
+   "src/bpim/archive_contract.py",
+   "docs/issue-4-fence.md",
+   "tests/test_completion.py",
+   "tests/test_integration.py",
+   "tests/test_workflow.py",
+   "tests/test_fence.py",
+   "tests/fixtures/postgres/issue-1.sql",
+   "tests/fixtures/postgres/issue-1-data.sql",
+   "tests/fixtures/postgres/issue-2.sql",
+   "tests/fixtures/postgres/issue-2-data.sql",
+   "tests/fixtures/postgres/issue-3.sql",
+   "tests/fixtures/postgres/issue-3-data.sql"
+  ],
+  "summary": "Fence implementation and contract are ready for the archive export task. The PostgreSQL 16 fixtures cover issue 1, issue 2, and the populated pre-ledger delivery baseline including an accepted completion. Migration installs versions 1 and 2 once, with historical rows and original heads checked before and after; runtime startup uses only bpim_app and validates the installed schema. Close and seal use owner-authorized keyed workflow operations, a common case lock, restricted lifecycle routine, an immutable journal cut, and a database-enforced format-1 admission rule. Evidence registration uses immutable scope-local PostgreSQL bytes and typed $blob digest/length references; the external archive copy and repair are downstream archive operations. Tests cover both contender orders, observed locks and independent connections, cross-case candidate discovery during stopped close commit, real lost HTTP reply and concurrent seal replay, rollback, historical replay, evidence negatives, tombstones, and privileged-write refusal. Full suite: 51 passed. Final focused suite: 12 passed. Final seal race checks: 4 passed. Git diff --check and targeted Ruff checks passed."
+ },
+ "status": "succeeded",
+ "summary": "Implemented the transactional Casefile lifecycle and PostgreSQL write fence, explicit migration/runtime authority, scope-local journal and cut, evidence admission, guarded direct revision append and tombstones, and lock-free candidate discovery. Verified the complete suite (51 passed), then reran the 12 focused lifecycle and predecessor migration regressions after final contract refinements and all four seal race cases after strengthening the cut assertions. All passed."
+}

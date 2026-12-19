@@ -1,0 +1,27 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "fence",
+    "text": "Account for the existing test setup when introducing the runtime role. tests/test_workflow.py:672 and tests/test_completion.py:817 and :1214 directly update casefile.generation, and tests/test_workflow.py:81 directly expires a lease. Adapt the fixtures so these arrangements do not require granting the service role direct lifecycle writes. Keep the existing stale-generation and stale-acquisition assertions, and verify that a direct generation update under the actual runtime role is refused."
+   },
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "restore",
+    "text": "Order the managed-case fixture so v1 exists before creating the plan revision that authorizes both invocations. put_revision resolves every formula_pins entry immediately, and invoke_definition checks the exact pin against the active approved plan (src/bpim/workflow.py:226 and :780). Publishing v1, putting a plan that names its returned pin, and approving that plan through the human gate gives both runs the required authorization and supplies the decision edge for the restore assertions."
+   },
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "restore",
+    "text": "Choose a missing or mismatched bpim_scopes.completion row for the structurally inconsistent private-inventory test, while retaining its matching workflow_request. The original-key API retry returns from workflow_request before complete() reads the separate proof-bound completion row (src/bpim/workflow.py:992 and :629). This case makes the verifier demonstrate that both records survived even when the public acknowledgment alone would match."
+   }
+  ],
+  "verdict": "accept"
+ },
+ "status": "succeeded",
+ "summary": "GPT-6.2 Astra reviewed revision 1 of issue-4-archive against bpim#4, pim#124 and the current PostgreSQL provider. Accept. The ordered dependencies put the database write fence before export and require independent restore proof before retirement. The two-run fixture, separate replay-only generation, raw SQL race and post-purge restore provide executable checks for the requested behavior."
+}

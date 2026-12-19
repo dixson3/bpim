@@ -1,0 +1,61 @@
+{
+ "accepted_seq": 3,
+ "attempt": "cf555cfe36d38e03fa6daf2e82f0f05a79358a2f9b7fc102a59eddffbee6f4b1",
+ "claimant": "worker",
+ "element": "plan-task#task/do",
+ "kind": "complete",
+ "namespace": "plan-task",
+ "occurrence": "aea43414cd0ba1b0a702781626230d9be3f8a86bbf0d938c35ebc7aba1ef1efb",
+ "outputs": {
+  "artifacts": [
+   "README.md",
+   "scripts/postgres",
+   "docs/issue-4-export.md",
+   "docs/issue-4-fence.md",
+   "docs/issue-4-restore.md",
+   "src/bpim/archive.py",
+   "src/bpim/archive_inventory.py",
+   "src/bpim/cli.py",
+   "src/bpim/client.py",
+   "src/bpim/migrate.py",
+   "src/bpim/restore.py",
+   "src/bpim/service.py",
+   "src/bpim/store.py",
+   "src/bpim/workflow.py",
+   "tests/test_integration.py",
+   "tests/test_restore.py"
+  ],
+  "summary": "Migration 4 adds confined bpim_import and bpim_verifier roles, installation/restore provenance, inert historical leases, activation receipt, and source restore_verification proof storage. The operator restore CLI authenticates both profiles, exact raw row inventories, every typed blob, identity and trusted principal mapping before one isolated import transaction. Replay-only g permits original authorized exact keyed calls and refuses fresh effects; original or destination-qualified local pins normalize consistently. Activation advances once to g+1, journals the transition and starts with zero live leases. Source archive status is verified only after a separate verifier reopens source artifacts and physical bytes and independently compares real destination PostgreSQL rows and bytes at replay-only g/C. Source migration/catalog rows outside the cut track restore_verified and restore_verification bound to exact identity/digests and destination ID, ready for conditional retirement. Tests use separately authenticated destination service processes and real PostgreSQL 16 instances, a network-isolated primary restore CLI with only a destination Unix-socket DB relay, an actual precommit import barrier with a committed independent B heartbeat, full serialized pin/receipt comparisons, source repair before and after seal, two accepted completion keys, malformed authenticated completion packages, failed/occupied/wrong identity restores, rollback, lost postcommit response, restart, concurrent import, activation retry and fresh g+1 work. The later archive of an activated destination's multi-generation history requires a format extension for activation frames and inert historical lease inventories; format 1 refuses that combination rather than dropping history. Current source export, independent restore proof and activation are verified. Operating contract and retirement handoff are in docs/issue-4-restore.md."
+ },
+ "persisted_at": "2026-12-19T21:49:45+00:00",
+ "pid": "plan-task",
+ "process_run": "2f03b5db8ca1cd5fde7ee3fefc5cef397f30ed90737e21fc6bf5b8e2929484c7",
+ "reason": null,
+ "result": {
+  "agent": {
+   "path": "processes/plan-task/agents/worker.md",
+   "sha256": "7acd17ca3f110a303d3f0530776fa340062d694ab614623520f4f1d6c7c86400"
+  },
+  "artifacts": {
+   "README.md": "177f610035c58ce0da92c84884b070f849a8a00f5c7b443ee597595068833df8",
+   "docs/issue-4-export.md": "17c6d98b3c7f67dcbc9a4e79bd69e297b6ab4edd7f394f9bf95cf2634e330219",
+   "docs/issue-4-fence.md": "2726826483f888357bc4b7cc30cb1ed1b1429761443b7f055b9609abe0239a9d",
+   "docs/issue-4-restore.md": "38e8c2f17b09ef0cefc32fad909897152f08124d259afef7176169de3fecf897",
+   "scripts/postgres": "e3e90cd57f9b7f03d1d4e6b7a05b2e0928d4d359903e0ecd2247781a7c1fdfa7",
+   "src/bpim/archive.py": "e69fb5dd702989a2f871105bfdacd06de4f3bf83c45d7a8b11834daba7f82d8b",
+   "src/bpim/archive_inventory.py": "b011addb1add41a3d6e913a64839ca5ebe7381c2edccddf66bb54584cca8fabe",
+   "src/bpim/cli.py": "435f812a27645e1d920cac154c332e13d67e1afea833e699a2bfc5ee33bff892",
+   "src/bpim/client.py": "b28b5df35de6dc003301f014374fe6aeb4d9b954ce04a8d056834942e3a1b4e2",
+   "src/bpim/migrate.py": "2c8160988597e379af4affc3fcbec359de800fb0ca0b89f0bf011aa9ab863bc1",
+   "src/bpim/restore.py": "0b90b837397e1958b25ffc8831f8d1a1da37a4bdb627addef5cf14bb8130c713",
+   "src/bpim/service.py": "950e6a6585cb1e833c62c735e42e648f31775d02bfdc720e9970aab0893495e6",
+   "src/bpim/store.py": "1ecbde0a8e64bad4b7320b41fdad46cf7a1e2dcdd102910f69bf7fd54f1edf0f",
+   "src/bpim/workflow.py": "fb556222d07e8eda5003afa6865acddc99d6d6ab1f1b36d91e6f555fe9c7ba54",
+   "tests/test_integration.py": "4e381d40fc7f924dfe236f8af62847021a824c14b2cb78ebc5dde8eb1a60576f",
+   "tests/test_restore.py": "c1bc4d6befe1fe9dac3340b3df55ff95779aebce43be1f3623ce2677e125a9ff"
+  },
+  "summary": "Implemented transactional isolated restore, replay-only generation authority, exact historical receipt recovery, separate keyed activation and independent source restore verification. All 57 PostgreSQL 16 tests passed in both complete-suite runs; final focused restore regressions passed (2 tests). Targeted Ruff checks and git diff --check passed."
+ },
+ "result_sha256": "b194357998fc664a06c14d083c534fbe786ae8ce07f5551eb18446dce6a96d03",
+ "schema": "momotron-graph-pending/1"
+}

@@ -6,11 +6,18 @@ readme = "README.md"
 requires-python = ">=3.14"
 license = "MIT"
 authors = [{name = "James Dixson", email = "dixson3@gmail.com"}]
-dependencies = ["psycopg[binary]>=3.2", "starlette>=0.48", "uvicorn>=0.35", "httpx>=0.28"]
+dependencies = [
+    "psycopg[binary]>=3.2",
+    "starlette>=0.48",
+    "uvicorn>=0.35",
+    "httpx>=0.28",
+    "cryptography>=51.0.1",
+]
 
 [project.scripts]
 bpim = "bpim.cli:main"
 bpim-service = "bpim.service:main"
+bpim-migrate = "bpim.migrate:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "jsonschema>=4"]

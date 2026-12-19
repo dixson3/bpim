@@ -26,16 +26,13 @@ class WorkflowError(Exception):
 def write_resource(conn, scope, resource_id, resource_type, body):
     """Append a revision and publish its current pointer in the same transaction."""
     rev = str(uuid4())
-    conn.execute(
-        "INSERT INTO bpim_scopes.resource VALUES (%s, %s, %s, %s, %s) "
-        "ON CONFLICT (scope_id, id) DO UPDATE SET rev = EXCLUDED.rev, "
-        "type = EXCLUDED.type, body = EXCLUDED.body",
-        (scope, resource_id, rev, resource_type, Jsonb(body)),
-    )
-    conn.execute(
-        "INSERT INTO bpim_scopes.resource_revision VALUES (%s, %s, %s, %s, %s)",
-        (scope, resource_id, rev, resource_type, Jsonb(body)),
-    )
+    result = conn.execute(
+        "SELECT bpim_scopes.append_resource(scope_id, generation, %s, %s, %s, %s) "
+        "FROM bpim_registry.casefile WHERE scope_id = %s",
+        (resource_id, rev, resource_type, Jsonb(body), scope),
+    ).fetchone()
+    if result is None:
+        raise WorkflowError(404, "resource-not-found")
     return {"id": resource_id, "rev": rev}
 
 
@@ -86,10 +83,10 @@ def lock_case(conn, principal, case_id, human=False):
     # Lock first, then evaluate authorization and generation using fresh statements.
     # Every supported case mutation takes this lock.
     case = conn.execute(
-        "SELECT * FROM bpim_registry.casefile WHERE id = %s FOR UPDATE",
+        "SELECT * FROM bpim_registry.lock_case(%s)",
         (case_id,),
     ).fetchone()
-    if case is None or case["state"] != "active":
+    if case is None or case["state"] == "retired":
         raise WorkflowError(404, "resource-not-found")
     member = (
         conn.execute(
@@ -120,7 +117,7 @@ def resolve_pin(conn, case, ref, kind):
     return {"id": row["id"], "rev": row["rev"]}
 
 
-def normalize_refs(case, operation, args):
+def normalize_refs(case, operation, args, source_address=None):
     """Canonicalize explicitly local pins before comparing a keyed request."""
     if operation == "invoke-definition":
         refs = [args["definition"], args["plan"]]
@@ -139,10 +136,24 @@ def normalize_refs(case, operation, args):
         refs = list(submission["refs"])
         if submission["amendment"] is not None:
             refs.append(submission["amendment"]["plan"])
+    elif (
+        operation == "put-revision"
+        and source_address is not None
+        and args["kind"] == "plan"
+        and "formula_pins" in args["body"]
+    ):
+        refs = args["body"]["formula_pins"]
+        if not isinstance(refs, list) or any(
+            not isinstance(ref, dict)
+            or set(ref) not in ({"id", "rev"}, {"id", "rev", "scope"})
+            or not all(isinstance(value, str) for value in ref.values())
+            for ref in refs
+        ):
+            raise WorkflowError(400, "invalid-formula-pins")
     else:
         return args
     for ref in refs:
-        if ref.get("scope") not in (None, case["address"]):
+        if ref.get("scope") not in (None, case["address"], source_address):
             raise WorkflowError(404, "resource-not-found")
         ref.pop("scope", None)
     return args
@@ -938,20 +949,23 @@ class WorkflowStore:
             case, member = lock_case(conn, principal, case_id, principal in self.humans)
             if not member:
                 raise WorkflowError(403, "worker-required")
+            if case["state"] != "active":
+                return {"case": descriptor(case), "ready": []}
             return {"case": descriptor(case), "ready": ready_on(conn, case)}
 
     def candidates(self, principal):
         candidates = []
-        # Separate transactions avoid holding multiple case locks simultaneously.
-        for case in self.store.list(principal):
-            try:
-                candidate = self.ready(principal, case["id"])
-            except WorkflowError as exc:
-                if exc.status not in (403, 404):
-                    raise
-                continue
-            if candidate["ready"]:
-                candidates.append(candidate)
+        with self.store.connect() as conn:
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            cases = conn.execute(
+                "SELECT c.* FROM bpim_registry.casefile c JOIN bpim_registry.worker w "
+                "ON w.case_id = c.id WHERE w.principal = %s AND c.state = 'active' ORDER BY c.id",
+                (principal,),
+            ).fetchall()
+            for case in cases:
+                ready = ready_on(conn, case)
+                if ready:
+                    candidates.append({"case": descriptor(case), "ready": ready})
         return candidates
 
     def validate_definition(self, principal, case_id, generation, args):
@@ -963,13 +977,143 @@ class WorkflowStore:
                 raise WorkflowError(409, "stale-generation")
             return validate_definition(args)
 
+    def lifecycle(self, conn, case, principal, generation, operation, key, args):
+        from bpim.archive_contract import admitted_bounds
+
+        if case["owner"] != principal:
+            raise WorkflowError(403, "owner-required")
+        if generation != case["generation"]:
+            raise WorkflowError(409, "stale-generation")
+        identity = (case["id"], generation, principal, operation, key)
+        previous = conn.execute(
+            "SELECT result, arguments = %s AS matches FROM bpim_registry.lifecycle_request "
+            "WHERE case_id = %s AND generation = %s AND principal = %s AND operation = %s AND request_id = %s",
+            (Jsonb(args), *identity),
+        ).fetchone()
+        if previous is not None:
+            if not previous["matches"]:
+                raise WorkflowError(409, "request-conflict")
+            return previous["result"]
+        expected = "active" if operation == "close" else "closed"
+        if case["state"] != expected:
+            raise WorkflowError(409, "invalid-case-state")
+        if args["scope_id"] != case["scope_id"]:
+            raise WorkflowError(404, "resource-not-found")
+        if operation == "seal":
+            from bpim.archive_storage import ArchiveStorage, source_blobs
+
+            admitted_bounds(conn, case)
+            if conn.execute(
+                "SELECT 1 FROM bpim_scopes.blob WHERE scope_id = %s LIMIT 1",
+                (case["scope_id"],),
+            ).fetchone():
+                source_blobs(conn, case, ArchiveStorage(self.store.archive_root))
+        transition = conn.execute(
+            "SELECT bpim_registry.transition(%s, %s, %s, %s, %s, %s) AS result",
+            (*identity, Jsonb(args)),
+        ).fetchone()
+        if transition is None:
+            raise RuntimeError("Lifecycle transition returned no receipt")
+        result = transition["result"]
+        if key == self.store.fail_request:
+            raise WorkflowError(503, "temporarily-unavailable")
+        return result
+
+    def replay_provenance(self, conn, case):
+        from bpim.restore import authority_configuration
+
+        provenance = conn.execute(
+            "SELECT * FROM bpim_registry.restored_from WHERE case_id = %s",
+            (case["id"],),
+        ).fetchone()
+        if provenance is None:
+            raise WorkflowError(409, "restore-identity-conflict")
+        authority_configuration(provenance["authorities"], self.principals, self.humans)
+        return provenance
+
+    def replay(self, conn, case, principal, member, generation, operation, key, args):
+        provenance = self.replay_provenance(conn, case)
+        source_address = provenance["source_address"]
+        args = normalize_refs(case, operation, args, source_address)
+        if operation in DECISION_OPERATIONS:
+            decision_authority(conn, case, principal, args, self.humans, member)
+        previous = conn.execute(
+            "SELECT arguments, result FROM bpim_registry.workflow_request "
+            "WHERE case_id = %s AND generation = %s AND principal = %s AND operation = %s AND request_id = %s",
+            (case["id"], generation, principal, operation, key),
+        ).fetchone()
+        if previous is None:
+            raise WorkflowError(409, "replay-only")
+        recorded = normalize_refs(
+            case, operation, previous["arguments"], source_address
+        )
+        matches = conn.execute(
+            "SELECT %s::jsonb = %s::jsonb AS matches", (Jsonb(args), Jsonb(recorded))
+        ).fetchone()
+        if matches is None or not matches["matches"]:
+            raise WorkflowError(409, "request-conflict")
+        return previous["result"]
+
+    def activate(self, conn, case, principal, generation, key, args):
+        if case["owner"] != principal:
+            raise WorkflowError(403, "owner-required")
+        provenance = self.replay_provenance(conn, case)
+        previous = conn.execute(
+            "SELECT result, request_id, generation, arguments = %s AS matches FROM bpim_registry.activation_request WHERE case_id = %s",
+            (Jsonb(args), case["id"]),
+        ).fetchone()
+        if (
+            previous is not None
+            and previous["request_id"] == key
+            and previous["generation"] == generation
+        ):
+            if not previous["matches"]:
+                raise WorkflowError(409, "request-conflict")
+            return previous["result"]
+        if case["generation"] != generation:
+            raise WorkflowError(409, "stale-generation")
+        if case["state"] != "replay-only" or generation >= 2**31 - 1:
+            raise WorkflowError(409, "invalid-case-state")
+        if (
+            args["scope_id"] != case["scope_id"]
+            or args["private_digest"] != provenance["private_digest"]
+        ):
+            raise WorkflowError(409, "restore-identity-conflict")
+        row = conn.execute(
+            "SELECT bpim_registry.activate_restored(%s,%s,%s,%s,%s) AS result",
+            (case["id"], generation, principal, key, Jsonb(args)),
+        ).fetchone()
+        if row is None:
+            raise WorkflowError(409, "restore-identity-conflict")
+        if key == self.store.fail_request:
+            raise WorkflowError(503, "temporarily-unavailable")
+        return row["result"]
+
     def workflow(self, principal, case_id, generation, operation, key, args):
         with self.store.connect() as conn:
             case, member = lock_case(conn, principal, case_id, principal in self.humans)
-            if operation in OWNER_OPERATIONS:
+            if operation == "activate":
+                return self.activate(conn, case, principal, generation, key, args)
+            if operation in ("close", "seal"):
+                if case["state"] == "replay-only":
+                    self.replay_provenance(conn, case)
+                return self.lifecycle(
+                    conn, case, principal, generation, operation, key, args
+                )
+            from functools import partial
+
+            from bpim.archive_contract import register_blob, tombstone
+
+            extra = {
+                "register-blob": partial(
+                    register_blob, storage_root=self.store.archive_root
+                ),
+                "tombstone": tombstone,
+            }
+            if operation in OWNER_OPERATIONS or operation in extra:
                 if case["owner"] != principal:
                     raise WorkflowError(403, "owner-required")
-                execute = OWNER_OPERATIONS[operation]
+                execute = extra.get(operation) or OWNER_OPERATIONS[operation]
             elif operation in DECISION_OPERATIONS:
                 execute = DECISION_OPERATIONS[operation]
             else:
@@ -978,6 +1122,21 @@ class WorkflowStore:
                 execute = WORKER_OPERATIONS[operation]
             if generation != case["generation"]:
                 raise WorkflowError(409, "stale-generation")
+            if case["state"] == "replay-only":
+                return self.replay(
+                    conn, case, principal, member, generation, operation, key, args
+                )
+            if case["state"] == "sealed" or (
+                case["state"] == "closed"
+                and (
+                    operation not in ("complete", "register-blob")
+                    or (
+                        operation == "complete"
+                        and args["submission"]["amendment"] is not None
+                    )
+                )
+            ):
+                raise WorkflowError(409, "case-immutable")
             args = normalize_refs(case, operation, args)
             if operation in DECISION_OPERATIONS:
                 decision_authority(conn, case, principal, args, self.humans, member)

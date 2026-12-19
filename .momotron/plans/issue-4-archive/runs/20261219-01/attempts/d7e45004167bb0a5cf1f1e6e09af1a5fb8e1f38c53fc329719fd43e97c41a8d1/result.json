@@ -1,0 +1,21 @@
+{
+ "outputs": {
+  "findings": [
+   {
+    "disposition": "open",
+    "severity": "blocking",
+    "subject": "export",
+    "text": "The export acceptance test requires an isolated private restore that resolves both original pins of the confidential caller-named input. The destination importer and restored read path are deliverables of restore, which depends on completed export. Reading the two records from the decrypted package cannot prove that the importer preserves their identities, heads and public pinned reads. In export, assert alias consistency offline and exact original pins and bodies in the authenticated private payload. Move the destination assertion, with that same two-revision fixture, into restore acceptance and query both historical pins and the head through the restored service. This keeps the public proof and lets each work item pass in dependency order."
+   },
+   {
+    "disposition": "open",
+    "severity": "nonblocking",
+    "subject": "fence",
+    "text": "Exercise cross-case progress through candidate discovery with one worker granted both A and B. At the pinned baseline WorkflowStore.candidates calls ready for each listed case, and ready takes SELECT FOR UPDATE on each casefile. A successful direct claim on B can coexist with a discovery request that waits on A. While A's close transaction holds its row lock, require the public candidate call to return B and the worker to claim and commit B's work before releasing A's lock. Use a barrier and bounded wait so the test detects the actual lock dependency."
+   }
+  ],
+  "verdict": "revise"
+ },
+ "status": "succeeded",
+ "summary": "GPT-6.2 Astra (codex/gpt-6.2-astra) independently reviewed bpim #4 archive plan revision 2, digest 9bf040be6544dcd27519b8c35004dce3bdf25d1a6c1d87a5bb95298985eaba86. The explicit dependency graph is acyclic. The two-run fixture matches checks.toml and the published invocation contract. The separate completion-row checks and gate-specific receipt replay match the two authorization and persistence paths in workflow.py. The proposed design is implementable, but one required public acceptance check belongs to a later work item."
+}

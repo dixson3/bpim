@@ -155,6 +155,20 @@ DEFINITION_FIELDS = {
     for name in ("name", "source_id", "format", "source")
 }
 WORKFLOW_FIELDS = {
+    "close": {"scope_id": text_value, "decision": text_value},
+    "activate": {
+        "scope_id": text_value,
+        "private_digest": lambda value: (
+            isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+        ),
+    },
+    "seal": {"scope_id": text_value},
+    "tombstone": {"id": local_id, "expected_head": text_value},
+    "register-blob": {
+        "digest": text_value,
+        "length": lambda value: type(value) is int and value >= 0,
+        "base64": lambda value: isinstance(value, str),
+    },
     "invoke-definition": {
         "definition": pin,
         "plan": pin,
@@ -271,7 +285,12 @@ def make_app(store, credentials, humans=()):
         not isinstance(name, str) or name not in credentials for name in humans
     ):
         raise ValueError("Configure BPIM_HUMANS as a list of authenticated principals")
+    from bpim.archive import ArchiveProvider
+    from bpim.retire import RetirementProvider
+
     workflow = WorkflowStore(store, credentials, humans)
+    archives = ArchiveProvider(store, credentials, humans)
+    retirement = RetirementProvider(store, credentials, humans)
 
     def authenticate(request):
         scheme, _, token = request.headers.get("Authorization", "").partition(" ")
@@ -307,6 +326,8 @@ def make_app(store, credentials, humans=()):
             )
         except RequestConflict:
             return JSONResponse({"code": "request-conflict"}, status_code=409)
+        except WorkflowError as exc:
+            return workflow_problem(exc)
         except ProvisioningFailure:
             return problem(
                 503, "temporarily-unavailable", "Provisioning failed", "after-delay"
@@ -408,6 +429,15 @@ def make_app(store, credentials, humans=()):
                 data = await definition_request(request)
             elif operation == "invoke-definition":
                 data = await bounded_request(request, "bindings")
+            elif operation == "register-blob":
+                body = bytearray()
+                async for chunk in request.stream():
+                    if len(body) + len(chunk) > 6 * 1024 * 1024:
+                        return problem(
+                            413, "blob-size-limit", "Blob registration too large"
+                        )
+                    body.extend(chunk)
+                data = json.loads(body)
             else:
                 data = await request.json()
             json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
@@ -445,6 +475,85 @@ def make_app(store, credentials, humans=()):
             return workflow_problem(exc)
         return JSONResponse(result)
 
+    async def archive_action(request):
+        from bpim.archive_storage import digest_value
+
+        principal = authenticate(request)
+        if principal is None:
+            return unauthorized()
+        operation = request.path_params["operation"]
+        if operation not in ("export", "status", "verify", "retire"):
+            return missing()
+        body = bytearray()
+        try:
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > 4096:
+                    return problem(
+                        413, "archive-request-size", "Archive request too large"
+                    )
+                body.extend(chunk)
+            data = json.loads(body)
+        except ValueError, UnicodeError, RecursionError:
+            return problem(400, "malformed-request", "Expected valid JSON object")
+        fields = {"scope_id", "generation", "cut"}
+        digests = set()
+        if operation in ("verify", "retire"):
+            digests |= {"handle", "inspection_digest", "private_digest"}
+        key = request.headers.get("Idempotency-Key")
+        if operation == "retire":
+            digests.add("locator")
+            if not text_value(key):
+                return problem(
+                    400, "invalid-parameter", "Retirement requires an idempotency key"
+                )
+        fields |= digests
+        if (
+            not isinstance(data, dict)
+            or set(data) != fields
+            or not text_value(request.path_params["case_id"])
+            or not text_value(data["scope_id"])
+            or type(data["generation"]) is not int
+            or not 0 < data["generation"] < 2**31
+            or type(data["cut"]) is not int
+            or not 0 < data["cut"] < 2**63
+            or not all(digest_value(data[name]) for name in digests)
+        ):
+            return problem(400, "invalid-parameter", "Invalid archive parameters")
+        try:
+            if operation == "retire":
+                result = await run_in_threadpool(
+                    retirement.retire,
+                    principal,
+                    request.path_params["case_id"],
+                    key,
+                    data,
+                )
+            else:
+                result = await run_in_threadpool(
+                    archives.action,
+                    principal,
+                    request.path_params["case_id"],
+                    operation,
+                    data,
+                )
+        except WorkflowError as exc:
+            return workflow_problem(exc)
+        return JSONResponse(result)
+
+    def restore_state(request):
+        from bpim.restore import restore_status
+
+        principal = authenticate(request)
+        if principal is None:
+            return unauthorized()
+        try:
+            result = restore_status(
+                store, principal, request.path_params["case_id"], principal in humans
+            )
+        except WorkflowError as exc:
+            return workflow_problem(exc)
+        return JSONResponse(result)
+
     def show(request):
         principal = authenticate(request)
         if principal is None:
@@ -478,6 +587,11 @@ def make_app(store, credentials, humans=()):
     @asynccontextmanager
     async def lifespan(app):
         await run_in_threadpool(store.initialize)
+        from bpim.restore import validate_runtime_configuration
+
+        await run_in_threadpool(
+            validate_runtime_configuration, store, credentials, humans
+        )
         yield
 
     app = Starlette(
@@ -501,6 +615,12 @@ def make_app(store, credentials, humans=()):
                 mutate,
                 methods=["POST"],
             ),
+            Route(
+                "/bpim/v1/casefiles/{case_id}/archive/{operation}",
+                archive_action,
+                methods=["POST"],
+            ),
+            Route("/bpim/v1/casefiles/{case_id}/restore", restore_state),
             Route("/scopes/{scope_id}/{resource_id:path}", show),
         ],
         lifespan=lifespan,
@@ -532,7 +652,13 @@ def main():
         or parsed.username
     ):
         raise ValueError("BPIM_BASE_URL must be an HTTP(S) origin")
-    store = Store(os.environ["BPIM_DATABASE_URL"], base, os.getenv("BPIM_FAIL_REQUEST"))
+    store = Store(
+        os.environ["BPIM_DATABASE_URL"],
+        base,
+        os.getenv("BPIM_FAIL_REQUEST"),
+        os.getenv("BPIM_ARCHIVE_ROOT"),
+        os.getenv("BPIM_ARCHIVE_KEY_FILE"),
+    )
     try:
         credentials = json.loads(os.environ["BPIM_CREDENTIALS"])
     except (KeyError, ValueError) as exc:
@@ -547,4 +673,7 @@ def main():
         app,
         host=os.getenv("BPIM_HOST", "127.0.0.1"),
         port=int(os.getenv("BPIM_PORT", "8000")),
+        # Resource path segments may contain confidential caller-chosen IDs.
+        # Default access logs would disclose these even on authorized reads.
+        access_log=False,
     )

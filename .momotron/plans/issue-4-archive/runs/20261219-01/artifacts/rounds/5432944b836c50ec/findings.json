@@ -1,0 +1,41 @@
+{
+ "reviews": [
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "fence",
+     "text": "The migration acceptance contract conflicts with two existing tests in the required #1\u2013#3 suite. tests/test_workflow.py:774 drops four tables to simulate the #1 schema. tests/test_completion.py:886 drops bpim_scopes.completion while preserving previously issued grants. Both restart the service and immediately exercise the reconstructed schema. The plan requires a runtime role without DDL, limits the maintenance fixture DSN to generation and clock updates, and moves migration out of service startup. Those test sequences therefore cannot pass under the stated role and startup rules. Specify how to adapt both fixtures: provision a populated predecessor schema under a test bootstrap identity, run the explicit versioned migration under its own authority, then start the service with the runtime DSN only. Use a genuine predecessor migration version, since dropping a table from an already migrated database can leave the version ledger current. Preserve the existing factory-replay, exact-pin and live legacy claim/completion assertions, and exercise a second ordinary restart with no migration privileges."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "fence",
+     "text": "The B-progress proof can pass by claiming against B's known case ID while worker discovery still waits on A. In src/bpim/workflow.py, WorkflowStore.candidates iterates every visible case and calls ready, which takes the case row FOR UPDATE through lock_case. While A's close is uncommitted, a separate directory read can still see A as active. Add a shared-worker acceptance check: hold A's close transaction before commit, call GET /bpim/v1/candidates, and require discovery and claim of an eligible B occurrence before releasing A's lock. Use a barrier and bounded wait, then verify A's stale candidate cannot authorize a claim after close. This covers the directory path in pim#124 as well as direct case access."
+    }
+   ],
+   "role": "red-team",
+   "verdict": "revise"
+  },
+  {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "export",
+     "text": "The export acceptance test requires an isolated private restore that resolves both original pins of the confidential caller-named input. The destination importer and restored read path are deliverables of restore, which depends on completed export. Reading the two records from the decrypted package cannot prove that the importer preserves their identities, heads and public pinned reads. In export, assert alias consistency offline and exact original pins and bodies in the authenticated private payload. Move the destination assertion, with that same two-revision fixture, into restore acceptance and query both historical pins and the head through the restored service. This keeps the public proof and lets each work item pass in dependency order."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "fence",
+     "text": "Exercise cross-case progress through candidate discovery with one worker granted both A and B. At the pinned baseline WorkflowStore.candidates calls ready for each listed case, and ready takes SELECT FOR UPDATE on each casefile. A successful direct claim on B can coexist with a discovery request that waits on A. While A's close transaction holds its row lock, require the public candidate call to return B and the worker to claim and commit B's work before releasing A's lock. Use a barrier and bounded wait so the test detects the actual lock dependency."
+    }
+   ],
+   "role": "review",
+   "verdict": "revise"
+  }
+ ],
+ "round": "5432944b836c50ec8c49d16e726354cc765fc8f088c1de8ae95bef0b153fadae"
+}

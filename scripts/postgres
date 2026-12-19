@@ -10,7 +10,22 @@ case ${1:-} in
     for ((attempt=0; attempt<60; attempt++)); do
       if podman exec "$name" pg_isready -h 127.0.0.1 -U bpim -d bpim >/dev/null 2>&1; then
         port=$(podman port "$name" 5432/tcp)
-        echo "postgresql://bpim:bpim@${port}/bpim"
+        podman exec "$name" psql -U bpim -d bpim -v ON_ERROR_STOP=1 -q -c "
+          CREATE ROLE bpim_migration LOGIN PASSWORD 'bpim_migration';
+          CREATE ROLE bpim_app LOGIN PASSWORD 'bpim_app';
+          CREATE ROLE bpim_storage LOGIN PASSWORD 'bpim_storage';
+          CREATE ROLE bpim_import LOGIN PASSWORD 'bpim_import';
+          CREATE ROLE bpim_verifier LOGIN PASSWORD 'bpim_verifier';
+          ALTER DATABASE bpim OWNER TO bpim_migration;
+          REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+          REVOKE TEMPORARY ON DATABASE bpim FROM PUBLIC;
+        " >/dev/null
+        if [[ ${2:-} == --bootstrap ]]; then
+          echo "postgresql://bpim:bpim@${port}/bpim"
+        else
+          BPIM_MIGRATION_DATABASE_URL="postgresql://bpim_migration:bpim_migration@${port}/bpim" uv run bpim-migrate >&2
+          echo "postgresql://bpim_app:bpim_app@${port}/bpim"
+        fi
         exit 0
       fi
       sleep 1

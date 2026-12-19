@@ -1,0 +1,31 @@
+{
+ "attempt": "d8fdf3de0f0a20e30f3cc321f6e8447afd636574499688678745440149829aa6",
+ "element": "plan-validation#round/review",
+ "kind": "complete",
+ "occurrence": "81939b7bed8b1a0dffec61d511492ccff22f2273ebbc1206d8f69041717066ae",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "9e88dca68f7c29df737769c13b16b37e452d8b734c06cf3bd78fa8653d06a85f",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "fence",
+     "text": "The two named predecessor fixtures end before bpim_scopes.completion was introduced. Add a populated upgrade fixture from the pinned delivery baseline containing a completed attempt, its keyed receipt and a non-head process-run revision. Compare those records before and after the production migration. This would exercise baseline capture on records that the two earlier schemas could not contain."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "retire",
+     "text": "Extend the mid-purge rollback assertion to read the registered live blob through its source storage locator and compare the bytes with the fixture. SQL rollback restores rows and references, but cannot undo a filesystem unlink. If physical deletion is deferred until commit, also exercise cleanup retry after restart and verify that B's copy or shared reference and A's immutable archive remain readable."
+    }
+   ],
+   "verdict": "accept"
+  },
+  "status": "succeeded",
+  "summary": "GPT-6.2 Astra (codex/gpt-6.2-astra) independently reviewed revision 3, subject e4f95a39137e2eb0651a4d03c02f2804a1173c6c4d56fcad8056d87627620051, against bpim#4, pim#124 and the delivery source. Accept. The dependencies are acyclic, and each stage can recreate its prerequisites. The proposed PostgreSQL and public API checks cover both seal race orders, independent case progress, the two-run restore, private receipt recovery and conditional purge after restart. This verdict assesses the plan and its executable acceptance criteria. Two nonblocking test notes follow."
+ }
+}

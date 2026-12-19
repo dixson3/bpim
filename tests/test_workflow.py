@@ -10,7 +10,17 @@ import httpx
 import psycopg
 import pytest
 from psycopg.rows import DictRow, dict_row
-from test_integration import TOKENS, cli, database, headers, service  # noqa: F401
+from test_integration import (
+    TOKENS,
+    arrangement,
+    cli,
+    database,  # noqa: F401
+    headers,
+    install_predecessor,
+    migration_snapshot,
+    predecessor_database,  # noqa: F401
+    service,
+)
 
 from bpim.client import Client
 
@@ -76,7 +86,7 @@ def counts(dsn, case):
 
 def expire(dsn, case, task):
     # Controlled expiry fixture, using the database clock.
-    with connect(dsn) as conn:
+    with arrangement(dsn) as conn:
         conn.execute(
             "UPDATE bpim_scopes.lease SET deadline = clock_timestamp() - interval '1 second' "
             "WHERE scope_id = %s AND occurrence_id = %s",
@@ -667,7 +677,7 @@ def test_workflow_claims(database):  # noqa: F811
             assert carol.heartbeat(case, "b-heartbeat", "handoff", b, 10) == b_heartbeat
             before = counts(database, case)
             history = attempts(database, case)
-            with connect(database) as conn:
+            with arrangement(database) as conn:
                 conn.execute(
                     "UPDATE bpim_registry.casefile SET generation = 2 WHERE id = %s",
                     (case["id"],),
@@ -735,7 +745,7 @@ def test_heartbeat_checks_clock_after_case_lock(database):  # noqa: F811
         original = lease(database, case, "task")
         with ThreadPoolExecutor(max_workers=1) as pool, connect(database) as lock:
             lock.execute(
-                "SELECT id FROM bpim_registry.casefile WHERE id = %s FOR UPDATE",
+                "SELECT id FROM bpim_registry.lock_case(%s)",
                 (case["id"],),
             )
             future = pool.submit(bob.heartbeat, case, "waiting-beat", "task", grant, 2)
@@ -748,7 +758,7 @@ def test_heartbeat_checks_clock_after_case_lock(database):  # noqa: F811
                     )
                     waiting = observer.execute(
                         "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
-                        "AND query LIKE 'SELECT * FROM bpim_registry.casefile WHERE id = % FOR UPDATE'"
+                        "AND query LIKE 'SELECT * FROM bpim_registry.lock_case(%'"
                     ).fetchone()
                     if waiting:
                         break
@@ -763,22 +773,39 @@ def test_heartbeat_checks_clock_after_case_lock(database):  # noqa: F811
         assert len(attempts(database, case)) == 1
 
 
-def test_initialize_migrates_existing_case(database):  # noqa: F811
+def test_initialize_migrates_existing_case(predecessor_database):  # noqa: F811
     base = origin()
-    with service(database, base), Client(base, TOKENS["alice"]) as owner:
-        case = owner.create("legacy", "Existing case")
-        original = owner.show(case, {"id": "casefile"})
-    # Restore precisely the #1 schema, preserving the old rows and revisions.
-    with connect(database) as conn:
-        conn.execute(
-            "DROP TABLE bpim_registry.workflow_request, bpim_registry.worker, "
-            "bpim_scopes.lease, bpim_scopes.resource_revision"
-        )
-    with service(database, base), Client(base, TOKENS["alice"]) as owner:
+    dsn = install_predecessor(predecessor_database, 1, base)
+    before_restart = migration_snapshot(dsn)
+    case = {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "address": base + "/scopes/00000000-0000-4000-8000-000000000001/",
+        "generation": 1,
+        "state": "active",
+    }
+    original = {
+        "id": {"id": "casefile", "rev": "00000000-0000-4000-8000-000000000002"},
+        "type": "bpim/casefile",
+        "body": {"title": "Existing case"},
+    }
+    for _ in range(2):
+        with service(dsn, base), Client(base, TOKENS["alice"]) as owner:
+            assert owner.open(case["id"]) == case
+            assert owner.create("legacy", "Existing case") == case
+            assert owner.show(case, original["id"]) == original
+            response = httpx.get(
+                case["address"] + "casefile",
+                headers=headers("alice"),
+                params={"revision": original["id"]["rev"]},
+            )
+            assert response.status_code == 200 and response.json() == original
+            assert response.headers["ETag"] == f'"{original["id"]["rev"]}"'
+            assert migration_snapshot(dsn) == before_restart
+    with service(dsn, base), Client(base, TOKENS["alice"]) as owner:
         assert owner.open(case["id"]) == case
         assert owner.create("legacy", "Existing case") == case
         assert owner.show(case, original["id"]) == original
-        with connect(database) as conn:
+        with connect(dsn) as conn:
             migrated = conn.execute(
                 "SELECT id, rev, type, body FROM bpim_scopes.resource_revision WHERE scope_id = %s",
                 (scope_id(case),),

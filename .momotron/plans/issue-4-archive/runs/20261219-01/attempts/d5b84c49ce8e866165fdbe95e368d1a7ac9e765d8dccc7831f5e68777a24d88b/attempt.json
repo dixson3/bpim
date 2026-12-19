@@ -1,0 +1,44 @@
+{
+ "attempt": "d5b84c49ce8e866165fdbe95e368d1a7ac9e765d8dccc7831f5e68777a24d88b",
+ "element": "plan-validation#round/red-team",
+ "kind": "complete",
+ "occurrence": "38f6faefb3976f536465ec182cc3ba7490dad5cbaf6baf5f81f2dad367d71669",
+ "reason": null,
+ "redactions": [],
+ "result_sha256": "b1b4a454af499031642237443b3703b17c05aaffc938d0ccfde9744cae4ecb0a",
+ "schema": "momotron-graph-attempt/1",
+ "submitted": {
+  "outputs": {
+   "findings": [
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "Export \u2014 define which identifiers can appear verbatim in offline pins, head maps and inventory keys. The plan calls for exact IDs and a typed allowlist, but existing callers choose input and occurrence IDs (service.py local_id and workflow.py put_revision/create_occurrence). An ID field can therefore contain private data even when its type and syntax are valid. Specify how unreleased identifiers are represented consistently across public links, or refuse that inspection profile before publication. Keep exact originals in the private profile. Add a fixture with a confidential synthetic marker in an identifier and assert both its absence from all inspection files and the offline traversability of the resulting links, or the specified refusal."
+    },
+    {
+     "disposition": "open",
+     "severity": "blocking",
+     "subject": "Fence/export \u2014 define recovery when the required evidence inventory cannot be satisfied. Seal makes the scope and its evidence bytes immutable, while export requires every registered byte and directs the operator to resolve missing or mismatched evidence. A retry against the same incomplete storage cannot succeed by itself. Enforce complete registered references before the last transition that allows repair, or specify how to restore the exact already-pinned bytes without changing the cut. Also state when whole-bundle size limits can make a case ineligible. Exercise a missing required blob through correction and successful verification at the documented boundary, or explicitly record a terminal unsupported condition with the source retained and retirement refused."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Retire \u2014 combine the durable-intent crash with loss of access to the registered archive. Restart after intent commit, make the locator unavailable before retry, then verify that every live row and receipt survives and retirement remains unacknowledged. Restore access to the same bytes and retry. This distinguishes a recovery path that rechecks the archive from one that treats an earlier intent as sufficient proof."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Restore \u2014 name bpim_scopes.completion explicitly in an independent verification failure test. WorkflowStore.workflow returns an exact-key hit from workflow_request before calling complete. Both positive acknowledgment tests can therefore pass with a missing or inconsistent attempt-specific completion record. With the generic receipt intact, require the validator to reject an inconsistent private completion record and leave the source unverified. This works with the proposed exact-key-only replay policy."
+    },
+    {
+     "disposition": "open",
+     "severity": "nonblocking",
+     "subject": "Restore \u2014 settle replay eligibility for the fixture's gate-only human. The replay-only policy names the original worker or owner, while the inherited decide-plan contract authorizes a designated human independently of ownership and explicitly excludes worker members (workflow.py decision_authority). Specify whether that original human can recover the recorded decision at g. Exercise the chosen result, including denial to a different human, without creating a new decision or granting archive authority."
+    }
+   ],
+   "verdict": "revise"
+  },
+  "status": "succeeded",
+  "summary": "GPT-6.2 Astra reviewed revision 1 of issue-4-archive (32545d079a7a4bdb81bbddfa8a2c034e7225bbe1c18ff412a96d67d96e1a27c5). The plan covers the two seal races, both private receipt stores, the two-run fixture, independent restore verification and transactional purge. Revise the public identifier policy and the recovery contract for a case that cannot be exported after sealing. Three additional findings identify specific acceptance tests or role decisions."
+ }
+}
