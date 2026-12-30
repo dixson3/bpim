@@ -233,3 +233,148 @@ def cli(base, principal, *args, data=None):
 
 def headers(principal):
     return {"Authorization": f"Bearer {TOKENS[principal]}"}
+
+
+# The archive suite still shares these setup and observation helpers.
+def origin():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return f"http://127.0.0.1:{sock.getsockname()[1]}"
+
+
+def connect(dsn):
+    return psycopg.Connection[DictRow].connect(dsn, row_factory=dict_row)
+
+
+def scope_id(case):
+    return case["address"].rstrip("/").rsplit("/", 1)[1]
+
+
+def counts(dsn, case):
+    with connect(dsn) as conn:
+        row = conn.execute(
+            """SELECT
+            (SELECT count(*) FROM bpim_scopes.resource WHERE scope_id = %(scope)s) AS resources,
+            (SELECT count(*) FROM bpim_scopes.resource_revision WHERE scope_id = %(scope)s) AS revisions,
+            (SELECT count(*) FROM bpim_registry.workflow_request WHERE case_id = %(case)s) AS receipts,
+            (SELECT count(*) FROM bpim_scopes.lease WHERE scope_id = %(scope)s) AS leases,
+            (SELECT count(*) FROM bpim_registry.worker WHERE case_id = %(case)s) AS workers""",
+            {"scope": scope_id(case), "case": case["id"]},
+        ).fetchone()
+        assert row is not None
+        return row
+
+
+def expire(dsn, case, task):
+    # Controlled expiry fixture, using the database clock.
+    with arrangement(dsn) as conn:
+        conn.execute(
+            "UPDATE bpim_scopes.lease SET deadline = clock_timestamp() - interval '1 second' "
+            "WHERE scope_id = %s AND occurrence_id = %s",
+            (scope_id(case), task),
+        )
+
+
+def refused(code, method, *args, status=409, **kwargs):
+    with pytest.raises(httpx.HTTPStatusError) as failure:
+        method(*args, **kwargs)
+    assert failure.value.response.status_code == status
+    assert failure.value.response.json()["code"] == code
+    assert "token" not in failure.value.response.json()
+
+
+def setup_case(owner):
+    case = owner.create("case", "Execution case")
+    for worker in ("bob", "carol"):
+        assert owner.grant_worker(case, f"grant-{worker}", worker) == {"worker": worker}
+    plan = owner.put_revision(case, "plan-v1", "plan", "plan", {"steps": ["verify"]})
+    input_ref = owner.put_revision(
+        case, "input-v1", "input", "input", {"commit": "first"}
+    )
+    guidance = owner.put_revision(
+        case, "guidance-v1", "guidance", "guidance", {"rule": "test"}
+    )
+    return case, plan, input_ref, guidance
+
+
+COMMIT = "a" * 40
+
+
+REVIEW = {"required": True, "approvers": ["dave"]}
+GATES = {"review": REVIEW, "other": {"required": True, "approvers": ["erin"]}}
+
+
+@pytest.fixture
+def humans(monkeypatch):
+    monkeypatch.setenv("BPIM_HUMANS", json.dumps(["dave", "erin"]))
+    monkeypatch.setitem(TOKENS, "erin", "test-erin-secret")
+
+
+def configure(owner, case, key, gates, legacy_base=None):
+    return owner.workflow(
+        case,
+        "configure-policy",
+        key,
+        gates=gates,
+        plan_gate="review",
+        legacy_base=legacy_base,
+    )
+
+
+def propose(owner, case, key, active, plan):
+    return owner.workflow(case, "propose-plan", key, base=active, plan=plan)
+
+
+def decide(human, case, key, proposal, active, decision="approve"):
+    return human.workflow(
+        case, "decide-plan", key, proposal=proposal, base=active, decision=decision
+    )
+
+
+def submission(refs=(), *, verdict="passed", commit=COMMIT, amendment=None):
+    return {
+        "verdict": verdict,
+        "commit": commit,
+        "evidence": {
+            "command": ["integration-test"],
+            "exit_code": int(verdict == "failed"),
+        },
+        "refs": list(refs),
+        "amendment": amendment,
+    }
+
+
+def state(dsn, case):
+    # Retain fingerprints of all affected rows, including private proof and receipt
+    # data. Assertion failures can show the changed rows without disclosing tokens.
+    with connect(dsn) as conn:
+        return conn.execute(
+            """SELECT 'case' AS relation, md5(t::text) AS fingerprint
+            FROM bpim_registry.casefile t WHERE id = %(case)s
+            UNION ALL SELECT 'worker', md5(t::text)
+            FROM bpim_registry.worker t WHERE case_id = %(case)s
+            UNION ALL SELECT 'receipt', md5(t::text)
+            FROM bpim_registry.workflow_request t WHERE case_id = %(case)s
+            UNION ALL SELECT 'resource', md5(t::text)
+            FROM bpim_scopes.resource t WHERE scope_id = %(scope)s
+            UNION ALL SELECT 'revision', md5(t::text)
+            FROM bpim_scopes.resource_revision t WHERE scope_id = %(scope)s
+            UNION ALL SELECT 'lease', md5(t::text)
+            FROM bpim_scopes.lease t WHERE scope_id = %(scope)s
+            UNION ALL SELECT 'completion', md5(t::text)
+            FROM bpim_scopes.completion t WHERE scope_id = %(scope)s
+            ORDER BY relation, fingerprint""",
+            {"case": case["id"], "scope": scope_id(case)},
+        ).fetchall()
+
+
+FIXTURES = Path(__file__).parent / "fixtures" / "definitions"
+
+
+def arguments(file, format, source_id="A", name="checks"):
+    return {
+        "name": name,
+        "source_id": source_id,
+        "format": format,
+        "source": (FIXTURES / file).read_bytes().decode(),
+    }

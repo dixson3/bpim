@@ -133,59 +133,11 @@ Archive requests bind stable scope identity, generation and cut; verification ad
 
 Candidate and ready results are rebuildable advisory views over durable plan, occurrence, dependency and lease state. Case/scope identity, original revision pins and heads, generation, cut, ordered frames, receipts and accepted completion proofs, archive locator/digests and verifier/retirement state are durable. The [retirement report](docs/issue-4-retire.md) records the PostgreSQL 16 measurements, complete purge inventory, upstream capability comparison, and known history/import limits.
 
-### Repeatable public-client example
+### Native workflow examples
 
-Start the service with three separate local credentials and a configured human.
+Run both public-client examples against a disposable PostgreSQL 16 service with `cargo test --locked --test examples -- --nocapture`. The completion example tests two Git commits, requests a decision from an independent approver and verifies the evidence for the failing and passing runs. The invocation example publishes the checks formula, pins its edition and starts both execution targets.
 
-```sh
-export BPIM_CREDENTIALS='{"example-owner":"owner-local","example-worker":"worker-local","example-reviewer":"reviewer-local"}'
-export BPIM_HUMANS='["example-reviewer"]'
-uv run --locked bpim-service
-```
-
-From a second terminal with the same base URL, run:
-
-```sh
-export BPIM_EXAMPLE_OWNER_TOKEN=owner-local
-export BPIM_EXAMPLE_WORKER_TOKEN=worker-local
-export BPIM_EXAMPLE_REVIEWER_TOKEN=reviewer-local
-uv run --locked python scripts/completion_example.py
-```
-
-The example creates a temporary Git fixture, runs a deliberately failing integration command at the first commit, records the result, obtains human approval, commits a fix and runs a passing integration command at the new commit. It verifies the fresh-key completion replay, the fix/retest ordering and the immutable evidence, then prints the case and evidence references without acquisition tokens. Each run creates its own case.
-
-#### Python client example
-
-```python
-from bpim.client import Client
-
-# Configure the owner's and worker's individual bearer credentials on the service.
-with Client(base_url, owner_token) as owner, Client(base_url, worker_token) as worker:
-    case = owner.create("story-2", "Verify the integration")
-    owner.grant_worker(case, "grant-bob", "bob")
-    plan = owner.put_revision(case, "plan-1", "plan", "plan", {"goal": "verify"})
-    inputs = owner.put_revision(case, "input-1", "input", "input", {"commit": "abc123"})
-    guidance = owner.put_revision(case, "guide-1", "guide", "guidance", {"run": "pytest"})
-    owner.create_occurrence(case, "work-1", "verify", plan, [inputs], [guidance])
-
-    candidate = worker.candidates()[0]
-    observed_case = candidate["case"]
-    task = candidate["ready"][0]
-    grant = worker.claim(observed_case, "claim-1", task, 60)
-    snapshot = worker.show(observed_case, grant["attempt"])["body"]
-    pinned_plan = worker.show(observed_case, snapshot["plan"])
-    worker.heartbeat(observed_case, "beat-1", task["id"], grant, 30)
-    worker.release(observed_case, "release-1", task["id"], grant)
-```
-
-The CLI offers `candidates`, `ready CASE_ID` and `workflow CASE_ID OPERATION --generation GENERATION --request-id KEY`. Pass operation arguments as JSON through standard input or `--data-file`. For example, using the owner credential and the generation obtained from `open`:
-
-```sh
-printf '%s\n' '{"worker":"bob"}' | uv run bpim workflow CASE_ID grant-worker --generation 1 --request-id grant-bob
-printf '%s\n' '{"id":"plan","kind":"plan","body":{"goal":"verify"}}' | uv run bpim workflow CASE_ID put-revision --generation 1 --request-id plan-1
-```
-
-Use the returned revision pin in `create-occurrence`. With the worker credential, use `uv run bpim candidates` or `uv run bpim ready CASE_ID` to obtain the observed generation and occurrence pin. Send claim, heartbeat and release arguments through standard input or a protected file to keep the fencing token out of command-line arguments. Protect the CLI's claim acknowledgment output.
+See [the Rust provider guide](docs/native-provider.md#native-workflows) to use your own service or embed the same commands.
 
 ### Storage and recovery
 
@@ -201,11 +153,13 @@ Publish Beads TOML, its supported EDN encoding, or a native PIM process from the
 
 ### Integration tests
 
+Run the registry, workflow and definition suites with `cargo test --locked`. The remaining archive tests share the fixture helpers in `tests/test_integration.py`.
+
 ```sh
 uv sync --locked
 uv run --locked pytest
-pyright src/bpim tests scripts/completion_example.py scripts/invocation_example.py
-ruff check src/bpim tests scripts/completion_example.py scripts/invocation_example.py
+pyright src/bpim tests
+ruff check src/bpim tests
 ```
 
 The tests start and clean up rootless Podman PostgreSQL containers and run the real service, clients and CLI over HTTP. They verify the #1 Core wire schema and factory lifecycle, worker isolation, race competing claims, check dependencies and historical resource pins, exercise the live lease and handoff, recover lost responses across restarts, fence old generations, and use PostgreSQL to observe a heartbeat waiting on a case lock until after expiry. They also verify migration of a persisted #1 case, rollback before commit and closure of unsupported write routes.

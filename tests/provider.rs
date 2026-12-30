@@ -89,6 +89,73 @@ async fn snapshot(admin: &mut PgConnection) -> Value {
     .unwrap()
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn repeated_install_upgrades_native_registry_without_rewriting_pins() {
+    let cluster = Cluster::start().await;
+    let root = cluster.url("postgres");
+    bootstrap(&root).await.unwrap();
+    let installer = cluster.url("bpim_installer");
+    let runtime = cluster.url("bpim_app");
+    let mut schema = PgConnection::connect(&installer).await.unwrap();
+    sqlx::raw_sql(include_str!("../src/install.sql"))
+        .execute(&mut schema)
+        .await
+        .unwrap();
+    let mut app = PgConnection::connect(&runtime).await.unwrap();
+    let old: String =
+        sqlx::query_scalar("SELECT bpim.provision('alice','native-1','Saved','http://localhost')")
+            .fetch_one(&mut app)
+            .await
+            .unwrap();
+    let mut db = PgConnection::connect(&root).await.unwrap();
+    let baseline = snapshot(&mut db).await;
+    assert!(matches!(
+        Provider::connect(config(&runtime, "http://localhost")).await,
+        Err(Error::Installation)
+    ));
+    assert_eq!(baseline, snapshot(&mut db).await);
+    tokio::try_join!(install(&installer), install(&installer)).unwrap();
+    assert_eq!(snapshot(&mut db).await, baseline);
+    let provider = Provider::connect(config(&runtime, "http://localhost"))
+        .await
+        .unwrap();
+    let session = provider.authenticate("one").unwrap();
+    let descriptor = session
+        .provision(Provision {
+            key: "native-1".into(),
+            title: "Saved".into(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(descriptor.id.0.to_string(), old);
+    assert_eq!(snapshot(&mut db).await, baseline);
+    let result = session
+        .workflow(
+            &descriptor,
+            "put-revision",
+            "init",
+            json!({"id":"plan","kind":"plan","body":{}}),
+        )
+        .await
+        .unwrap();
+    let provider_again = Provider::connect(config(&runtime, "http://localhost"))
+        .await
+        .unwrap();
+    let recovered = provider_again.authenticate("one").unwrap();
+    assert_eq!(
+        json!(
+            recovered
+                .show(&provider.scope(&descriptor.address).unwrap(), "plan", None)
+                .await
+                .unwrap()
+                .id
+        ),
+        result
+    );
+    provider.close().await;
+    provider_again.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn lifecycle() {
     let cluster = Cluster::start().await;
     let admin_url = cluster.url("postgres");
@@ -147,8 +214,8 @@ async fn lifecycle() {
             "ALTER TABLE bpim.cases RENAME COLUMN wrong_name TO state",
         ),
         (
+            "UPDATE bpim.version SET version=99",
             "UPDATE bpim.version SET version=2",
-            "UPDATE bpim.version SET version=1",
         ),
         (
             "ALTER ROLE bpim_app CREATEDB",

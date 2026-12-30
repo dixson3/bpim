@@ -1,6 +1,8 @@
 //! Durable case registry and scoped Core reads. The host owns the Tokio runtime.
 #![doc = include_str!("../docs/native-provider.md")]
+pub mod definitions;
 mod http;
+mod workflow;
 pub use http::{Client, router};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,6 +14,7 @@ use std::{
 };
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
+pub use workflow::*;
 
 pub const BDP_REVISION: &str = "8d9cab6765af898f67e88cd91fd2e09aa3767eaa";
 pub const CORE: &str = include_str!("bpim/baseline/core.openapi.json");
@@ -33,6 +36,14 @@ pub enum Error {
     Installation,
     #[error("temporarily-unavailable")]
     Unavailable,
+    #[error("{0}")]
+    Refused(&'static str),
+    #[error("{0}")]
+    Guard(&'static str),
+    #[error("{0}")]
+    Parameter(&'static str),
+    #[error("invalid-definition")]
+    Definition { field: String, cause: String },
 }
 impl From<sqlx::Error> for Error {
     fn from(e: sqlx::Error) -> Self {
@@ -53,7 +64,7 @@ macro_rules! opaque_debug {
         }
     })*};
 }
-opaque_debug!(Config, Provider, Session, Client);
+opaque_debug!(Config, Provider, Session, Client, Acquisition, Submission);
 
 fn database_options(url: &str) -> Result<sqlx::postgres::PgConnectOptions> {
     use sqlx::{
@@ -113,13 +124,23 @@ async fn check_role(db: &mut PgConnection, role: Option<&str>) -> Result<()> {
     }
     Ok(())
 }
-async fn verify(db: &mut PgConnection) -> Result<()> {
+async fn verify_schema(db: &mut PgConnection, previous: bool) -> Result<()> {
     let source = include_str!("install.sql")
         .split("$$")
         .nth(1)
         .ok_or(Error::Installation)?;
-    let valid: bool = sqlx::query_scalar(include_str!("verify.sql"))
-        .bind(source)
+    let mut statement = if previous {
+        sqlx::query_scalar(include_str!("verify_v1.sql"))
+    } else {
+        sqlx::query_scalar(include_str!("verify.sql"))
+    }
+    .bind(source);
+    if !previous {
+        for body in include_str!("workflow.sql").split("$$").skip(1).step_by(2) {
+            statement = statement.bind(body)
+        }
+    }
+    let valid: bool = statement
         .fetch_one(db)
         .await
         .map_err(|_| Error::Installation)?;
@@ -154,7 +175,17 @@ pub async fn install(url: &str) -> Result<()> {
             .execute(&mut *tx)
             .await?;
     }
-    verify(&mut tx).await?;
+    let version = sqlx::query_scalar::<_, i32>("SELECT version FROM bpim.version")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|_| Error::Installation)?;
+    if version == 1 {
+        verify_schema(&mut tx, true).await?;
+        sqlx::raw_sql(include_str!("workflow.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    verify_schema(&mut tx, false).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -270,7 +301,7 @@ impl Provider {
         {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
-            verify(&mut db).await?;
+            verify_schema(&mut db, false).await?;
             let mismatched = sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS(SELECT FROM bpim.cases
                  WHERE address<>$1 || '/scopes/' || scope || '/')",

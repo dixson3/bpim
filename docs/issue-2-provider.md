@@ -69,12 +69,11 @@ The first milestone supports factory create and the explicitly allowlisted workf
 - Proposal creation freezes the required gate, designated approvers, policy revision and base active-state pin. A gate-specific grant requires `BPIM_HUMANS` membership and authorizes reads and that gate's decisions. Worker members cannot decide a gate. The owner may update policy only with no pending proposal on the current base. Approvals and refusals are recorded against the exact pending proposal; ungated proposals use the same transition inside their creation transaction. A keyed replay of the original authorized decision precedes the current-base check. A fresh decision against a superseded base refuses without effects.
 - Failed completion with an amendment reserves two pinned occurrences with the proposed plan, original evidence, and a directed retest-to-fix dependency. Both start pending. An approval records the decision and enables both occurrences transactionally; a rejection makes them permanently ineligible. Readiness requires every prerequisite to be completed successfully, so a failed fix cannot release retest. Claim of retest freezes the successful fix outcome and its resulting commit. Completion verifies a passing retest against that commit. The original failed attempt, tested commit, evidence and plan remain inspectable by revision.
 
-The HTTP integration suite in `tests/test_completion.py` uses disposable Podman PostgreSQL, the real installed service and independent public clients. It exercises the new operation contract, rollback after receipt insertion, lost-response and attempt-specific replay, generation and acquisition fencing, gate-specific human authority, proposed and active plan history, ordered obligations, claim fencing and the dependency/completion serialization orders. The repeatable public-client example in `scripts/completion_example.py` runs an actual failing command and a subsequent passing command against distinct Git commits and traverses the linked evidence. Run it with the credentials and service configuration in the README.
+The native provider tests live in `tests/workflow.rs` and `tests/completion.rs`. They exercise the embedded session and wire client against PostgreSQL 16. The [examples](native-provider.md#run-the-examples) run a failing Git revision, approved fix and pinned retest, and dispatch a published formula on both targets.
 
 ```sh
-uv run --locked pytest
-pyright src/bpim tests scripts/completion_example.py
-ruff check src/bpim tests scripts/completion_example.py
+cargo test --locked --test workflow --test completion --test examples -- --nocapture
+cargo clippy --locked --all-targets -- -D warnings
 ```
 
 ## First milestone verification

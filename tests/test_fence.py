@@ -13,9 +13,23 @@ import httpx
 import psycopg
 import pytest
 from psycopg.types.json import Jsonb
-from test_completion import GATES, configure, humans, state, submission  # noqa: F401
-from test_integration import TOKENS, arrangement, database, service  # noqa: F401
-from test_workflow import connect, counts, origin, refused, scope_id, setup_case
+from test_integration import (  # noqa: F401  # noqa: F401
+    GATES,
+    TOKENS,
+    arrangement,
+    configure,
+    connect,
+    counts,
+    database,
+    humans,
+    origin,
+    refused,
+    scope_id,
+    service,
+    setup_case,
+    state,
+    submission,
+)
 
 from bpim.client import Client
 

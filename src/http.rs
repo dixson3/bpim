@@ -13,6 +13,9 @@ impl Error {
         match self {
             Self::Invalid | Self::Malformed => 400,
             Self::Unauthorized => 401,
+            Self::Refused(_) => 403,
+            Self::Guard(_) => 409,
+            Self::Parameter(_) | Self::Definition { .. } => 400,
             Self::Missing => 404,
             Self::Negotiation => 406,
             Self::Conflict => 409,
@@ -23,6 +26,7 @@ impl Error {
         match status {
             400 => Self::Invalid,
             401 => Self::Unauthorized,
+            403 => Self::Refused("access-denied"),
             404 => Self::Missing,
             406 => Self::Negotiation,
             409 => Self::Conflict,
@@ -34,11 +38,15 @@ impl IntoResponse for Error {
     fn into_response(self) -> Response {
         let status = self.status();
         let code = self.to_string();
-        let problem = json!({
+        let mut problem = json!({
             "status":status,"title":code,"code":code,
             "type":format!("tag:bdp.dev,2026:problem/{code}"),
             "retry":if status==503{"after-delay"}else{"never"}
         });
+        if let Error::Definition { field, cause } = &self {
+            problem["field"] = json!(field);
+            problem["cause"] = json!(cause);
+        }
         let mut response = (StatusCode::from_u16(status).unwrap(), Json(problem)).into_response();
         response
             .headers_mut()
@@ -123,6 +131,59 @@ async fn handle(
         .ok_or(Error::Unauthorized)?
         .1;
     let session = provider.authenticate(token)?;
+    if path == "/bpim/v1/candidates" && method == Method::GET {
+        return Ok(Json(session.candidates().await?).into_response());
+    }
+    if let Some((id, suffix)) = path
+        .strip_prefix("/bpim/v1/casefiles/")
+        .and_then(|s| s.split_once('/'))
+    {
+        let id = CaseId(id.parse().map_err(|_| Error::Missing)?);
+        match (method.clone(), suffix) {
+            (Method::GET, "ready") => return Ok(Json(session.ready(&id).await?).into_response()),
+            (Method::GET, "definitions/profile") => {
+                return Ok(Json(session.definition_profile(&id).await?).into_response());
+            }
+            (Method::POST, _)
+                if suffix == "definitions/validate" || suffix.starts_with("workflow/") =>
+            {
+                let op = suffix.strip_prefix("workflow/");
+                if matches!(op, Some("publish-definition" | "invoke-definition") | None)
+                    && body.len() > definitions::MAX_WIRE
+                {
+                    return Err(definitions::bad(
+                        if op == Some("invoke-definition") {
+                            "bindings"
+                        } else {
+                            "source"
+                        },
+                        "size-limit",
+                    ));
+                }
+                let mut args: Value =
+                    serde_json::from_slice(&body).map_err(|_| Error::Malformed)?;
+                let generation = args
+                    .as_object_mut()
+                    .and_then(|m| m.remove("generation"))
+                    .and_then(|g| g.as_i64())
+                    .and_then(|n| i32::try_from(n).ok())
+                    .filter(|n| *n > 0)
+                    .ok_or(Error::Invalid)?;
+                let mut case = session.open(&id).await?;
+                case.generation = generation;
+                let result = if let Some(op) = op {
+                    let key = single(&headers, "idempotency-key").ok_or(Error::Invalid)?;
+                    session.workflow(&case, op, key, args).await?
+                } else {
+                    let definition = serde_json::from_value(args)
+                        .map_err(|_| definitions::bad("arguments", "invalid-arguments"))?;
+                    session.validate_definition(&case, &definition).await?
+                };
+                return Ok(Json(result).into_response());
+            }
+            _ => return Err(Error::Missing),
+        }
+    }
     if path == CASES && method == Method::POST {
         let key = single(&headers, "idempotency-key")
             .ok_or(Error::Invalid)?
@@ -215,6 +276,125 @@ impl Client {
             http,
         })
     }
+    pub async fn candidates(&self) -> Result<Vec<Discovery>> {
+        self.send(self.http.get(format!("{}/bpim/v1/candidates", self.origin)))
+            .await
+    }
+    fn endpoint(&self, case: &Case, tail: &str) -> Result<String> {
+        self.scope(&case.address)?;
+        Ok(format!("{}/{}/{tail}", self.cases(), case.id.0))
+    }
+    pub async fn ready(&self, case: &Case) -> Result<Discovery> {
+        self.send(self.http.get(self.endpoint(case, "ready")?))
+            .await
+    }
+    pub async fn definition_profile(&self, case: &Case) -> Result<Value> {
+        let cap: Value = self
+            .send(self.http.get(self.endpoint(case, "definitions/profile")?))
+            .await?;
+        if cap["profile"] != definitions::PROFILE
+            || cap["scope"] != case.address
+            || !["validate", "publish-definition", "pinned-show"]
+                .iter()
+                .all(|name| {
+                    cap["operations"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|op| op == name))
+                })
+        {
+            return Err(Error::Parameter("unsupported-profile"));
+        }
+        Ok(cap)
+    }
+    pub async fn validate_definition(
+        &self,
+        case: &Case,
+        document: &definitions::Definition,
+    ) -> Result<Value> {
+        let cap = self.definition_profile(case).await?;
+        if !definitions::supports(&cap, &case.address, &document.format, None) {
+            return Err(Error::Parameter("unsupported-format"));
+        }
+        let mut args = serde_json::to_value(document).map_err(|_| Error::Invalid)?;
+        args["generation"] = json!(case.generation);
+        self.send(
+            self.http
+                .post(self.endpoint(case, "definitions/validate")?)
+                .json(&args),
+        )
+        .await
+    }
+    pub async fn publish_definition(
+        &self,
+        case: &Case,
+        key: &str,
+        document: &definitions::Definition,
+    ) -> Result<Pin> {
+        let result = self
+            .workflow(
+                case,
+                "publish-definition",
+                key,
+                serde_json::to_value(document).map_err(|_| Error::Invalid)?,
+            )
+            .await?;
+        serde_json::from_value(result).map_err(|_| Error::Malformed)
+    }
+    pub async fn get_definition(&self, case: &Case, reference: &Reference) -> Result<Resource> {
+        if !reference.id.starts_with("definition/") || reference.rev.is_none() {
+            return Err(Error::Invalid);
+        }
+        let result = self.resolve(case, reference).await?;
+        if result.kind != "bpim/workflow-definition"
+            || result.body["profile"] != definitions::PROFILE
+        {
+            return Err(Error::Malformed);
+        }
+        Ok(result)
+    }
+    pub async fn workflow(
+        &self,
+        case: &Case,
+        op: &str,
+        key: &str,
+        mut args: Value,
+    ) -> Result<Value> {
+        let name = op.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+        if !name || op.is_empty() || !args.is_object() || args.get("generation").is_some() {
+            return Err(Error::Invalid);
+        }
+        if matches!(op, "publish-definition" | "invoke-definition") {
+            let cap = self.definition_profile(case).await?;
+            if op == "publish-definition"
+                && !definitions::supports(
+                    &cap,
+                    &case.address,
+                    args["format"].as_str().ok_or(Error::Invalid)?,
+                    None,
+                )
+            {
+                return Err(Error::Parameter("unsupported-format"));
+            }
+            if op == "invoke-definition"
+                && (!cap["operations"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|v| v == op))
+                    || !cap["targets"]
+                        .as_array()
+                        .is_some_and(|a| a.contains(&args["target"])))
+            {
+                return Err(Error::Parameter("unsupported-target"));
+            }
+        }
+        args["generation"] = json!(case.generation);
+        self.send(
+            self.http
+                .post(self.endpoint(case, &format!("workflow/{op}"))?)
+                .header("idempotency-key", key)
+                .json(&args),
+        )
+        .await
+    }
     async fn send<T: serde::de::DeserializeOwned>(&self, request: RequestBuilder) -> Result<T> {
         let response = request
             .bearer_auth(&self.token)
@@ -222,7 +402,17 @@ impl Client {
             .await
             .map_err(|_| Error::Unavailable)?;
         if !response.status().is_success() {
-            return Err(Error::from_status(response.status().as_u16()));
+            let status = response.status().as_u16();
+            if status == 400
+                && let Ok(problem) = response.json::<Value>().await
+                && problem["code"] == "invalid-definition"
+            {
+                return Err(definitions::bad(
+                    problem["field"].as_str().unwrap_or("source"),
+                    problem["cause"].as_str().unwrap_or("invalid-source"),
+                ));
+            }
+            return Err(Error::from_status(status));
         }
         response.json().await.map_err(|_| Error::Malformed)
     }

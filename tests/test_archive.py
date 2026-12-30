@@ -14,13 +14,16 @@ from cryptography.fernet import Fernet
 from test_fence import cut_state
 from test_integration import (  # noqa: F401
     TOKENS,
+    connect,
     database,
     install_predecessor,
+    origin,
     predecessor_database,
+    refused,
     role_dsn,
+    scope_id,
     service,
 )
-from test_workflow import connect, origin, refused, scope_id
 
 from bpim.archive import archive_locator
 from bpim.archive_inventory import canonical_json, identity_for, read_inventory

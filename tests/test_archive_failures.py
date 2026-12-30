@@ -13,8 +13,16 @@ import pytest
 from cryptography.fernet import Fernet
 from test_archive import key_config
 from test_fence import cut_state
-from test_integration import TOKENS, cli, database, service  # noqa: F401
-from test_workflow import connect, origin, refused, scope_id
+from test_integration import (  # noqa: F401
+    TOKENS,
+    cli,
+    connect,
+    database,
+    origin,
+    refused,
+    scope_id,
+    service,
+)
 
 from bpim.archive import archive_locator
 from bpim.archive_contract import MAX_PACKAGE

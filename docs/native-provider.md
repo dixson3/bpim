@@ -46,3 +46,28 @@ Use `Client::new` with the service origin and bearer credential. `Client::resolv
 ## Verify
 
 Run `cargo test --locked`. The external Rust integration test uses rootless Podman with `postgres:16-alpine`. It starts a private network-disabled cluster on a Unix socket, waits for initialization, exercises administrator, installer and runtime boundaries and removes the container and socket directory on drop. A missing image or runtime fails the test. The database is disposable. Its test-only trust authentication is limited to the private socket. Run `cargo package --locked` to compile the packaged source and embedded SQL.
+
+## Native workflows
+
+Run `bpim install` as the installer to add workflow support to the previous native registry. Setup checks version 1 before installing version 2 in the same transaction. The server checks version 2 under the app login. Restart with the same origin, credentials and set of human principals.
+
+A registered owner can use `Session::workflow` or `Client::workflow` with a case descriptor, operation, request key and JSON argument object. Supply the operation fields shown in the README. The SDK adds the generation. For example, on a case whose worker login is configured as `example-worker`, use the owner token in `BPIM_TOKEN` and the service origin in `BPIM_BASE_URL`.
+
+```sh
+printf '%s\n' '{"worker":"example-worker"}' | cargo run --locked --bin bpim -- workflow "$CASE_ID" grant-worker --generation 1 --request-id grant-1
+cargo run --locked --bin bpim -- definition-profile "$CASE_ID"
+```
+
+Workflow reads include `candidates` and `ready CASE_ID`. Mutations take a case-row lock, refresh visibility, authorize the caller and check the generation and case state before consulting private receipts. A key belongs to a case, generation, principal and operation. Identical local and explicitly local references compare equal. A changed payload conflicts. Keep request keys stable across transport retries. Recovery of an accepted completion under a fresh key requires the same principal, occurrence, attempt, proof and normalized submission. Only the new receipt is written.
+
+Use `claim`, `heartbeat`, `release` and `complete` on the authenticated session or client for typed grants and results. Durations are integer seconds in 1–3600. Claims use the occurrence revision in the ready snapshot. Acquisition credentials are private. The attempt body records immutable inputs, guidance and plan references. New dependencies can block an existing attempt at completion. An approved successor plan stops new dispatch under the prior plan. Outstanding attempts can finish against the frozen plan. An amendment also needs its original active base. The generation, policy and approvers on a proposal are fixed when it is created. An approver must be a configured human outside the worker roster.
+
+### Definition profile
+
+The profile `bpim.workflow-definitions/1` accepts `beads-toml`, `beads-edn`, `pim-process-edn`. The client checks the advertised profile, scope, operations and format or target before posting. Local validation uses `definitions::validate`. Priority and eligibility come from registry resources. Publication pins the original bytes, source identity, SHA-256 digest, graph and provenance. Opening an older edition by exact revision preserves the current head. A managed plan authorizes invocations through its exact `formula_pins`. Each invocation owns a fresh dispatch graph. The process target also pins a reusable template and its own revisioned run. Successful prerequisites enable a join. A failed prerequisite leaves the join blocked.
+
+Use `bpim validate-definition CASE_ID --data-file FILE` for a dry check, or `bpim workflow CASE_ID publish-definition --generation 1 --request-id KEY --data-file FILE` to publish. Both read a JSON object with `name`, `source_id`, `format` and `source`. Omitting the file reads standard input. Keep source and the UTF-8 bindings object within 256 KiB each. The definition endpoints cap the complete request at 6 × 256 KiB + 8192 bytes. The shared rendering budget is 1 MiB. Native process titles remain literal. A missing binding selects a declared default or raises a field-specific validation error.
+
+### Run the examples
+
+For a single self-contained exercise, run `cargo test --locked --test examples -- --nocapture`. It requires Git and rustc in addition to the provider test prerequisites. The harness starts a private service, runs both executables and checks their acknowledgments. For a running service set `BPIM_BASE_URL`. Map distinct tokens to `example-owner`, `example-worker`, and `example-reviewer` and include only the reviewer in `BPIM_HUMANS` for this example. Supply the corresponding values in `BPIM_EXAMPLE_OWNER_TOKEN`, `BPIM_EXAMPLE_WORKER_TOKEN` and `BPIM_EXAMPLE_REVIEWER_TOKEN`. Run `cargo run --locked --example completion`. For the two compilation targets set `BPIM_TOKEN` to the owner credential and run `cargo run --locked --example invocation`.

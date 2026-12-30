@@ -6,7 +6,7 @@ WITH restricted AS (
  SELECT oid,relname,relowner FROM pg_class
  WHERE relnamespace='bpim'::regnamespace AND relkind IN ('r','p','v','f','m')
 )
-SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[1]
+SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[2]
  AND (SELECT jsonb_object_agg(relname,fields) FROM (
    SELECT t.relname,string_agg(a.attname || ':' || a.atttypid::regtype::text,',' ORDER BY a.attnum) AS fields
    FROM relations t JOIN pg_attribute a ON a.attrelid=t.oid
@@ -17,6 +17,8 @@ SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[1]
     'requests','principal:text,key:text,title:text,case_id:text',
     'revisions','scope:text,id:text,rev:text,kind:text,body:jsonb',
     'current_resource','scope:text,id:text,rev:text',
+    'leases','case_id:text,generation:integer,occurrence_id:text,principal:text,attempt_id:text,proof:text,deadline:timestamp with time zone',
+    'receipts','case_id:text,generation:integer,principal:text,operation:text,key:text,args:jsonb,result:jsonb',
     'workers','case_id:text,principal:text')
  AND (SELECT nspowner='bpim_installer'::regrole FROM pg_namespace WHERE nspname='bpim')
  AND NOT EXISTS (
@@ -24,15 +26,19 @@ SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[1]
  AND NOT EXISTS (
   SELECT FROM restricted r WHERE has_schema_privilege(r.oid,'bpim','CREATE')
    OR has_schema_privilege(r.oid,'bpim','USAGE')<>(r.rolname='bpim_app')
-   OR has_function_privilege(r.oid,'bpim.provision(text,text,text,text)','EXECUTE')<>(r.rolname='bpim_app'))
+   OR EXISTS (SELECT FROM pg_proc f WHERE f.pronamespace='bpim'::regnamespace
+    AND has_function_privilege(r.oid,f.oid,'EXECUTE')<>(r.rolname='bpim_app')))
  AND NOT EXISTS (
   SELECT FROM restricted r CROSS JOIN relations t
   WHERE t.relowner <> 'bpim_installer'::regrole
    OR has_table_privilege(r.oid,t.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
    OR has_any_column_privilege(r.oid,t.oid,'INSERT,UPDATE,REFERENCES')
-   OR has_table_privilege(r.oid,t.oid,'SELECT')<>(r.rolname='bpim_app')
-   OR (r.rolname<>'bpim_app' AND has_any_column_privilege(r.oid,t.oid,'SELECT')))
- AND (SELECT count(*)=1 AND bool_and(oid='bpim.provision(text,text,text,text)'::regprocedure
+   OR has_table_privilege(r.oid,t.oid,'SELECT')<>(r.rolname='bpim_app' AND t.relname<>'receipts')
+   OR ((r.rolname<>'bpim_app' OR t.relname='receipts') AND has_any_column_privilege(r.oid,t.oid,'SELECT')))
+ AND (SELECT count(*)=4 AND bool_and((oid='bpim.provision(text,text,text,text)'::regprocedure AND prosrc=$1
+    OR oid='bpim.lock_case(text)'::regprocedure AND prosrc=$2
+    OR oid='bpim.receipt(text,integer,text,text,text,text)'::regprocedure AND prosrc=$3
+    OR oid='bpim.commit_work(text,integer,text,text,text,jsonb,jsonb,jsonb)'::regprocedure AND prosrc=$4)
     AND proowner='bpim_installer'::regrole AND prosecdef
-    AND proconfig=ARRAY['search_path=pg_catalog, bpim, pg_temp'] AND prosrc=$1)
+    AND proconfig IS NOT NULL AND proconfig=ARRAY['search_path=pg_catalog, bpim, pg_temp'])
   FROM pg_proc WHERE pronamespace='bpim'::regnamespace)

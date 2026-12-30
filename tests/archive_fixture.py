@@ -4,10 +4,16 @@ import base64
 import hashlib
 from uuid import uuid4
 
-from test_completion import REVIEW, configure, decide, propose, submission
-from test_definitions import arguments
-from test_integration import TOKENS
-from test_workflow import expire
+from test_integration import (
+    REVIEW,
+    TOKENS,
+    arguments,
+    configure,
+    decide,
+    expire,
+    propose,
+    submission,
+)
 
 BINARY_EVIDENCE = b"\x00\xff\x07\x91\x00\x02"
 

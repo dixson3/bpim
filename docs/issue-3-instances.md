@@ -16,7 +16,7 @@ Dynamic bonding, ephemeral execution, retention controls and native parallel gat
 
 ## Public example
 
-With the installed service running as described in the README, set `BPIM_BASE_URL` and `BPIM_TOKEN` to the owner credentials and run `uv run --locked python scripts/invocation_example.py`. It creates a case, publishes the checks formula and invokes each target with different supplied bindings. The printed acknowledgments contain pins suitable for `bpim show CASE_ID RESOURCE_ID --revision REV`. The generic CLI also accepts `bpim workflow CASE_ID invoke-definition --generation GENERATION --request-id KEY --data-file ARGS.json` with the arguments above.
+Run `cargo run --locked --example invocation` against the native service. The [provider guide](native-provider.md#run-the-examples) lists the credentials, disposable test command and expected acknowledgments.
 
 | Fixture | Issue graph | Process |
 | --- | --- | --- |

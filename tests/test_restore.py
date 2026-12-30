@@ -29,17 +29,21 @@ from test_archive import (
     require_absent,
     source_inventory,
 )
-from test_completion import decide, submission
 from test_integration import (  # noqa: F401
     ROOT,
     TOKENS,
     arrangement,
     cli,
+    connect,
     database,
+    decide,
+    origin,
+    refused,
     role_dsn,
+    scope_id,
     service,
+    submission,
 )
-from test_workflow import connect, origin, refused, scope_id
 
 from bpim.archive_storage import ArchiveError, ArchiveStorage, sha256
 from bpim.client import Client

@@ -18,8 +18,12 @@ from test_fence import direct_append, wait_for_lock
 from test_integration import (  # noqa: F401
     TOKENS,
     arrangement,
+    connect,
     database,
+    origin,
+    refused,
     role_dsn,
+    scope_id,
     service,
 )
 from test_restore import (
@@ -35,7 +39,6 @@ from test_restore import (
     snapshot_database,
     verify_copy,
 )
-from test_workflow import connect, origin, refused, scope_id
 
 from bpim.archive_storage import ArchiveError, ArchiveStorage, sha256
 from bpim.client import Client
