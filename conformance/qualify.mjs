@@ -15,7 +15,9 @@ assert.equal(read(work+'/source').trim(),source);
 const tests=[];
 for(const suite of ['resources','restore']){
   const log=read(`${work}/${suite}.log`);
-  const successes=[...log.matchAll(/^test (\S+) \.\.\. ok$/gm)].map(m=>m[1]);
+  // The retirement test launches child harnesses between its label and ok.
+  // Require every name plus the unfiltered parent summary and command exit.
+  const successes=[...log.matchAll(/^test (\S+) \.\.\. /gm)].map(m=>m[1]);
   assert(log.includes(`test result: ok. ${successes.length} passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;`));
   tests.push(...successes.map(test=>suite+'/'+test));
 }
@@ -37,6 +39,9 @@ const checks={
   'failed assertion':d=>d.subject.rows[1].verdict='fail',
   'missing effects':d=>Object.values(d.subject.extra.evidence)[8].claims.pop(),
   'missing invocation':d=>d.subject.kits[1].rows.find(r=>r.id==='core.create.server-id').requests=[],
+  'mutated status':d=>d.subject.rows[0].requests[0]='PUT put 202',
+  'wrong status association':d=>d.subject.kits[0].requests[0]='GET show 404',
+  'missing query proof':d=>Object.values(d.subject.extra.evidence)[9].captures.pop(),
   'failed provision':d=>d.subject.kits[0].lifecycle.provision='fail',
   'failed cleanup':d=>d.subject.kits[1].lifecycle.cleanup='fail',
   'restart skipped':d=>d.subject.kits[0].rows.find(r=>r.id==='core.restart').state='not-applicable',

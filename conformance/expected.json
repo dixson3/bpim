@@ -2006,6 +2006,21 @@
           {
             "profile": "assertions",
             "method": "GET",
+            "route": "/sys/capabilities/-/revisions",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 304,
+            "media": "empty"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
             "route": "/{id}",
             "status": 401,
             "media": "application/problem+json",
@@ -2120,6 +2135,28 @@
             "route": "/-/create",
             "status": 201,
             "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 403,
+            "media": "application/problem+json",
+            "problem": "forbidden"
           },
           {
             "profile": "assertions",
@@ -3371,6 +3408,48 @@
             "problem": "malformed-request"
           },
           {
+            "profile": "ordinary",
+            "method": "PUT",
+            "route": "/match-record",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "where"
+            ]
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "where"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
             "profile": "assertions",
             "method": "GET",
             "route": "/-/changes",
@@ -3462,5 +3541,6 @@
         ]
       }
     }
-  }
+  },
+  "receipts": "0c92da98d3ca0f2223af64df2bc6da09dd2b263a67ad7e338206847a2c1d07c7"
 }

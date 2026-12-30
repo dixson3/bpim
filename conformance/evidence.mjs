@@ -30,6 +30,9 @@ export function verify(data){
   assert.deepEqual(s.identified,{ordinary:true,restricted:true,reader:true,writer:true});
   assert.deepEqual(s.documents,contract.documents);
   assert.deepEqual(s.extra,contract.extra);
+  // Pin normalized assertion spans, including zero-row probes. A deleted or
+  // moved request must not survive a still-green aggregate kit or gate.
+  assert.equal(digest(JSON.stringify([s.rows.map(r=>r.requests),s.kits.map(k=>k.requests)])),contract.receipts);
   assert.deepEqual(s.controls.map(c=>c.name),['dead','wrong']);
   for(const c of s.controls){
     assert.equal(c.attempts,contract.gate.length);assert.equal(c.wirePasses,0);
@@ -64,7 +67,7 @@ export function verify(data){
 // Direct evidence for the individual capabilities callbacks. The registration
 // label fixes the scope. Its upstream verdict is retained separately.
 const discovery={
-  'filtered enumerate refused':['ordinary compactFilter=false; upstream adapter can refuse locally. Positive structured where and malformed condition separately checked',2],
+  'filtered enumerate refused':['ordinary adapter can refuse before transport. Server independently returns the exact has(body.text) subset, rejects malformed where, and preserves changes',9],
   'advertises what it forwards':['ordinary signpost, all installed paths, supported arguments and unsupported options',9],
   'capability surface shape':['ordinary versioned/permanent, explicit actions, bounds and member bodies',0],
   'capabilities/rep':['anonymous intrinsic Rep, validator and revalidation; intrinsic pin refused',6],
@@ -140,9 +143,34 @@ export function review(data){
     'patch-test-failure-precondition':1,
     'enumerate-select-unsupported-faults':2,
     'export-end-count-checked':5,'capabilities-served-as-rep':0,
-    'service-descriptor-floor-routes':0,
+    'service-descriptor-floor-routes/1':0,
   };
   for(const [id,index] of Object.entries(exact))set('core/'+id,'covered',labels[index],s.extra.evidence[labels[index]].claims.join(', '));
+  for(const key of ['binding/D.2/3228','binding/D.3/3253'])
+    set(key,'covered','profiles + '+labels[0],'anonymous discovery, intrinsic validator, conditional response and both pin and revisions refusals');
+  set('binding/D.3/3239','covered',labels[1],'same false condition on PUT, PATCH and DELETE returns 412 and leaves head and changes intact');
+  set('binding/D.3/3238','covered',labels[1],'If-None-Match star on existing id faults 409, same head and changes');
+  const absent=new Set(['issue/ready-count','issue/blocked','issue/context','issue/stats','issue/claim-next','issue/heartbeat',
+    'issue/advance','issue/defer','issue/reclaim','issue/comment','issue/metadata/compare-and-set','issue/sweepIssues',
+    'issue/dep/add','issue/dep/remove','issue/dep/edges','issue/dep/count','issue/dep/list','issue/dep/tree','issue/dep/cycles',
+    'issue/blocking-annotations','stdlib/search','stdlib/graph','stdlib/count']);
+  for(const member of absent){
+    assert(Object.values(s.extra.profiles).every(p=>!p.members.includes(member)));
+    assert(!read('conformance/subject.json').includes('/'+member+'"'));
+    set('call/'+member,'excluded','profiles/*/members','member absent from all installed registries; no package-wide qualification');
+  }
+  for(const [key] of matrix.filter(([id])=>id.startsWith('problem/'))){
+    const code=key.slice('problem/'.length);
+    const proof=[];
+    for(const [name,group] of Object.entries(s.extra.evidence))group.captures.forEach((r,i)=>{
+      if(r.problem===code)proof.push(name+'#'+(i+1));
+    });
+    if(proof.length)set(key,'covered',proof.join(' | '),'exact registered tag URI, status, problem media and code; no in-band outcome');
+  }
+  for(const [key] of matrix.filter(([id])=>id.startsWith('argument/')||id.startsWith('return/'))){
+    const member=key.split('/').slice(1,key.startsWith('argument/')?-1:undefined).join('/');
+    if(absent.has(member))set(key,'excluded','profiles/*/members','absent operation '+member+' has no active contract');
+  }
   const links=new Map();
   for(const name of ['resources','history','calls']){
     const entries=read(`conformance/${name}.tsv`).trimEnd().split('\n').slice(1);
@@ -163,6 +191,7 @@ export function review(data){
     return {key,source,profile,applicability,state,proof,reason};
   });
   assert.equal(table.length,3371);
+  assert.deepEqual([...decisions.keys()].filter(k=>k.startsWith('kit/')).length,106);
   const counts={};
   for(const row of table) counts[row.state]=(counts[row.state]??0)+1;
   const outstanding=table.filter(row=>!['covered','supplement','harness','excluded','static'].includes(row.state));

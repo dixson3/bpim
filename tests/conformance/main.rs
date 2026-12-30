@@ -16,10 +16,15 @@ async fn upstream() {
     let origin = format!("http://{addr}");
     drop(listener);
     let token = Uuid::new_v4().to_string();
+    let observer = Uuid::new_v4().to_string();
     let provider = Provider::connect(Config {
         database_url: cluster.url("bpim_app"),
         origin: origin.clone(),
-        credentials: [("alice".into(), token.clone())].into(),
+        credentials: [
+            ("alice".into(), token.clone()),
+            ("observer".into(), observer.clone()),
+        ]
+        .into(),
         humans: [("alice".into())].into(),
     })
     .await
@@ -94,12 +99,15 @@ async fn upstream() {
             "assertions",
             ScopePolicy {
                 selectors: true,
+                readers: vec!["observer".into()],
                 ..ScopePolicy::default()
             },
         )
         .await
         .unwrap();
-    driver.env("BPIM_PROBE_SCOPE", &audit.address);
+    driver
+        .env("BPIM_PROBE_SCOPE", &audit.address)
+        .env("BPIM_OBSERVER", &observer);
     provider.close().await;
     let db = cluster.url("bpim_app");
     let binary = std::env::var_os("BPIM_INSTALL_ROOT")
@@ -130,7 +138,7 @@ async fn upstream() {
             .env("BPIM_BIND", &addr)
             .env(
                 "BPIM_CREDENTIALS",
-                serde_json::json!({"alice":token}).to_string(),
+                serde_json::json!({"alice":token,"observer":observer}).to_string(),
             )
             .env("BPIM_HUMANS", r#"["alice"]"#)
             .env("BPIM_HTTP_RECEIPTS", "1")

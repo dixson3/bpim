@@ -36,7 +36,8 @@ function endpoint(scope,sink) {
       assert.equal(media,'application/problem+json',name);
       assert.equal(content.status,status);
       assert.equal(content.code,options.problem,`${name}: ${content.code}`);
-      assert(content.type.endsWith('/'+content.code)&&content.title&&content.retry);
+      assert.equal(content.type,'tag:bdp.dev,2026:problem/'+content.code);
+      assert(content.title&&content.retry);
       assert(!('outcome' in content||'callId' in content));
     } else if(status===304) assert.equal(text,'');
     else if(options.lines){
@@ -119,12 +120,16 @@ export async function exercise(documents){
     assert(captures.length&&claims.length>0,label);
     evidence[label]={claims,captures};
   };
-  await grant('Signpost and capabilities',async ({p,get,scope})=>{
+  await grant('Signpost and capabilities',async ({F,p,get,scope})=>{
     const shape=await get('sys/capabilities');
     const discover=await get('');
     assert.equal(discover.links.serviceMeta,process.env.BPIM_PROBE_SCOPE+'sys/capabilities');
     assert.deepEqual(shape.body,documents.writer.body);
     await p('GET','sys/capabilities?revision=not-current',400,'invalid-parameter');
+    await p('GET','sys/capabilities/-/revisions',400,'invalid-parameter');
+    const validator=JSON.stringify(shape.id.rev);
+    const response=await F('GET','sys/capabilities',304,undefined,{headers:{'if-none-match':validator}});
+    assert.equal(response.headers.get('etag'),validator);
     await p('GET','subject',401,'unauthenticated',undefined,{anonymous:true});
     await p('GET','subject',401,'unauthenticated',undefined,{headers:{authorization:'Bearer wrong'}});
     const floor=scope('protected');
@@ -153,6 +158,10 @@ export async function exercise(documents){
     assert.equal(original.headers.get('etag'),tag);
     const item=await get(target);
     assert.equal(item.body.title,'before');assert.deepEqual(item.id,original.content);
+    const observer={headers:{authorization:'Bearer '+process.env.BPIM_OBSERVER}};
+    assert.deepEqual((await F('GET',target,200,undefined,observer)).content,item);
+    await p('PUT',target,403,'forbidden',row('no access'),observer);
+    assert.deepEqual(await get(target),item);
     const before=await feed();
     assert.deepEqual((await F('POST','-/create',201,{...create,body:{title:'altered'}},opts)).content,item.id);
     await p('POST','-/create',409,'identity-taken',create);
@@ -360,6 +369,17 @@ export async function exercise(documents){
   await grant('Installed paths and negative diagnostics',async ({F,p,get,feed,scope})=>{
     const ordinary=scope('ordinary');
     await ordinary('GET','-/enumerate?filter=invalid',400,undefined,{problem:'malformed-request'});
+    const title='proof-of-filter';
+    const match=await ordinary('PUT','match-record',200,{...row(title),body:{title,text:'exact'}});
+    const earlier=(await ordinary('GET','-/changes',200,undefined,{lines:true})).content;
+    const where=encodeURIComponent(JSON.stringify([{kind:'has',field:['body','text']}]));
+    const page=(await ordinary('GET','-/enumerate?where='+where,200)).content;
+    assert.equal(page.items.filter(v=>v.id.id==='match-record').length,1);
+    assert.deepEqual(page.items.find(v=>v.id.id==='match-record').id,match.content);
+    assert(!page.items.some(v=>v.id.id==='sample'));
+    assert(page.items.every(v=>Object.hasOwn(v.body,'text')));
+    await ordinary('GET','-/enumerate?where=%5B%7B%7D%5D',400,undefined,{problem:'invalid-parameter'});
+    assert.deepEqual((await ordinary('GET','-/changes',200,undefined,{lines:true})).content,earlier);
     const op=pkg('stdlib/query');
     const before=await feed();
     const search={where:{kind:'all',of:[]},limit:2};
