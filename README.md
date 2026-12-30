@@ -83,7 +83,7 @@ Follow [the call guide](docs/native-calls.md) to reflect the installed catalog, 
 
 Run `scripts/check` from a clean checkout with Rustfmt, Clippy, Git, Bash, tar, rootless Podman, the test image and Cargo dependencies available. It checks the locked workspace, packages the distribution, installs the binaries under a temporary prefix and compiles an independent Rust consumer against the extracted crate. It runs the installed programs outside the checkout with an empty executable search directory. Failed checks and leftover test containers fail the command. The check reports elapsed times and byte counts on stdout.
 
-Run `scripts/check --qualification` for the installed BDP wire assessment. [Reproduce the checks](conformance/QUALIFICATION.md) or inspect the [two-run report](conformance/results/issue-6/README.md). Both upstream profiles and the direct gate passed on the recorded build. **Full BDP qualification remains withheld** while required assertions and profile conditions await review. The distribution check alone gives no wire verdict.
+Run `scripts/check --qualification` for the installed BDP wire assessment. [Reproduce the checks](conformance/QUALIFICATION.md) or inspect the [two-run report](conformance/results/issue-6/REASSESSMENT.md). Both pinned profiles and the direct gate passed on each clean installation. The latest evidence review still has 13 open required Core keys. **Full BDP qualification remains withheld** while required assertions and profile conditions await review. The distribution check alone gives no wire verdict.
 
 ## Protocol and license
 

@@ -25,4 +25,4 @@ Use `rg '^gate/' conformance/matrix.tsv | cut -f1,3 | rg 'call|reflect|operation
 
 ## Release
 
-[The installed release assessment](results/issue-6/README.md) supersedes the historical phase estimates above. Use [the complete command](QUALIFICATION.md) on the recorded source. The five discovery callbacks and the live restart have separate evidence. The open review rows and shared callbacks keep the claim withheld.
+[The installed release assessment](results/issue-6/REASSESSMENT.md) supersedes the historical phase estimates above. Use [the complete command](QUALIFICATION.md) on the recorded source. The five discovery callbacks and the live restart have separate evidence. All eleven shared callbacks now carry separate supplements. Outstanding review rows keep the claim withheld.

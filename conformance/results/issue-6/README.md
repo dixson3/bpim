@@ -1,5 +1,7 @@
 # Issue 6 candidate review
 
+[The installed reassessment](REASSESSMENT.md) supersedes this candidate. These earlier counts and raw receipts describe only the source below.
+
 **Withheld.** The two clean invocations of `scripts/check --qualification` each exited 1 at the requirement review. Both reached the installed provider checks, inventory equality and negative controls. Neither produced a release pass. The repaired verifier counts a restore test whose child harnesses print between the label and `ok`. An earlier attempt stopped in that parser. It contributes no release credit.
 
 Each run used a fresh installation, loopback service, owned database and build root. Cargo reported 71 workspace passes and one ignored live entry point. Both distribution reruns passed four tests each. Three upstream requirements tests passed and the installed run executed the ignored entry point successfully. The installed reruns required 30 exact resource and restore test labels in addition to the installed gate. Both runs removed their private test trees. The public Node example was also exercised against a fresh ordinary scope and returned all eight installed members.
