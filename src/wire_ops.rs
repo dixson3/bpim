@@ -91,13 +91,7 @@ pub(super) fn validate_type(rep: &Value) -> Checked<()> {
     }
     let system = matches!(
         kind,
-        "rel"
-            | "beadtype"
-            | "beadtype/relationship-type"
-            | "operation"
-            | "alias"
-            | "capabilities"
-            | "content"
+        "rel" | "beadtype" | "beadtype/relationship-type" | "alias" | "capabilities" | "content"
     );
     if kind.split('/').any(|part| part == "-") {
         return Err(INVALID);
@@ -110,6 +104,14 @@ pub(super) fn validate_type(rep: &Value) -> Checked<()> {
             ))
     {
         return Err(INVALID);
+    }
+    // History restore validates the type of a tombstone with an empty body.
+    // Only live, locally bound operations have a dispatch declaration.
+    if kind == "operation"
+        && rep["retired"] != true
+        && rep.get("authority").is_none_or(core_authority)
+    {
+        super::wire_calls::definition(rep)?;
     }
     if rep["body"].is_null() {
         return Err(INVALID_STATE);
@@ -130,7 +132,7 @@ fn cascading(rep: &Value) -> bool {
             s == "dependency/ready-affecting/hard-blocking/blocks" || s.starts_with("rel/cascade/")
         })
 }
-fn local_endpoint<'a>(scope: &Scope, reference: &'a Value) -> Checked<Option<&'a str>> {
+pub(super) fn local_endpoint<'a>(scope: &Scope, reference: &'a Value) -> Checked<Option<&'a str>> {
     let Some(name) = reference.as_str() else {
         fields(reference, &["scope", "id", "rev"])?;
         let key = string(&reference["id"])?;
@@ -183,9 +185,12 @@ pub(super) fn dependents(scope: &Scope, heads: &Heads, root: &str) -> Checked<Ve
 
 pub(super) fn caller(headers: &HeaderMap) -> Checked<Value> {
     let input = one(headers, "bdp-provenance")?
-        .map(|v| parse(v.as_bytes()))
+        .map(|v| parse_unique(v.as_bytes()))
         .transpose()?
         .unwrap_or(json!({}));
+    validate_caller(input)
+}
+pub(super) fn validate_caller(input: Value) -> Checked<Value> {
     fields(&input, &["principals", "message", "metadata"])?;
     if let Some(message) = input.get("message")
         && !message.is_string()
@@ -538,7 +543,7 @@ pub(super) async fn write(
     let payload = if request.method == Method::DELETE {
         Value::Null
     } else {
-        parse(request.data)?
+        parse_unique(request.data)?
     };
     if request.method == Method::PATCH && !payload.is_array() {
         return Err(BAD);

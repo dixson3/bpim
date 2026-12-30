@@ -78,7 +78,7 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_tem
 DECLARE seq bigint; entry text; item json; name text; token text; prior text; pos integer:=0;
 BEGIN
     PERFORM bpim_wire.acquire(k);
-    IF cardinality(items)>0 THEN
+    IF cardinality(items)>0 OR verb='call' THEN
         SELECT coalesce(max(ordinal),0)+1 INTO seq FROM bpim_wire.commits WHERE scope=k;
         INSERT INTO bpim_wire.commits VALUES(k,seq,marker,stamp,cause_token,who);
         FOREACH entry IN ARRAY items LOOP

@@ -128,6 +128,44 @@ pub(super) fn one<'a>(headers: &'a HeaderMap, name: &str) -> Checked<Option<&'a 
     }
     Ok(value)
 }
+/// Inspect object keys before Value's map decoder can collapse duplicates.
+/// serde_json performs syntax and depth validation first. Only quoted tokens
+/// followed by a colon are keys, including escaped spellings of earlier keys.
+pub(super) fn parse_unique(raw: &[u8]) -> Checked<Value> {
+    let value = parse(raw)?;
+    let mut stack = Vec::new();
+    let mut i = 0;
+    while i < raw.len() {
+        match raw[i] {
+            b'{' => stack.push(std::collections::HashSet::<String>::new()),
+            b'}' => {
+                stack.pop();
+            }
+            b'"' => {
+                let start = i;
+                i += 1;
+                while raw[i] != b'"' {
+                    if raw[i] == b'\\' {
+                        i += 1
+                    }
+                    i += 1
+                }
+                let key = &raw[start..=i];
+                if raw[i + 1..].iter().find(|c| !c.is_ascii_whitespace()) == Some(&b':')
+                    && !stack
+                        .last_mut()
+                        .ok_or(BAD)?
+                        .insert(serde_json::from_slice(key).map_err(|_| BAD)?)
+                {
+                    return Err(BAD);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    Ok(value)
+}
 pub(super) fn parse(raw: &[u8]) -> Checked<Value> {
     if raw.len() > 6 * 1024 * 1024 {
         return Err(Fault(413, "request-too-large"));
@@ -147,6 +185,12 @@ fn origin_session(provider: &Provider, headers: &HeaderMap) -> Checked<Session> 
     provider.authenticate(bearer).map_err(|_| unauthorized)
 }
 pub(super) fn negotiate(headers: &HeaderMap, mime: &str) -> Checked<()> {
+    if quality(headers, mime)? <= 0.0 {
+        return Err(Fault(406, "not-acceptable"));
+    }
+    Ok(())
+}
+pub(super) fn quality(headers: &HeaderMap, mime: &str) -> Checked<f32> {
     let mut preference = None;
     for header in headers.get_all("accept") {
         for choice in header.to_str().map_err(|_| INVALID)?.split(',') {
@@ -179,10 +223,14 @@ pub(super) fn negotiate(headers: &HeaderMap, mime: &str) -> Checked<()> {
             }
         }
     }
-    if headers.contains_key("accept") && preference.is_none_or(|(_, q)| q == 0.0) {
-        return Err(Fault(406, "not-acceptable"));
-    }
-    Ok(())
+    Ok(preference.map_or(
+        if headers.contains_key("accept") {
+            0.0
+        } else {
+            1.0
+        },
+        |(_, q)| q,
+    ))
 }
 pub(super) fn media(headers: &HeaderMap, mime: &str) -> Checked<()> {
     if one(headers, "content-type")?
@@ -263,7 +311,7 @@ pub(super) fn context(headers: &HeaderMap) -> Checked<()> {
                 if value.is_empty() {
                     return Err(INVALID);
                 }
-            } else if !parse(value.as_bytes())?.is_object() {
+            } else if !parse_unique(value.as_bytes())?.is_object() {
                 return Err(INVALID);
             }
         }
@@ -314,6 +362,7 @@ pub(super) fn capabilities(_base: &str, ordinary: Option<&Scope>) -> Value {
     let mut core = json!({"show":{"selector":ordinary.is_some_and(|s|s.policy.selectors)}});
     // The event stream is finite JSON Lines. No follow mode is advertised.
     if let Some(s) = ordinary {
+        core["call"] = json!({});
         core["enumerate"] = json!({"conditions":["compare","matches","has","missing","contains","contains-any","excludes","is-type","not"],"selector":false,"sort":true,"compactFilter":false,"matchModes":["substring","glob","regex"],"maxLimit":256});
         core["revisions"] = json!({"selector":false});
         core["changes"] = json!({"sse":false});
@@ -358,6 +407,9 @@ fn discovery_read(
     }
     let rep = capabilities(base, scope);
     let tag = format!("\"{}\"", string(&rep["id"]["rev"])?);
+    conditional(headers, &tag, Selector::from_params(params)?.apply(rep))
+}
+fn conditional(headers: &HeaderMap, tag: &str, rep: Value) -> Checked<Response> {
     let unchanged = one(headers, "if-none-match")?.is_some_and(|v| {
         v.split(',')
             .any(|item| item.trim().trim_start_matches("W/") == tag || item.trim() == "*")
@@ -365,13 +417,14 @@ fn discovery_read(
     let mut out = if unchanged {
         StatusCode::NOT_MODIFIED.into_response()
     } else {
-        reply(200, Selector::from_params(params)?.apply(rep))
+        reply(200, rep)
     };
-    header(&mut out, "etag", &tag)?;
+    header(&mut out, "etag", tag)?;
     Ok(out)
 }
 async fn retrieve(
     session: &Session,
+    headers: &HeaderMap,
     scope: Option<&Scope>,
     sid: Uuid,
     id: &str,
@@ -387,7 +440,14 @@ async fn retrieve(
         return Err(INVALID);
     }
     let rep = if let Some(s) = scope {
-        s.read(&session.provider, id, pin).await?.ok_or(NOT_FOUND)?
+        if let Some(member) = super::wire_calls::installed(s, id) {
+            if pin.is_some() {
+                return Err(INVALID);
+            }
+            member
+        } else {
+            s.read(&session.provider, id, pin).await?.ok_or(NOT_FOUND)?
+        }
     } else {
         let pin = pin
             .map(|s| s.parse::<Uuid>().map_err(|_| NOT_FOUND))
@@ -405,9 +465,7 @@ async fn retrieve(
     } else {
         rep
     };
-    let mut response = reply(200, projected);
-    header(&mut response, "etag", &format!("\"{rev}\""))?;
-    Ok(response)
+    conditional(headers, &format!("\"{rev}\""), projected)
 }
 async fn dispatch(
     provider: &Provider,
@@ -460,7 +518,7 @@ async fn dispatch(
                 return Err(BAD);
             }
             negotiate(headers, "application/json")?;
-            retrieve(&actor, scope.as_ref(), sid, id, &params).await
+            retrieve(&actor, headers, scope.as_ref(), sid, id, &params).await
         }
         Endpoint::Resource(_)
             if !matches!(method, Method::PUT | Method::PATCH | Method::DELETE) =>
@@ -511,7 +569,7 @@ async fn dispatch(
         | Endpoint::Import => {
             let s = scope.as_ref().ok_or(UNSUPPORTED)?;
             if let Endpoint::Revisions(id) = &route
-                && id == CAPS
+                && (id == CAPS || super::wire_calls::installed(s, id).is_some())
             {
                 return Err(INVALID);
             }
@@ -541,12 +599,10 @@ async fn dispatch(
             super::wire_history::read(&actor, s, &route, headers, &params).await
         }
         Endpoint::Call(op) => {
-            let _ = op;
-            if scope.is_some() && !body.is_empty() {
-                media(headers, "application/json")?;
-                negotiate(headers, "application/json")?;
-            }
-            Err(UNSUPPORTED)
+            let scope = scope.as_ref().ok_or(UNSUPPORTED)?;
+            options(&params, &[])?;
+            media(headers, "application/json")?;
+            super::wire_calls::invoke(&actor, scope, op, headers, body).await
         }
         Endpoint::Signpost => Err(UNSUPPORTED),
     }

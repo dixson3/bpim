@@ -4,10 +4,13 @@ pub mod archive;
 pub mod definitions;
 mod http;
 mod wire;
+// Closed dispatch is available only on ordinary scopes.
+mod wire_calls;
 mod wire_data;
 // Shared ordinary scope history and transfer primitives.
 mod wire_history;
 mod wire_import;
+mod wire_issue;
 mod wire_ops;
 mod wire_values;
 pub use wire_data::{OrdinaryScope, ScopePolicy};

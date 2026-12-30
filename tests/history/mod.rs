@@ -2,6 +2,16 @@ use super::*;
 use reqwest::header::HeaderMap;
 
 const LINES: &str = "application/jsonl";
+const INSTALLED: &[&str] = &[
+    "sys/packages/stdlib/reflect",
+    "sys/packages/stdlib/query",
+    "sys/packages/issue/ready",
+    "sys/packages/issue/claim",
+    "sys/packages/issue/unclaim",
+    "sys/packages/issue/close",
+    "sys/packages/issue/reopen",
+    "sys/packages/native/assign",
+];
 fn encode(items: &[Value]) -> String {
     items.iter().map(|v| format!("{v}\n")).collect()
 }
@@ -121,7 +131,9 @@ async fn stable_selection_expiry_and_scope_binding() {
     assert_eq!(old["items"][0]["body"]["amount"], 999);
     assert!(old.get("cursor").is_none());
     let values = success(f.request("GET", "-/enumerate?limit=10000"), 200).await;
-    assert_eq!(keys(&values), ["a", "b", "c", "e", "sys/capabilities"]);
+    let mut expected = vec!["a", "b", "c", "e", "sys/capabilities"];
+    expected.extend(INSTALLED);
+    assert_eq!(keys(&values), expected);
     f.close().await;
 }
 
@@ -373,7 +385,7 @@ async fn bounded_pages_and_reconnect_to_retained_tail() {
     let cut = part[0]["changeOrdinal"].as_u64().unwrap();
     assert_eq!(
         keys(&success(f.request("GET", &follow), 200).await),
-        ["b", "c", "sys/capabilities"]
+        [vec!["b", "c", "sys/capabilities"], INSTALLED.to_vec()].concat()
     );
     let (head, _) = tokio::join!(
         f.put("next", json!({"seq":1})),

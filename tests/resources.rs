@@ -14,6 +14,7 @@ use tokio::{
 };
 use uuid::Uuid;
 
+mod calls;
 mod history;
 
 struct Fixture {

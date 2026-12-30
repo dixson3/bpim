@@ -48,11 +48,14 @@ async fn feed(tx: &mut Commit<'_>, params: &Params) -> Checked<Response> {
     options(params, &["after", "limit"])?;
     let count = limit(params, usize::MAX)?;
     let after = params.get("after").map(|s| number(s)).transpose()?;
-    let head: i64 = sqlx::query_scalar("SELECT count(*) FROM bpim_wire.effects WHERE scope=$1")
-        .bind(tx.scope.id)
-        .fetch_one(&mut *tx.tx)
-        .await
-        .map_err(Error::from)?;
+    let head: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM bpim_wire.effects WHERE scope=$1)
+              + 2*(SELECT count(*) FROM bpim_wire.receipts WHERE scope=$1 AND operation='call')",
+    )
+    .bind(tx.scope.id)
+    .fetch_one(&mut *tx.tx)
+    .await
+    .map_err(Error::from)?;
     let head = usize::try_from(head).map_err(|_| INVALID)?;
     let floor = tx
         .scope
@@ -68,10 +71,20 @@ async fn feed(tx: &mut Commit<'_>, params: &Params) -> Checked<Response> {
     }
     let rows = sqlx::query_as::<_, (String, String, String, String)>(
         r#"
-        SELECT e.event,v.document,c.tx::text,c.cause
-        FROM bpim_wire.effects e JOIN bpim_wire.commits c USING(scope,ordinal)
-        JOIN bpim_wire.versions v USING(scope,id,rev,ordinal)
-        WHERE e.scope=$1 ORDER BY e.ordinal,e.position OFFSET $2 LIMIT $3"#,
+        SELECT line.kind,line.document,c.tx::text,c.cause
+        FROM bpim_wire.commits c
+        LEFT JOIN bpim_wire.receipts r ON r.scope=c.scope AND r.operation='call'
+          AND r.reply::json->'frame'->>'transaction'=c.tx::text
+        CROSS JOIN LATERAL (
+            SELECT -1 AS position,'call-enter' AS kind,r.reply AS document WHERE r.operation IS NOT NULL
+            UNION ALL
+            SELECT e.position,e.event,v.document FROM bpim_wire.effects e
+             JOIN bpim_wire.versions v USING(scope,id,rev,ordinal)
+             WHERE e.scope=c.scope AND e.ordinal=c.ordinal
+            UNION ALL
+            SELECT 2147483647,'call-leave',r.reply WHERE r.operation IS NOT NULL
+        ) line
+        WHERE c.scope=$1 ORDER BY c.ordinal,line.position OFFSET $2 LIMIT $3"#,
     )
     .bind(tx.scope.id)
     .bind(start as i64)
@@ -82,6 +95,18 @@ async fn feed(tx: &mut Commit<'_>, params: &Params) -> Checked<Response> {
     let mut events = Vec::new();
     for (i, (kind, text, marker, cause)) in rows.into_iter().enumerate() {
         let rep = parse(text.as_bytes())?;
+        if matches!(kind.as_str(), "call-enter" | "call-leave") {
+            let mut frame = rep["frame"].clone();
+            frame["kind"] = json!(kind);
+            frame["ordinal"] = json!(start + i + 1);
+            if kind == "call-enter" {
+                frame["operation"] = rep["operation"].clone();
+            } else {
+                frame["outcome"] = rep["reply"]["outcome"].clone();
+            }
+            events.push(frame);
+            continue;
+        }
         let mut event = json!({
             "kind":kind,"ordinal":start+i+1,"at":rep["provenance"]["committedAt"],
             "transaction":marker,"cause":cause,"subject":rep["id"]
@@ -128,7 +153,7 @@ fn order(left: &Option<Value>, right: &Option<Value>) -> Ordering {
         _ => Ordering::Equal,
     })
 }
-fn select(rows: &mut Vec<Value>, params: &Params) -> Checked<()> {
+pub(super) fn select(rows: &mut Vec<Value>, params: &Params) -> Checked<()> {
     if let Some(raw) = params.get("where") {
         let filter = parse(raw.as_bytes()).map_err(|_| INVALID)?;
         satisfies(&Value::Null, &filter).map_err(|_| INVALID)?;
@@ -231,7 +256,7 @@ async fn resume(
 }
 async fn cut(tx: &mut Commit<'_>, params: &Params) -> Checked<Value> {
     let (head, count): (i64, i64) = sqlx::query_as(
-        "SELECT coalesce(max(ordinal),0),count(*) FROM bpim_wire.effects WHERE scope=$1",
+        "SELECT coalesce(max(ordinal),0),(SELECT count(*) FROM bpim_wire.effects WHERE scope=$1)+2*(SELECT count(*) FROM bpim_wire.receipts WHERE scope=$1 AND operation='call') FROM bpim_wire.commits WHERE scope=$1",
     )
     .bind(tx.scope.id)
     .fetch_one(&mut *tx.tx)
@@ -376,6 +401,7 @@ pub(super) async fn read(
     .await?;
     if route == "enumerate" {
         rows.push(super::wire::capabilities(&scope.address, Some(scope)));
+        rows.extend(super::wire_calls::catalog(scope));
     }
     if target.is_some() && rows.is_empty() {
         return Err(NOT_FOUND);

@@ -477,7 +477,7 @@ fn decode_lines(data: &[u8]) -> Checked<Vec<Value>> {
     let text = std::str::from_utf8(data).map_err(|_| BAD)?;
     let mut lines = Vec::new();
     for line in text.lines() {
-        let frame = parse(line.as_bytes())?;
+        let frame = parse_unique(line.as_bytes())?;
         if !frame.is_object() {
             return Err(BAD);
         }

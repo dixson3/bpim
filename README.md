@@ -65,6 +65,10 @@ curl --fail-with-body -H "Authorization: Bearer $BPIM_TOKEN" -H 'Content-Type: a
 
 Use an independent writable ordinary address for `destination`. Inspect the returned results and conflict tallies even on HTTP 200. An unfiltered export without `revisions` carries live durable heads. Resume a cut export with the returned `BDP-Cursor` as `after` until the count frame arrives. To catch up after that backup, pass its opening `changeOrdinal` as `after` to `-/changes`. For pages and recovery examples see the [history and transfer guide](docs/native-history.md).
 
+## Operations in ordinary scopes
+
+Follow [the call guide](docs/native-calls.md) to reflect the installed catalog, query issues, claim work and retry an unsafe call. The independent HTTP scenario and the protected lifecycle probes are described in [call evidence](conformance/CALLS.md).
+
 ## Operating guide
 
 - [Install, embed, authenticate and run the workflow examples](docs/native-provider.md)
