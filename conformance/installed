@@ -10,7 +10,7 @@ exec 9>.h/run.lock
 flock -n 9 || { echo 'A conformance run already owns .h' >&2; exit 1; }
 trap 'rm -f .h/observations .h/steps .h/restart.request .h/restart.ready' EXIT
 mkdir -p .h/tmp
-rm -f .h/{surface,states.tsv,matrix.tsv,results.json,process.json}
+rm -f .h/{surface,states.tsv,matrix.tsv,results.json,process.json,cuts.json,cut.request,cut.next,cut.ready}
 bash conformance/stage
 # Require the phase's exact named tests rather than accepting an empty filter.
 for suite in resources restore; do

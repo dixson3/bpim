@@ -2,6 +2,7 @@
 use bpim::*;
 use std::process::Command;
 use uuid::Uuid;
+mod ledger;
 #[path = "../support/mod.rs"]
 mod support;
 
@@ -32,7 +33,15 @@ async fn upstream() {
     let alice = provider.authenticate(&token).unwrap();
     let client = Client::new(&origin, token.clone()).unwrap();
     std::fs::write(".h/observations", "").unwrap();
-    for path in [".h/restart.request", ".h/restart.ready", ".h/process.json"] {
+    for path in [
+        ".h/restart.request",
+        ".h/restart.ready",
+        ".h/process.json",
+        ".h/cut.request",
+        ".h/cut.next",
+        ".h/cut.ready",
+        ".h/cuts.json",
+    ] {
         if std::path::Path::new(path).exists() {
             std::fs::remove_file(path).unwrap();
         }
@@ -168,6 +177,9 @@ async fn upstream() {
     assert_eq!(response.status(), 200);
     let pin = response.json::<serde_json::Value>().await.unwrap();
     let before = read_back(&db, witness.scope, &nonce, &pin, &http, &probe, &token).await;
+    let mut ledger = pg(&db).await;
+    let mut witness_log = Vec::new();
+    let mut last_cut = None;
     let mut worker = driver
         .env("BPIM_WITNESS_PIN", pin["rev"].as_str().unwrap())
         .env("BPIM_BASE_URL", &origin)
@@ -183,6 +195,25 @@ async fn upstream() {
                 server.try_wait().unwrap().is_none(),
                 "installed daemon exited prematurely"
             );
+            if std::path::Path::new(".h/cut.request").exists() {
+                let sequence = std::fs::read_to_string(".h/cut.request").unwrap();
+                assert_eq!(sequence, witness_log.len().to_string());
+                let (cut, counts) = ordinary_cut(&mut ledger, audit.scope).await;
+                ledger::verify_transition(last_cut.as_deref(), &cut);
+                if let Some(previous) = &last_cut {
+                    if previous == &cut {
+                        witness_log.push(serde_json::json!({"changed":false,"counts":counts}));
+                    } else {
+                        witness_log.push(serde_json::json!({"changed":true,"counts":counts}));
+                    }
+                } else {
+                    assert_eq!(counts, [0; 5]);
+                    witness_log.push(serde_json::json!({"changed":false,"counts":counts}));
+                }
+                last_cut = Some(cut);
+                std::fs::remove_file(".h/cut.request").unwrap();
+                std::fs::write(".h/cut.ready", sequence).unwrap();
+            }
             if !restarted && std::path::Path::new(".h/restart.request").is_file() {
                 assert_eq!(
                     read_back(&db, witness.scope, &nonce, &pin, &http, &probe, &token).await,
@@ -213,6 +244,22 @@ async fn upstream() {
         let _ = worker.wait();
     }
     let status = waited.expect("driver deadline");
+    if status.success() && focus.is_empty() {
+        let feed = http
+            .get(format!("{}-/changes", audit.address))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        ledger::verify_feed(last_cut.as_deref().unwrap(), &feed);
+        let (after, _) = ordinary_cut(&mut ledger, audit.scope).await;
+        assert!(last_cut.as_deref() == Some(after.as_str()));
+    }
     assert_eq!(
         read_back(&db, witness.scope, &nonce, &pin, &http, &probe, &token).await,
         before
@@ -253,9 +300,38 @@ async fn upstream() {
     assert!(!rejected.success() && rejected.code().is_some());
     assert!(http.get(format!("{origin}/health")).send().await.is_err());
     std::fs::write(".h/process.json",serde_json::to_vec_pretty(&serde_json::json!({
-        "postgres":version, "realExecutable":true,"restarted":restarted,"oldListenerGone":restarted,"postgresReadback":true,"samePin":true,"absentDatabaseRejected":true,"role":"bpim_app","reaped":true
+        "postgres":version, "versionChainDurable":true,"realExecutable":true,"restarted":restarted,"oldListenerGone":restarted,"postgresReadback":true,"samePin":true,"absentDatabaseRejected":true,"role":"bpim_app","reaped":true
     })).unwrap()).unwrap();
     assert!(status.success());
+    std::fs::write(".h/cuts.json", serde_json::to_vec(&witness_log).unwrap()).unwrap();
+}
+
+// One statement, one PostgreSQL snapshot, no privileged connection. Compare
+// exact row contents locally. Only counts and equality cross the test boundary.
+async fn ordinary_cut(db: &mut sqlx::PgConnection, scope: Uuid) -> (String, [i64; 5]) {
+    let (state, commits, versions, heads, effects, receipts): (String, i64, i64, i64, i64, i64) =
+        sqlx::query_as(
+            r#"
+        WITH c AS (SELECT * FROM bpim_wire.commits WHERE scope=$1),
+          v AS (SELECT * FROM bpim_wire.versions WHERE scope=$1),
+          h AS (SELECT * FROM bpim_wire.heads WHERE scope=$1),
+          e AS (SELECT * FROM bpim_wire.effects WHERE scope=$1),
+          r AS (SELECT * FROM bpim_wire.receipts WHERE scope=$1)
+        SELECT jsonb_build_array(
+          (SELECT jsonb_agg(c ORDER BY ordinal) FROM c),
+          (SELECT jsonb_agg(v ORDER BY ordinal,id) FROM v),
+          (SELECT jsonb_agg(h ORDER BY id) FROM h),
+          (SELECT jsonb_agg(e ORDER BY ordinal,position) FROM e),
+          (SELECT jsonb_agg(r ORDER BY actor,operation,replay_key) FROM r)
+        )::text,(SELECT count(*) FROM c),(SELECT count(*) FROM v),
+          (SELECT count(*) FROM h),(SELECT count(*) FROM e),(SELECT count(*) FROM r)
+        "#,
+        )
+        .bind(scope)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    (state, [commits, versions, heads, effects, receipts])
 }
 
 async fn wait_ready(

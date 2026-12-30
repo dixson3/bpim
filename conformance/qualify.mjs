@@ -23,8 +23,8 @@ for(const suite of ['resources','restore']){
 }
 const json=path=>JSON.parse(read(path));
 const subject=json('.h/results.json');
-const data={subject,probe:json('.h/process.json'),tests:tests.sort()};
-const {counts,table,passed}=review(data);
+const data={subject,probe:json('.h/process.json'),cuts:json('.h/cuts.json'),tests:tests.sort()};
+const {counts,table,passed,unresolved,applicability,required}=review(data);
 const checks={
   'missing case':d=>d.subject.rows.pop(),
   'unexecuted check':d=>d.subject.rows[0].requests=[],
@@ -52,6 +52,18 @@ const checks={
   'process leaked':d=>d.probe.reaped=false,
   'wrong service credited':d=>d.subject.controls[1].wirePasses++,
   'old run':d=>d.subject.extra=null,
+  'missing immutable-version proof':d=>d.probe.versionChainDurable=false,
+  'unreconciled error register':d=>d.subject.kits[1].requests.push('POST call 503'),
+  'discarded history toggle':d=>d.subject.documents.writer.body.core.import.historyRestore=false,
+  'false alias overlay':d=>d.subject.documents.reader.body.core.aliases={},
+  'missing application-role snapshot':d=>d.cuts.pop(),
+  'counterfeit rollback':d=>d.cuts.find(s=>s.changed).changed=false,
+  'effect after refusal':d=>d.cuts[1].changed=true,
+  'same count but mutated ledger':d=>d.cuts[3].changed=true,
+  'head without durable effect':d=>d.cuts.at(-1).counts[3]--,
+  'moved probe receipt':d=>Object.values(d.subject.extra.evidence)[1].captures[0].cut++,
+  'incomplete shared predicate':d=>Object.values(d.subject.extra.evidence)[10].claims.pop(),
+  'missing restored history':d=>Object.values(d.subject.extra.evidence)[13].captures.pop(),
 };
 for(const [name,mutate] of Object.entries(checks)){
   const copy=structuredClone(data);
@@ -62,7 +74,8 @@ const archive=read('conformance/stage').match(/revision=([0-9a-f]{40})/)[1];
 assert(read('src/lib.rs').includes(`BDP_REVISION: &str = "${archive}"`));
 const inputs=['Cargo.lock','Cargo.toml','conformance/subject.json','conformance/inputs.sha256','conformance/adapter.sha256',
   'conformance/matrix.tsv','conformance/expected.json','conformance/adapt.mjs','conformance/drive.mjs',
-  'conformance/kit.mjs','conformance/provider.mjs','conformance/probes.mjs','conformance/evidence.mjs','conformance/qualify.mjs',
+  'conformance/kit.mjs','conformance/provider.mjs','conformance/guarantees.mjs','conformance/effects.mjs','conformance/findings.mjs',
+  'tests/conformance/main.rs','tests/conformance/ledger.rs','conformance/required-tests.txt','conformance/probes.mjs','conformance/evidence.mjs','conformance/qualify.mjs',
   '.h/pin.tar','.h/node.tar.xz','.h/node','.h/b/conformance/Cargo.lock','.h/b/conformance/gate/tests/gate.rs'];
 const binaries={};
 for(const [name,file] of Object.entries({daemon:`${work}/installed/bin/bpimd`,client:process.env.BPIM_EXTERNAL_CONSUMER,gate:read('.h/executable').trim()}))binaries[name]=hash(file);
@@ -77,7 +90,9 @@ for(const k of subject.kits){
   for(const row of k.rows)receipts.push({id:`kit/${k.profile}/${row.id}`,observations:row.requests});
   receipts.push({id:`cleanup/${k.profile}`,observations:k.cleanup});
 }
-const summary={passed,counts,total:table.length,tests:tests.length,gate:subject.rows.length,
+const summary={passed,counts,unresolved,applicability,required,total:table.length,tests:tests.length,gate:subject.rows.length,
+  effectsCompared:data.cuts.length-1,authenticatedLedgerReadback:data.probe.versionChainDurable,
+  section4Outstanding:table.filter(row=>row.key.startsWith('section4/')&&row.state==='open').map(row=>row.key),
   operations:subject.denominator.length,kits:subject.kits.map(k=>({profile:k.profile,exit:k.exit,pass:k.rows.filter(r=>r.state==='pass').length,excluded:k.rows.filter(r=>r.state==='not-applicable').length})),
   controls:Object.keys(checks),prerequisites:['fmt','locked Clippy','workspace tests','release','package','clean install','PostgreSQL script','external consumer','distribution twice','inventory comparison','live controls']};
 assert.equal(tracked(),'');
@@ -86,7 +101,7 @@ function save(name,contents){
   assert(!/127\.0\.0\.1|localhost:|Bearer |\/home\/|postgres(?:ql)?:\/\/|\.momotron|[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}/i.test(contents),name);
   writeFileSync(dest+'/'+name,contents);
 }
-for(const [file,value] of Object.entries({identity,summary,receipts,process:data.probe,results:subject}))save(file+'.json',JSON.stringify(value,null,2)+'\n');
+for(const [file,value] of Object.entries({identity,summary,receipts,process:data.probe,checksums:data.cuts,results:subject}))save(file+'.json',JSON.stringify(value,null,2)+'\n');
 save('tests.txt',tests.join('\n')+'\n');
 save('review.tsv',['key\tsource\tprofile\tapplicability\tstatus\tproof\treason',...table.map(row=>Object.values(row).join('\t'))].join('\n')+'\n');
 save('states.tsv',read('.h/states.tsv'));

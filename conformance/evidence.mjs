@@ -1,6 +1,9 @@
 // Contracts bind an assertion to its actual input profile and observations.
 // A successful registration or a receipt with the same verb is insufficient.
 import assert from 'node:assert/strict';
+import {checkCuts} from './effects.mjs';
+import {applyFindings} from './findings.mjs';
+import {declaredStatuses,crossCuttingStatuses} from '../.h/b/scripts/v02-provider-kit/read-write/statuses.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
@@ -29,7 +32,11 @@ export function verify(data){
   assert.deepEqual(s.setup,{authenticated:200,invalidBearer:401});
   assert.deepEqual(s.identified,{ordinary:true,restricted:true,reader:true,writer:true});
   assert.deepEqual(s.documents,contract.documents);
+  assert(s.extra?.evidence && Array.isArray(data.cuts));
+  checkCuts(data.cuts,s.extra.evidence);
   assert.deepEqual(s.extra,contract.extra);
+  assert.equal(probe.versionChainDurable,true);
+  auditStatuses(s.kits[1]);
   // Pin normalized assertion spans, including zero-row probes. A deleted or
   // moved request must not survive a still-green aggregate kit or gate.
   assert.equal(digest(JSON.stringify([s.rows.map(r=>r.requests),s.kits.map(k=>k.requests)])),contract.receipts);
@@ -73,19 +80,39 @@ const discovery={
   'capabilities/rep':['anonymous intrinsic Rep, validator and revalidation; intrinsic pin refused',6],
   'every spec-required caps field is advertised':['four complete body comparisons against reviewed capability trees and registry reads',0],
 };
+// Each flag has its own predicate. The callback may have consumed a
+// representation loaded in a previous phase. Keep that attribution intact.
 const redundant={
-  'core.read-only':'anonymous capabilities and writer refusals on reader',
-  'core.representations':'reader descriptor and point-read responses',
-  'core.descriptors':'reader typed operation reads and reflection',
-  'core.http':'reader discovery checks shared metadata',
-  'core.context':'reader discovery context only',
-  'core.projection':'reader advertised selector and independent point-read result',
-  'core.discovery.versioned':'writer revisionModel and historical reads',
-  'core.discovery.permanent':'writer idModel and retirement checks',
-  'core.discovery.writes':'writer create, put, patch, delete, import capabilities',
-  'core.discovery.call':'writer operation declaration and dispatch',
-  'core.declared-statuses':'accumulated status register, no dedicated request',
+  'core.read-only':'1-4 anonymous reader write floor, PATCH and DELETE refused, missing show',
+  'core.representations':'5-9 compare each enumerated intrinsic member with its own representation by identity',
+  'core.descriptors':'5-9 foreach installed operation check its descriptor name, identity, package and signature',
+  'core.http':'10-12 specific q=0 overrides wildcard; unsupported Accept 406; same intrinsic body',
+  'core.context':'12 exact 4096-byte context accepts opaque cause; header reflected, no transaction',
+  'core.projection':'13-14 omission preserves type and id but drops body; include root returns exact complete representation',
+  'core.discovery.versioned':'15 writer revision model is versioned; separate pin read after mutation',
+  'core.discovery.permanent':'15 writer declares permanent identities and refuses retired targets in core.import.retired-target',
+  'core.discovery.writes':'15 closed create, put, patch and delete shapes matched to the offered profile',
+  'core.discovery.call':'15 empty call capabilities object followed by direct typed reflect in writer registry walk',
+  'core.declared-statuses':'16-17 explicit 404 and complete read-write error register joined to upstream declared statuses',
 };
+function auditStatuses(writer){
+  assert.equal(writer.profile,'read-write');
+  const spec=declaredStatuses();
+  assert.equal(spec.size,11);
+  const common=crossCuttingStatuses();
+  const observed=new Set();
+  for(const req of writer.requests){
+    const [verb,op,raw]=req.split(' ');
+    const status=Number(raw);
+    if(status<400)continue;
+    if(op==='capabilities'){
+      assert.equal(verb,'GET');assert.equal(status,400);continue;
+    }
+    assert(spec.has(op)&&status<500&&(spec.get(op).has(status)||common.has(status)),req);
+    observed.add(op+'/'+status);
+  }
+  for(const sample of ['create/409','show/410','put/412','call/400','import/400'])assert(observed.has(sample),sample);
+}
 const supplements={
   'core.import.chunked':7,
   'core.transaction.shared':8,
@@ -99,7 +126,16 @@ function kitResult(k,row){
   }
   if(!row.requests.some(req=>!req.includes(' capabilities '))){
     assert(Object.hasOwn(redundant,row.id),key);
-    return ['shared',`kit/${k.profile}/core.discovery`,redundant[row.id]+'; shared observation only'];
+    const evidenceKey=labels[10];
+    const basis=k.profile==='read-only'?'reader':'writer';
+    const exchanges=contract.extra.evidence[evidenceKey].captures;
+    assert(exchanges.some(r=>r.profile===basis&&r.route==='/sys/capabilities'&&r.status===200));
+    const span=redundant[row.id].split(' ')[0];
+    const [from,through=from]=span.split('-').map(Number);
+    const inputs=exchanges.slice(from-1,through);
+    assert.equal(inputs.length,through-from+1);
+    assert(inputs.every(r=>r.profile===basis),key);
+    return ['supplement',basis+' discovery + '+evidenceKey+'#'+span,redundant[row.id].slice(span.length+1)+'; upstream callback still shares its inputs'];
   }
   if(row.id==='core.restart')return ['covered','core.restart + process.json','reaped, refused old listener, same installed executable and SQL+HTTP witness'];
   return ['covered',key,'pinned assertion on this subject and its delimited HTTP observations'];
@@ -171,6 +207,7 @@ export function review(data){
     const member=key.split('/').slice(1,key.startsWith('argument/')?-1:undefined).join('/');
     if(absent.has(member))set(key,'excluded','profiles/*/members','absent operation '+member+' has no active contract');
   }
+  applyFindings(set,s,labels,matrix,data.tests);
   const links=new Map();
   for(const name of ['resources','history','calls']){
     const entries=read(`conformance/${name}.tsv`).trimEnd().split('\n').slice(1);
@@ -195,5 +232,15 @@ export function review(data){
   const counts={};
   for(const row of table) counts[row.state]=(counts[row.state]??0)+1;
   const outstanding=table.filter(row=>!['covered','supplement','harness','excluded','static'].includes(row.state));
-  return {counts,table,passed:outstanding.length===0};
+  const required=outstanding.filter(row=>row.applicability==='required');
+  // A profile statement, support case or algebraic declaration may narrow
+  // applicability. Such a row cannot become provider evidence by itself.
+  const applicability={};
+  for(const row of outstanding)applicability[row.applicability]=(applicability[row.applicability]??0)+1;
+  const unresolved=Object.create(null);
+  for(const row of outstanding){
+    const family=row.key.split('/')[0];
+    unresolved[family]=(unresolved[family]??0)+1;
+  }
+  return {counts,table,passed:outstanding.length===0,unresolved,applicability,required:required.map(row=>row.key)};
 }

@@ -1,7 +1,26 @@
 // Extra public HTTP assertions. Each row is an executable comparison, not a
 // citation to an unrelated kit result. Keep the scope IDs and all payloads local.
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {sharedInputs, guarantees, operations, transfer, authorship, controlsAndLinks, branches, limits} from './guarantees.mjs';
+import {readFileSync, renameSync, writeFileSync, existsSync, unlinkSync} from 'node:fs';
+import {setTimeout as pause} from 'node:timers/promises';
+
+// The native test owns the only SQL connection used by this independent
+// observer. File handshakes contain a counter, never a connection string.
+let cut=0;
+async function checkpoint(){
+  const next=String(cut++);
+  writeFileSync('.h/cut.next',next,{flag:'wx',mode:0o600});
+  renameSync('.h/cut.next','.h/cut.request');
+  for(let n=0;n<800;n++){
+    if(existsSync('.h/cut.ready')&&readFileSync('.h/cut.ready','utf8')===next){
+      unlinkSync('.h/cut.ready');
+      return Number(next);
+    }
+    await pause(5);
+  }
+  throw Error('SQL readback timeout');
+}
 
 const parse = JSON.parse;
 const doc = 'application/json';
@@ -26,6 +45,8 @@ function endpoint(scope,sink) {
     const headers={authorization:credential,connection:'close', ...options.headers};
     if(body!==undefined) headers['Content-Type']=options.type??doc;
     if(options.anonymous) delete headers.authorization;
+    const observed=scope===process.env.BPIM_PROBE_SCOPE;
+    if(observed&&cut===0)await checkpoint();
     const reply=await fetch(url,{method,headers,body:body===undefined?undefined:typeof body==='string'?body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(6000)});
     const text=await reply.text();
     const media=header(reply,'content-type')?.split(';')[0];
@@ -37,7 +58,11 @@ function endpoint(scope,sink) {
       assert.equal(content.status,status);
       assert.equal(content.code,options.problem,`${name}: ${content.code}`);
       assert.equal(content.type,'tag:bdp.dev,2026:problem/'+content.code);
-      assert(content.title&&content.retry);
+      assert.equal(content.title,content.code);
+      assert.equal(typeof content.detail,'string');assert(content.detail.length);
+      assert(content.retry);assert(!Object.hasOwn(content,'value'));
+      assert(!('result' in content||'transaction' in content||'error' in content));
+      assert(!content.instance||typeof content.instance==='string');
       assert(!('outcome' in content||'callId' in content));
     } else if(status===304) assert.equal(text,'');
     else if(options.lines){
@@ -47,12 +72,21 @@ function endpoint(scope,sink) {
       assert.equal(header(reply,'content-length'),String(Buffer.byteLength(text)));
       assert(!text.endsWith('\n')&&text.length>0);
     } else {assert.equal(media,doc,name);assert(content!==null,name);}
+    if(options.terminal){
+      assert(!reply.headers.has('location'));
+      const kind=content.outcome.kind;
+      const byKind={success:200,failure:409,fault:500};
+      assert.equal(status,byKind[kind]);
+      assert(content.callId);
+      assert(!('kind' in content||'code' in content));
+    }
     const profile=['ordinary','restricted','reader','writer','protected'].find(k=>process.env[k]===scope)??'assertions';
     const evidence={profile,method,route:'/'+route(path),status,media:media??'empty',
       ...(url.search?{params:[...url.searchParams.keys()].sort()}:{}),
       ...(options.problem?{problem:content.code}:{}),
       ...(options.terminal?{outcome:content.outcome?.kind}:{}),
       ...(options.check?{check:options.check}:{})};
+    if(observed)evidence.cut=await checkpoint();
     responses.push(evidence);sink.push(evidence);
     return {content,headers:reply.headers};
   };
@@ -63,6 +97,12 @@ async function profile(scope,name,descriptor){
   const first=(await go('GET','',200,undefined,{anonymous:true})).content;
   assert.equal(first.version,descriptor.version);assert.equal(first.revision,pin);
   assert.equal(first.base,scope);assert.equal(first.scope,scope);
+  assert.equal(new URL(first.base).protocol,'http:');assert(first.base.endsWith('/'));
+  assert.equal(descriptor.body.scope.revisionModel,'versioned');
+  assert.equal(descriptor.body.scope.idModel,'permanent');
+  assert.deepEqual(descriptor.body.scope.storageClasses,['durable']);
+  assert(!('alias' in descriptor.body.core));
+  assert.equal(descriptor.body.core.changes.sse,false);
   assert.equal(first.links.serviceMeta,new URL('sys/capabilities',scope).href);
   const meta=await go('GET','sys/capabilities',200,undefined,{anonymous:true});
   assert.equal(meta.content.type,'capabilities');assert.equal(meta.content.id.id,'sys/capabilities');
@@ -115,7 +155,7 @@ export async function exercise(documents){
     const p=(method,path,status,problem,body,more={})=>F(method,path,status,body,{problem,...more});
     const get=async(path)=> (await F('GET',path,200)).content;
     const feed=async()=> (await F('GET','-/changes',200,undefined,{lines:true})).content;
-    const bindings={F,p,get,feed,scope:(key)=>endpoint(process.env[key],captures)};
+    const bindings={F,p,get,feed,scope:(key)=>endpoint(process.env[key],captures),pin};
     const claims=await fn(bindings);
     assert(captures.length&&claims.length>0,label);
     evidence[label]={claims,captures};
@@ -225,9 +265,15 @@ export async function exercise(documents){
     const old=await get('peer');
     const erased=(await F('DELETE','peer?cascade=true',200)).content;
     assert.equal(erased.cascaded.length,1);
+    const committed=(await feed()).slice(before.length);
+    assert.equal(committed.length,2);
+    assert.deepEqual(committed.map(v=>v.subject.id).sort(),['edge','peer']);
+    assert(committed[0].cause&&committed[0].transaction);
+    assert(committed.every(v=>v.kind==='deleted'&&v.cause===committed[0].cause&&v.transaction===committed[0].transaction));
     await p('GET','edge',410,'resource-erased');
     await p('GET','peer',410,'resource-erased');
-    assert.deepEqual(await get(`peer?revision=${old.id.rev}`),old);
+    assert.deepEqual(await get('peer?revision='+encodeURIComponent(old.id.rev)),old);
+    assert.deepEqual((await feed()).slice(before.length),committed);
     const history=await get('peer/-/revisions');
     assert(history.items.some(v=>v.retired===true));assert.equal(history.items.length,2);
     await p('GET','missing/-/revisions',404,'resource-not-found');
@@ -256,9 +302,13 @@ export async function exercise(documents){
     const op=pkg('issue/claim');
     const first=(await F('POST',op,200,env('claim',args),{terminal:true})).content;
     assert.equal(first.outcome.value.body.assignee,'alice');
+    assert.equal(first.outcome.kind,'success');
     assert.deepEqual(first.outcome.value,await get('subject'));
     const accepted=await feed();
     const frame=accepted.slice(before.length);
+    assert(frame[0].cause&&frame.every(e=>e.cause===frame[0].cause));
+    assert.equal(frame.at(-1).outcome.kind,'success');
+    assert.equal(frame.at(-1).outcome.value.id.rev,first.outcome.value.id.rev);
     assert.deepEqual(frame.map(f=>f.kind),['call-enter','updated','call-leave']);
     assert(frame.every(e=>e.transaction===first.transaction));
     assert.deepEqual(frame[2].outcome,first.outcome);
@@ -358,6 +408,11 @@ export async function exercise(documents){
     const frame=(await feed()).slice(before.length);
     assert.deepEqual(frame.map(x=>x.kind),['call-enter','updated','updated','call-leave']);
     assert(frame.every(x=>x.transaction===result.transaction));
+    assert.equal(result.transaction,frame[0].transaction);
+    assert(result.transaction&&frame[0].cause);
+    assert(frame.every(x=>x.cause===frame[0].cause));
+    assert.deepEqual(frame.at(-1).outcome,result.outcome);
+    assert.deepEqual(frame.slice(1,-1).map(c=>c.subject.rev).sort(),result.outcome.value.map(r=>r.id.rev).sort());
     for(const resource of result.outcome.value){
       assert.equal(resource.body.assignee,'alice');
       assert.deepEqual(await get(resource.id.id),resource);
@@ -401,5 +456,13 @@ export async function exercise(documents){
     assert.equal(live.body.title,'patched');
     return ['compact-filter-400','server-query','terminal-jsonl','unsupported-via-problem','unknown-query','selector-before-lookup','no-head-change'];
   });
+  await grant('Reused kit inputs against their own installations',s=>sharedInputs(s,documents,profiles));
+  await grant('Permanent identity, durable state and actual causes',s=>guarantees(s,documents));
+  await grant('Reflected contracts and terminal arms',s=>operations(s,profiles));
+  await grant('Restore and current-only refusal on distinct profiles',s=>transfer(s,documents));
+  await grant('Authority, attribution and closed writes',authorship);
+  await grant('Identity and causal boundaries on durable ordinary scopes',controlsAndLinks);
+  await grant('Visibility, tombstone restoration and profile controls',branches);
+  await grant('Scope-specific limits and call-site refusals',s=>limits(s,profiles));
   return {profiles,evidence};
 }
