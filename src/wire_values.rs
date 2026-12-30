@@ -71,7 +71,7 @@ pub(super) fn equal(a: &Value, b: &Value) -> bool {
         _ => a == b,
     }
 }
-fn compare(a: &Value, b: &Value) -> Option<Ordering> {
+pub(super) fn compare(a: &Value, b: &Value) -> Option<Ordering> {
     match (a, b) {
         (Value::Number(a), Value::Number(b)) => {
             let (neg, l, p) = decimal(a);
@@ -94,15 +94,23 @@ fn compare(a: &Value, b: &Value) -> Option<Ordering> {
 }
 
 pub(super) fn same_state(a: &Value, b: &Value) -> bool {
-    ["type", "authority", "body", "metadata"]
-        .iter()
-        .all(|key| match (a.get(key), b.get(key)) {
+    ["type", "authority", "body", "metadata"].iter().all(|key| {
+        if *key == "metadata"
+            && [a, b].iter().all(|v| {
+                v.get(key)
+                    .is_none_or(|m| m.as_object().is_some_and(|o| o.is_empty()))
+            })
+        {
+            return true;
+        }
+        match (a.get(key), b.get(key)) {
             (Some(l), Some(r)) => equal(l, r),
             (None, None) => true,
             _ => false,
-        })
+        }
+    })
 }
-fn field<'a>(resource: &'a Value, path: &Value) -> Checked<Option<&'a Value>> {
+pub(super) fn field<'a>(resource: &'a Value, path: &Value) -> Checked<Option<&'a Value>> {
     let mut parts = path.as_array().ok_or(INVALID)?.iter();
     let first = string(parts.next().ok_or(INVALID)?)?;
     if !matches!(
@@ -170,7 +178,7 @@ fn condition(rep: &Value, c: &Value) -> Checked<bool> {
             "exact" => exact,
             _ => return Err(INVALID),
         };
-        return Ok(matches && authority == rep.get("authority"));
+        return Ok(matches && authority.is_none_or(|a| a == &rep["authority"]));
     }
     let actual = field(rep, &c["field"])?;
     let operand = || c.get("value").ok_or(INVALID);

@@ -66,13 +66,41 @@ async fn upstream() {
         .await
         .unwrap();
     driver.env("protected", protected.address);
-    for variant in ["ordinary", "restricted", "reader", "writer"] {
+    // Keep the direct suite in upstream order. Later media and export cases
+    // consume its seeds. Each bulk load starts in its own allocation so that
+    // records from earlier scenarios cannot leak into the transfer envelope.
+    let list: Vec<serde_json::Value> =
+        serde_json::from_slice(&std::fs::read(".h/cases.json").unwrap()).unwrap();
+    let focus = std::env::var("GATE_CASE").unwrap_or_default();
+    let policy = ScopePolicy {
+        current_only: true,
+        retention: Some(2),
+        snapshots: Some(2),
+        ..Default::default()
+    };
+    let ordinary = alice
+        .provision_scope("ordinary", policy.clone())
+        .await
+        .unwrap();
+    driver.env("ordinary", &ordinary.address);
+    let mut loads = Vec::new();
+    for (index, case) in list.iter().enumerate() {
+        let label = case["label"].as_str().unwrap();
+        if label.starts_with("import") && (focus.is_empty() || label == focus) {
+            let src = alice
+                .provision_scope(&format!("transfer-{index}"), policy.clone())
+                .await
+                .unwrap();
+            loads.push(src.address);
+        }
+    }
+    driver.env("BPIM_GATE_SCOPES", serde_json::to_string(&loads).unwrap());
+    for variant in ["restricted", "reader", "writer"] {
         let policy = ScopePolicy {
             restricted: variant == "restricted",
+            current_only: variant == "restricted",
             read_only: variant == "reader",
             selectors: variant == "reader",
-            retention: (variant == "ordinary").then_some(2),
-            snapshots: (variant == "ordinary").then_some(2),
             ..Default::default()
         };
         let scope = alice.provision_scope(variant, policy).await.unwrap();

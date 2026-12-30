@@ -298,6 +298,9 @@ impl Fault {
         );
         let h = out.headers_mut();
         h.insert("content-type", "application/problem+json".parse().unwrap());
+        if status == 406 {
+            h.insert("vary", "Accept".parse().unwrap());
+        }
         if status == 401 {
             h.insert("www-authenticate", "Bearer".parse().unwrap());
         }
@@ -307,8 +310,18 @@ impl Fault {
 fn discovery(base: &str) -> Value {
     json!({"version":VERSION,"revision":BDP_REVISION,"scope":base,"base":base,"links":{"serviceMeta":format!("{base}sys/capabilities")}})
 }
-fn capabilities(_base: &str, ordinary: Option<&Scope>) -> Value {
+pub(super) fn capabilities(_base: &str, ordinary: Option<&Scope>) -> Value {
     let mut core = json!({"show":{"selector":ordinary.is_some_and(|s|s.policy.selectors)}});
+    // The event stream is finite JSON Lines. No follow mode is advertised.
+    if let Some(s) = ordinary {
+        core["enumerate"] = json!({"conditions":["compare","matches","has","missing","contains","contains-any","excludes","is-type","not"],"selector":false,"sort":true,"compactFilter":false,"matchModes":["substring","glob","regex"],"maxLimit":256});
+        core["revisions"] = json!({"selector":false});
+        core["changes"] = json!({"sse":false});
+        core["export"] = json!({"revisions":true,"selector":false});
+        if !s.policy.read_only {
+            core["import"] = json!({"historyRestore":!s.policy.current_only,"window":128});
+        }
+    }
     if let Some(s) = ordinary.filter(|s| !s.policy.read_only) {
         let allow = !s.policy.restricted;
         core["create"] =
@@ -320,7 +333,7 @@ fn capabilities(_base: &str, ordinary: Option<&Scope>) -> Value {
     }
     let mut body = json!({"core":core,"scope":{"storageClasses":["durable"],"idModel":"permanent","revisionModel":"versioned","bodyFormSpill":false}});
     let rev = format!("{:x}", Sha256::digest(body.to_string()));
-    json!({"id":{"id":CAPS,"rev":rev},"type":"capabilities","authority":{"scope":"uri","id":CORE_DOCUMENT,"rev":BDP_REVISION},"body":body.take(),"storageClass":"intrinsic"})
+    json!({"id":{"id":CAPS,"rev":rev},"type":"capabilities","authority":{"scope":"uri","id":CORE_DOCUMENT,"rev":BDP_REVISION},"body":body.take(),"metadata":{},"createdAt":"2026-01-01T00:00:00Z","provenance":{"principals":[],"inception":"unknown","committedAt":"2026-01-01T00:00:00Z"},"storageClass":"intrinsic"})
 }
 fn discovery_read(
     base: &str,
@@ -491,16 +504,51 @@ async fn dispatch(
             )
             .await
         }
-        Endpoint::Revisions(id)
-            if id == CAPS && !scope.as_ref().is_some_and(|s| s.policy.selectors) =>
-        {
-            Err(INVALID)
+        Endpoint::Revisions(_)
+        | Endpoint::Enumerate
+        | Endpoint::Changes
+        | Endpoint::Export
+        | Endpoint::Import => {
+            let s = scope.as_ref().ok_or(UNSUPPORTED)?;
+            if let Endpoint::Revisions(id) = &route
+                && id == CAPS
+            {
+                return Err(INVALID);
+            }
+            if matches!(route, Endpoint::Import) {
+                if s.policy.read_only {
+                    return Err(UNSUPPORTED);
+                }
+                if !matches!(
+                    s.authority(&actor.principal),
+                    Authority::Owner | Authority::Write
+                ) {
+                    return Err(DENIED);
+                }
+                return super::wire_import::receive(&actor, s, headers, &params, body).await;
+            }
+            if !body.is_empty() {
+                negotiate(
+                    headers,
+                    if matches!(route, Endpoint::Changes | Endpoint::Export) {
+                        "application/jsonl"
+                    } else {
+                        "application/json"
+                    },
+                )?;
+                return Err(BAD);
+            }
+            super::wire_history::read(&actor, s, &route, headers, &params).await
         }
         Endpoint::Call(op) => {
             let _ = op;
+            if scope.is_some() && !body.is_empty() {
+                media(headers, "application/json")?;
+                negotiate(headers, "application/json")?;
+            }
             Err(UNSUPPORTED)
         }
-        _ => Err(UNSUPPORTED),
+        Endpoint::Signpost => Err(UNSUPPORTED),
     }
 }
 pub(super) fn body_error(status: StatusCode) -> Response {

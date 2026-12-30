@@ -14,6 +14,8 @@ use tokio::{
 };
 use uuid::Uuid;
 
+mod history;
+
 struct Fixture {
     cluster: support::Cluster,
     origin: String,
@@ -28,6 +30,9 @@ struct Fixture {
 }
 impl Fixture {
     async fn start() -> Self {
+        Self::configured(Default::default()).await
+    }
+    async fn configured(defaults: ScopePolicy) -> Self {
         let cluster = support::Cluster::start().await;
         bootstrap(&cluster.url("postgres")).await.unwrap();
         install(&cluster.url("bpim_installer")).await.unwrap();
@@ -66,7 +71,7 @@ impl Fixture {
         let policy = ScopePolicy {
             readers: vec!["observer".into()],
             writers: vec!["editor".into()],
-            ..Default::default()
+            ..defaults
         };
         let main = owner
             .provision_scope("first", policy.clone())
@@ -86,6 +91,7 @@ impl Fixture {
                 "restricted",
                 ScopePolicy {
                     restricted: true,
+                    current_only: true,
                     ..Default::default()
                 },
             )
@@ -360,6 +366,9 @@ async fn discovery_and_authority_are_scope_local() {
             "resource-not-found",
         )
         .await;
+        if variant != &s.private {
+            continue;
+        }
         problem(
             s.http("GET", variant, "-/export", "owner")
                 .header("accept", "application/jsonl"),
@@ -543,23 +552,21 @@ async fn concurrent_guards_receipts_rollback_and_lost_reply() {
     let (x, y) = tokio::join!(success(create(), 201), success(create(), 201));
     assert_eq!(x, y);
     assert_eq!(s.counts().await, [3, 3, 3, 1, 2]);
-    problem(
-        create().header("bdp-cause", "unrelated"),
-        409,
-        "identity-taken",
-    )
-    .await;
+    assert_eq!(
+        success(create().header("bdp-cause", "changed"), 201).await,
+        x
+    );
+    assert_eq!(
+        success(
+            s.request("POST", "-/create")
+                .header("idempotency-key", "retry-me")
+                .json(&proposed("never-created")),
+            201
+        )
+        .await,
+        x
+    );
     assert_eq!(s.counts().await, [3, 3, 3, 1, 2]);
-    let mut changed = body.clone();
-    changed["body"]["title"] = json!("other");
-    problem(
-        s.request("POST", "-/create")
-            .header("idempotency-key", "retry-me")
-            .json(&changed),
-        409,
-        "identity-taken",
-    )
-    .await;
     let created_by_editor = success(
         s.http("POST", &s.main.address, "-/create", "editor")
             .header("idempotency-key", "retry-me")

@@ -39,6 +39,7 @@ pub struct ScopePolicy {
     pub selectors: bool,
     pub retention: Option<u32>,
     pub snapshots: Option<u32>,
+    pub current_only: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct OrdinaryScope {
@@ -174,6 +175,22 @@ pub(super) struct Receipt<'a> {
 }
 impl<'a> Commit<'a> {
     pub async fn begin(session: &'a Session, scope: &'a Scope, cause: &str) -> Result<Self> {
+        let mut commit = Self::locked(session, scope, cause).await?;
+        // Only writers need all current heads for guards and relationship checks.
+        let heads = sqlx::query_as::<_, (String, String)>(
+            "SELECT id, document FROM bpim_wire.heads
+             JOIN bpim_wire.versions USING(scope,id,rev) WHERE scope=$1",
+        )
+        .bind(scope.id)
+        .fetch_all(&mut *commit.tx)
+        .await?;
+        for (id, doc) in heads {
+            commit.heads.insert(id, decode(&doc)?);
+        }
+        Ok(commit)
+    }
+    /// Cut readers use the same per-scope lock without copying the live heads.
+    pub async fn locked(session: &'a Session, scope: &'a Scope, cause: &str) -> Result<Self> {
         let mut tx = session.provider.0.pool.begin().await?;
         sqlx::query("SELECT bpim_wire.acquire($1)")
             .bind(scope.id)
@@ -181,24 +198,23 @@ impl<'a> Commit<'a> {
             .await?;
         // Read after the lock in a separate READ COMMITTED statement. A waiter
         // must validate against the preceding writer's committed heads.
-        let stamp=sqlx::query_scalar("SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')").fetch_one(&mut *tx).await?;
-        let mut heads = BTreeMap::new();
-        for (id,doc) in sqlx::query_as::<_,(String,String)>("SELECT id,document FROM bpim_wire.heads JOIN bpim_wire.versions USING(scope,id,rev) WHERE scope=$1")
-            .bind(scope.id).fetch_all(&mut *tx).await? {
-            heads.insert(id,decode(&doc)?);
-        }
+        let stamp = sqlx::query_scalar(
+                "SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')",
+        ).fetch_one(&mut *tx).await?;
         Ok(Self {
             scope,
             actor: &session.principal,
             marker: Uuid::new_v4(),
             cause: cause.to_owned(),
             stamp,
-            heads,
+            heads: BTreeMap::new(),
             tx,
         })
     }
     pub async fn replay(&mut self, receipt: &Receipt<'_>) -> Result<Option<Value>> {
-        let found=sqlx::query_as::<_,(String,String)>("SELECT fingerprint,reply FROM bpim_wire.receipts WHERE scope=$1 AND actor=$2 AND operation=$3 AND replay_key=$4")
+        let found = sqlx::query_as::<_,(String,String)>(
+                "SELECT fingerprint,reply FROM bpim_wire.receipts WHERE scope=$1 AND actor=$2 AND operation=$3 AND replay_key=$4",
+        )
             .bind(self.scope.id).bind(self.actor).bind(receipt.operation).bind(receipt.key).fetch_optional(&mut *self.tx).await?;
         match found {
             Some((hash, _)) if hash != receipt.fingerprint => Err(Error::Conflict),
@@ -210,6 +226,17 @@ impl<'a> Commit<'a> {
     /// caller's dependency order and becomes the order within a transaction.
     pub async fn publish(
         mut self,
+        changes: &[Value],
+        receipt: Option<&Receipt<'_>>,
+        reply: &Value,
+    ) -> Result<()> {
+        self.stage(changes, receipt, reply).await?;
+        self.tx.commit().await?;
+        Ok(())
+    }
+    /// Keep all import groups and their final receipt inside the same SQL transaction.
+    pub async fn stage(
+        &mut self,
         changes: &[Value],
         receipt: Option<&Receipt<'_>>,
         reply: &Value,
@@ -245,7 +272,6 @@ impl<'a> Commit<'a> {
             .execute(&mut *self.tx)
             .await?;
         }
-        self.tx.commit().await?;
         Ok(())
     }
 }

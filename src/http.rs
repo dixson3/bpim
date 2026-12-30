@@ -81,7 +81,11 @@ async fn context(request: axum::extract::Request, next: axum::middleware::Next) 
         headers.entry("bdp-cause").or_insert_with(|| {
             cause.unwrap_or_else(|| Uuid::new_v4().to_string().parse().unwrap())
         });
-        headers.insert("vary", "Accept, Authorization".parse().unwrap());
+        // Preserve route-specific negotiation (especially the finite feed).
+        // Private point reads also depend on the presented bearer.
+        headers
+            .entry("vary")
+            .or_insert_with(|| "Accept, Authorization".parse().unwrap());
     }
     response
 }

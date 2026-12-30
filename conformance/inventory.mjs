@@ -178,7 +178,7 @@ lines(core).forEach((line, i) => {
     )
     .filter(Boolean);
   if (clauses.length > 1)
-    clauses.forEach((clause, index) =>
+    clauses.forEach((clause, index) => {
       add(
         `${key}/${index + 1}`,
         locator,
@@ -188,8 +188,8 @@ lines(core).forEach((line, i) => {
         clause,
         wire,
         id,
-      ),
-    );
+      );
+    });
   generated.push(text);
 });
 assert.deepEqual(generated, normative);
@@ -228,7 +228,7 @@ for (const [n, text] of rules) {
   assert(line >= 0, `guarantee ${n}`);
   const branches = text.split(/(?<=\.) (?=[A-Z])|; |, and (?=where|under)| — (?=under|never)|, though /);
   if (branches.length > 1)
-    branches.forEach((part, i) =>
+    branches.forEach((part, i) => {
       add(
         `section4/${n}/${i + 1}`,
         `${manual}:${line + 1}`,
@@ -237,8 +237,8 @@ for (const [n, text] of rules) {
         `${reason} (section4/${n})`,
         part,
         observation,
-      ),
-    );
+      );
+    });
   add(
     `section4/${n}`,
     `${manual}:${line + 1}`,
@@ -540,7 +540,10 @@ for (const [i, c] of cases.entries()) {
   const covered = row.verdict === 'pass' ? row.claimed.length : 0;
   if (row.state === 'candidate') assert(row.requests.length && results.identified[c.variant]);
   if (row.state === 'failed') assert(row.requests.length, `missing response for ${c.label}`);
-  if (profile === 'bounded') assert.notEqual(row.state, 'candidate');
+  if (profile === 'bounded' && row.state === 'candidate') {
+    assert.equal(c.variant, 'ordinary');
+    assert(results.identified.ordinary);
+  }
   if (row.state !== 'candidate') assert.deepEqual(row.witnessed, []);
   assert(Object.hasOwn(results.fixtures, profile));
   if (row.state === 'static') assert(!covered && !row.requests.length);

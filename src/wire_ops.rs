@@ -38,7 +38,7 @@ fn proposed_id(input: &Value) -> Checked<String> {
 pub(super) fn core_authority(authority: &Value) -> bool {
     authority["scope"] == "uri" && authority["id"] == CORE_DOCUMENT
 }
-fn absolute(scope: &Scope, v: &mut Value) -> Checked<()> {
+pub(super) fn absolute(scope: &Scope, v: &mut Value) -> Checked<()> {
     fields(v, &["scope", "id", "rev"])?;
     if let Some(rev) = v.get("rev") {
         string(rev)?;
@@ -80,10 +80,10 @@ fn absolute(scope: &Scope, v: &mut Value) -> Checked<()> {
     }
     Ok(())
 }
-fn reserved(id: &str) -> bool {
+pub(super) fn reserved(id: &str) -> bool {
     matches!(id.split('/').next(), Some("sys" | "bdp"))
 }
-fn validate_type(rep: &Value) -> Checked<()> {
+pub(super) fn validate_type(rep: &Value) -> Checked<()> {
     let kind = string(&rep["type"])?;
     validate_name(kind)?;
     if kind.contains(['%', '?', '#', '\\']) || kind.chars().any(char::is_whitespace) {
@@ -145,7 +145,7 @@ fn local_endpoint<'a>(scope: &Scope, reference: &'a Value) -> Checked<Option<&'a
     validate_name(name)?;
     Ok(Some(name))
 }
-fn validate_edges(scope: &Scope, heads: &Heads, rep: &Value) -> Checked<()> {
+pub(super) fn validate_edges(scope: &Scope, heads: &Heads, rep: &Value) -> Checked<()> {
     if edge_type(rep) {
         for endpoint in ["source", "target"] {
             let key = local_endpoint(scope, &rep["body"][endpoint])?;
@@ -158,7 +158,7 @@ fn validate_edges(scope: &Scope, heads: &Heads, rep: &Value) -> Checked<()> {
     }
     Ok(())
 }
-fn dependents(scope: &Scope, heads: &Heads, root: &str) -> Checked<Vec<String>> {
+pub(super) fn dependents(scope: &Scope, heads: &Heads, root: &str) -> Checked<Vec<String>> {
     let mut reverse: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (key, rep) in heads.iter().filter(|(_, rep)| cascading(rep)) {
         for side in ["source", "target"] {
@@ -251,12 +251,15 @@ pub(super) fn version(tx: &Commit<'_>, id: &str, mut next: Value, caller: &Value
         provenance["previousRevision"] = previous["id"]["rev"].clone();
     }
     next["id"] = json!({"id":id,"rev":Uuid::new_v4()});
+    if next.get("metadata").is_none() {
+        next["metadata"] = json!({});
+    }
     next["storageClass"] = json!("durable");
     next["createdAt"] = before.map_or_else(|| json!(tx.stamp), |old| old["createdAt"].clone());
     next["provenance"] = provenance;
     next
 }
-fn tombstone(tx: &Commit<'_>, id: &str, caller: &Value) -> Value {
+pub(super) fn tombstone(tx: &Commit<'_>, id: &str, caller: &Value) -> Value {
     let mut state = authored(&tx.heads[id]);
     state["body"] = Value::Null;
     state["retired"] = Value::Bool(true);
@@ -320,7 +323,10 @@ fn proposed(input: &Value) -> Checked<String> {
 fn revision_tag(value: &str) -> Checked<&str> {
     // The pin's Rust client sends the opaque token directly. Preserve the
     // single-token binding alongside D.3's strong quoted form. Reject weak
-    // validators, wildcard, lists and all partial or ambiguous forms.
+    // validators, lists and all partial or ambiguous forms. A wildcard asserts existence.
+    if value == "*" {
+        return Ok(value);
+    }
     if value.starts_with('"') && value.ends_with('"') && value.len() > 2 {
         let token = &value[1..value.len() - 1];
         if !token.contains(['"', ' ']) {
@@ -387,7 +393,7 @@ impl Request<'_> {
         }
         if let Some(validator) = one(self.headers, "if-match")? {
             let rev = revision_tag(validator)?;
-            if previous.is_none_or(|r| r["id"]["rev"] != rev) {
+            if previous.is_none_or(|r| rev != "*" && r["id"]["rev"] != rev) {
                 return Err(Fault(412, "revision-mismatch"));
             }
         }
@@ -564,12 +570,9 @@ pub(super) async fn write(
             DENIED
         });
     }
-    let digest = fingerprint(&json!([
-        payload,
-        caller,
-        one(request.headers, "bdp-cause")?,
-        one(request.headers, "bdp-metadata")?
-    ]));
+    // The opaque key alone identifies a create within the actor's scope.
+    // A retry with a different proposal must return the original pin.
+    let digest = fingerprint(&json!(key));
     let receipt = key.map(|key| Receipt {
         key,
         operation: "create",

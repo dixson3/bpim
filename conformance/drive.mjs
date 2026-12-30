@@ -20,12 +20,11 @@ assert.equal(
   4,
 );
 const gate = read('.h/executable').trim();
-// The baseline provisions isolated Casefile variants. Until the native provider can
-// establish these policies, the corresponding observations cannot qualify them.
+// Gate and kit subjects are allocated through the public ordinary scope API.
 const fixtures = {
-  ordinary: 'private durable issue scope with history bounds reserved for the history task',
+  ordinary: 'current-state restore, two effects and two active snapshots per caller',
   restricted: 'isolated ordinary scope, caller identity proposals and guards disabled',
-  bounded: 'history and two-entry snapshots pending the history task',
+  bounded: 'ordinary scope with retention and snapshot capacity both set to two',
   reader: 'read-only ordinary scope with point selectors',
   writer: 'fresh ordinary scope for Issue writes',
 };
@@ -62,8 +61,8 @@ function observation(routes, verb, relative, status) {
         : (specific?.[0] ?? 'unmatched');
   return `${verb} ${operation} ${status}`;
 }
-function runGate(ordinary, restricted) {
-  const result = child(gate, ['--exact', 'tier1_gate', '--nocapture'], { ordinary, restricted });
+function runGate(ordinary, restricted, registrations = cases, focus = process.env.GATE_CASE) {
+  const result = child(gate, ['--exact', 'tier1_gate', '--nocapture'], { ordinary, restricted, GATE_CASE: focus ?? '' });
   assert.equal(result.status, 0, 'gate did not finish');
   assert.equal(
     result.stdout.split('\n').filter((line) => line.startsWith('test result: ok. 1 passed')).length,
@@ -79,13 +78,13 @@ function runGate(ordinary, restricted) {
     if (tag === 'ROUTE') routes.push(fields);
     if (tag === 'BEGIN') {
       assert(!current);
-      const registration = cases[rows.length];
+      const registration = registrations[rows.length];
       assert.equal(fields[0], registration.label);
       current = { case: fields[0], requests: [] };
     }
     if (tag === 'WIRE') {
       const [verb, path, status] = fields;
-      const base = new URL(cases[rows.length].variant === 'restricted' ? restricted : ordinary);
+      const base = new URL(registrations[rows.length].variant === 'restricted' ? restricted : ordinary);
       assert(path.startsWith(base.pathname));
       const relative = '/' + path.slice(base.pathname.length);
       current.requests.push(observation(routes, verb, relative, status));
@@ -100,9 +99,27 @@ function runGate(ordinary, restricted) {
       current = undefined;
     }
   }
-  assert.equal(rows.length, cases.length);
+  assert.equal(rows.length, registrations.length);
   assert(!current);
   return { rows, inventory, routes };
+}
+// Retain the registered order. Shared direct cases keep the upstream seeds.
+// Import cases each own their whole source export, including the end count.
+function runIsolated(subjects) {
+  const rows = [];
+  let surface;
+  let next = 0;
+  for (const registration of cases) {
+    const address = registration.label.startsWith('import') ? subjects[next++] : process.env.ordinary;
+    const run = runGate(address, process.env.restricted, [registration], registration.label);
+    if (surface) {
+      assert.deepEqual(run.routes, surface.routes);
+      assert.deepEqual(run.inventory, surface.inventory);
+    } else surface = run;
+    rows.push(...run.rows);
+  }
+  assert.equal(next,subjects.length);
+  return { rows, inventory: surface.inventory, routes: surface.routes };
 }
 async function discovery(scope) {
   try {
@@ -215,8 +232,17 @@ for (const [name, url] of [
 const identified = {};
 for (const variant of ['ordinary', 'restricted', 'reader', 'writer'])
   identified[variant] = await discovery(process.env[variant]);
+const subjects = JSON.parse(process.env.BPIM_GATE_SCOPES);
+assert.equal(subjects.length, cases.filter(({ label }) => label.startsWith('import')).length);
+assert.equal(new Set([...subjects,process.env.ordinary,process.env.restricted,process.env.reader,process.env.writer]).size,subjects.length+4);
+for (const address of subjects) {
+  const endpoint = new URL(address);
+  assert.equal(endpoint.origin, new URL(process.env.ordinary).origin);
+  assert(/^\/scopes\/[0-9a-f-]{36}\/$/.test(endpoint.pathname));
+  assert(await discovery(address));
+}
 const offset = read('.h/observations').length;
-const { rows, inventory, routes } = runGate(process.env.ordinary, process.env.restricted);
+const { rows, inventory, routes } = runIsolated(subjects);
 if (!process.env.GATE_CASE) assert(rows.some((row) => row.requests.length));
 const received = read('.h/observations')
   .slice(offset)
@@ -237,7 +263,7 @@ for (const [i, row] of rows.entries()) {
   } else if (row.verdict === 'fail') row.state = 'failed';
   else if (
     !identified[cases[i].variant] ||
-    cases[i].fixture === 'bounded' ||
+    (cases[i].fixture === 'bounded' && (cases[i].variant !== 'ordinary' || !identified.ordinary)) ||
     !row.requests.some((req) => !req.includes(' capabilities '))
   )
     row.state = 'unverified';

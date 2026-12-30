@@ -23,6 +23,7 @@ include = [
     "/docs/issue-4-retire.md",
     "/docs/issue-4-restore.md",
     "/tests/*.rs",
+    "/tests/history/*.rs",
     "/tests/support/*.rs",
 ]
 authors = ["James Dixson <dixson3@gmail.com>"]

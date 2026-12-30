@@ -52,6 +52,19 @@ For example, `{"readers":["observer"],"writers":["editor"]}` grants observer rea
 
 A policy can disable mutations with `read_only`, enable point-read selectors with `selectors`, or disable proposed IDs and write guards with `restricted`. IDs are permanent. Create replay keys persist per scope, principal and operation for the life of the scope. The scope stores durable generic records. Case workflow commands and grants apply to the native case authority.
 
+## Read and move ordinary scope history
+
+Set `base` to the canonical ordinary address above, with the final slash. The optional positive `snapshots` allocation setting bounds active page cuts per caller (default 256). The optional positive `retention` bounds the visible event tail in number of resource effects. Unset retention keeps the complete feed. Set `current_only` to refuse history restore. The service keeps immutable revisions for pinned reads, including after retirement.
+
+```sh
+curl --fail-with-body -H "Authorization: Bearer $BPIM_TOKEN" "${base}-/enumerate?limit=25"
+curl --fail-with-body -H "Authorization: Bearer $BPIM_TOKEN" "${base}-/export?revisions=true" -o history.jsonl
+curl --fail-with-body -H "Authorization: Bearer $BPIM_TOKEN" -H 'Content-Type: application/jsonl' \
+  --data-binary @history.jsonl "${destination}-/import?strategy=history-restore"
+```
+
+Use an independent writable ordinary address for `destination`. Inspect the returned results and conflict tallies even on HTTP 200. An unfiltered export without `revisions` carries live durable heads. Resume a cut export with the returned `BDP-Cursor` as `after` until the count frame arrives. To catch up after that backup, pass its opening `changeOrdinal` as `after` to `-/changes`. For pages and recovery examples see the [history and transfer guide](docs/native-history.md).
+
 ## Operating guide
 
 - [Install, embed, authenticate and run the workflow examples](docs/native-provider.md)

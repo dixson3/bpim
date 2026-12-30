@@ -15,7 +15,7 @@ See [resource evidence](RESOURCES.md) for the ordinary scope fixture, actual tes
 
 ## History
 
-Rerun `conformance/run --case 'page envelope + walk'` and `conformance/run --case 'changes + negotiation'` after resource writes work. Inspect the original assertions in `.h/original-gate.rs`. They exercise two retained commits, snapshot eviction after two newer walks, invalid versus expired cursors and resume semantics. Provision the bounded model through native settings. Preserve the use of one ordinary scope for the sequential gate, including commits from earlier cases. Add independent replay, concurrent snapshot, restart and transfer checks and connect them to the `section4/`, `op/`, `binding/` and `core/` evidence keys. Keep storage inspection alongside wire evidence where the matrix calls for it.
+[History evidence](HISTORY.md) covers the paging, transfer and feed tests, the framed-load fixtures and the exact remaining gate and profile failures. Use [the matrix join](history.tsv) for native test names. The changes stream offers finite JSONL catch-up. The read-write profile now exits zero. Its grant still depends on assertion-level review at release.
 
 ## Calls
 
