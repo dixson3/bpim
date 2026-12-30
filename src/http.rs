@@ -62,6 +62,7 @@ impl IntoResponse for Error {
 pub fn router(provider: Provider) -> Router {
     Router::new()
         .fallback(handle)
+        .layer(axum::extract::DefaultBodyLimit::max(6 * 1024 * 1024))
         .with_state(provider)
         .layer(axum::middleware::from_fn(context))
 }

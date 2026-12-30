@@ -1,5 +1,7 @@
 # Portable Casefile archive, format 1
 
+> This document records the earlier provider. Use [the native archive guide](native-archive.md) for the current schema, commands and package formats.
+
 The archive provider publishes two immutable profiles from the sealed Casefile cut. Inspection is a self-contained, distributable projection and can be checked without PostgreSQL, a service, credentials or a private key. Resumable is authenticated private material containing the entire source inventory. An integrity result authorizes isolated restore. Retirement additionally requires the independent restore proof defined by the restore and retirement work items.
 
 ## Installation and storage authority

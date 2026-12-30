@@ -11,6 +11,12 @@ async fn main() -> Result<(), Error> {
             .map_err(|_| Error::Invalid)?,
     })
     .await?;
+    if let Ok(root) = env::var("BPIM_ARCHIVE_ROOT") {
+        provider.enable_archive(bpim::archive::Storage::open(
+            std::path::Path::new(&root),
+            std::path::Path::new(&get("BPIM_ARCHIVE_KEY_FILE")?),
+        )?)?;
+    }
     let listener = tokio::net::TcpListener::bind(get("BPIM_BIND")?)
         .await
         .map_err(|_| Error::Unavailable)?;

@@ -13,6 +13,19 @@ struct Args {
 }
 #[derive(clap::Subcommand)]
 enum Command {
+    /// Check a copied inspection directory without the service or database.
+    Inspect {
+        directory: std::path::PathBuf,
+        #[arg(long)]
+        expected_digest: Option<String>,
+    },
+    /// Restore registered bytes from a protected backup using the storage role.
+    RepairBlob {
+        #[arg(long)]
+        request: std::path::PathBuf,
+        #[arg(long)]
+        backup: std::path::PathBuf,
+    },
     Bootstrap,
     Install,
     Create {
@@ -88,6 +101,28 @@ async fn main() -> Result<(), Error> {
         e.exit()
     });
     match command {
+        Command::Inspect {
+            directory,
+            expected_digest,
+        } => {
+            let manifest = bpim::archive::inspect(&directory, expected_digest.as_deref())?;
+            println!(
+                "{}",
+                serde_json::to_string(&manifest).map_err(|_| Error::Invalid)?
+            );
+            return Ok(());
+        }
+        Command::RepairBlob { request, backup } => {
+            let repair: bpim::archive::Repair =
+                serde_json::from_value(arguments(Some(request))?).map_err(|_| Error::Invalid)?;
+            return repair
+                .restore_blob(
+                    &setting("BPIM_DATABASE_URL")?,
+                    std::path::Path::new(&setting("BPIM_ARCHIVE_ROOT")?),
+                    &backup,
+                )
+                .await;
+        }
         Command::Bootstrap => return bootstrap(&setting("BPIM_DATABASE_URL")?).await,
         Command::Install => return install(&setting("BPIM_DATABASE_URL")?).await,
         _ => {}

@@ -1,5 +1,6 @@
 //! Durable case registry and scoped Core reads. The host owns the Tokio runtime.
 #![doc = include_str!("../docs/native-provider.md")]
+pub mod archive;
 pub mod definitions;
 mod http;
 mod workflow;
@@ -49,6 +50,8 @@ impl From<sqlx::Error> for Error {
     fn from(e: sqlx::Error) -> Self {
         if e.as_database_error().and_then(|e| e.code()).as_deref() == Some("BP001") {
             Self::Conflict
+        } else if e.as_database_error().and_then(|e| e.code()).as_deref() == Some("BP002") {
+            Self::Guard("case-immutable")
         } else {
             Self::Unavailable
         }
@@ -124,19 +127,34 @@ async fn check_role(db: &mut PgConnection, role: Option<&str>) -> Result<()> {
     }
     Ok(())
 }
-async fn verify_schema(db: &mut PgConnection, previous: bool) -> Result<()> {
+async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
     let source = include_str!("install.sql")
         .split("$$")
         .nth(1)
         .ok_or(Error::Installation)?;
-    let mut statement = if previous {
+    let mut statement = if version == 1 {
         sqlx::query_scalar(include_str!("verify_v1.sql"))
+    } else if version == 2 {
+        sqlx::query_scalar(include_str!("verify_v2.sql"))
     } else {
         sqlx::query_scalar(include_str!("verify.sql"))
     }
     .bind(source);
-    if !previous {
-        for body in include_str!("workflow.sql").split("$$").skip(1).step_by(2) {
+    if version >= 2 {
+        for (i, body) in include_str!("workflow.sql")
+            .split("$$")
+            .skip(1)
+            .step_by(2)
+            .enumerate()
+        {
+            if i == 1 && version == 3 {
+                continue;
+            }
+            statement = statement.bind(body)
+        }
+    }
+    if version == 3 {
+        for body in include_str!("archive.sql").split("$$").skip(1).step_by(2) {
             statement = statement.bind(body)
         }
     }
@@ -180,12 +198,18 @@ pub async fn install(url: &str) -> Result<()> {
         .await
         .map_err(|_| Error::Installation)?;
     if version == 1 {
-        verify_schema(&mut tx, true).await?;
+        verify_schema(&mut tx, 1).await?;
         sqlx::raw_sql(include_str!("workflow.sql"))
             .execute(&mut *tx)
             .await?;
     }
-    verify_schema(&mut tx, false).await?;
+    if matches!(version, 1 | 2) {
+        verify_schema(&mut tx, 2).await?;
+        sqlx::raw_sql(include_str!("archive.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    verify_schema(&mut tx, 3).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -251,6 +275,9 @@ struct Inner {
     pool: PgPool,
     origin: String,
     credentials: Vec<(String, [u8; 32])>,
+    archive: std::sync::OnceLock<archive::Storage>,
+    // Match complete bearer values even inside arbitrary explicitly released bytes.
+    release_filter: aho_corasick::AhoCorasick,
     humans: HashSet<String>,
 }
 #[derive(Clone)]
@@ -301,7 +328,7 @@ impl Provider {
         {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
-            verify_schema(&mut db, false).await?;
+            verify_schema(&mut db, 3).await?;
             let mismatched = sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS(SELECT FROM bpim.cases
                  WHERE address<>$1 || '/scopes/' || scope || '/')",
@@ -317,6 +344,9 @@ impl Provider {
             pool,
             origin,
             credentials,
+            archive: Default::default(),
+            release_filter: aho_corasick::AhoCorasick::new(secrets.iter())
+                .map_err(|_| Error::Invalid)?,
             humans: config.humans,
         })))
     }

@@ -7,6 +7,7 @@ description = "Embedded PostgreSQL casefile provider, HTTP client and service"
 include = [
     "/src/*.rs",
     "/src/workflow/*.rs",
+    "/src/archive/*.rs",
     "/src/definitions/*.rs",
     "/examples/*.rs",
     "/tests/fixtures/definitions/*.edn",
@@ -29,6 +30,9 @@ jsonschema = {version="0.37", default-features=false}
 tempfile = "3"
 
 [dependencies]
+aho-corasick = "1"
+ring = "0.17"
+rustix = { version = "1", features = ["fs", "process"] }
 toml = { version = "0.9", default-features=false, features=["parse","serde","std"] }
 chrono = {version="0.4",default-features=false,features=["std","serde"]}
 rand = "0.8"
@@ -39,7 +43,7 @@ axum = "0.8"
 tokio = { version = "1", features = ["full"] }
 sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-native-roots", "json"] }
 serde = {version="1", features=["derive"]}
-serde_json = "1"
+serde_json = {version="1",features=["arbitrary_precision"]}
 subtle = "2"
 sha2 = "0.10"
 thiserror = "2"

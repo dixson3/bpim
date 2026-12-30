@@ -49,7 +49,7 @@ Run `cargo test --locked`. The external Rust integration test uses rootless Podm
 
 ## Native workflows
 
-Run `bpim install` as the installer to add workflow support to the previous native registry. Setup checks version 1 before installing version 2 in the same transaction. The server checks version 2 under the app login. Restart with the same origin, credentials and set of human principals.
+Run `bpim install` as the installer to upgrade a native registry. The installer verifies each older layout under its installation lock before applying the workflow and archive migrations. The server checks version 3 under the app login. Restart with the same origin, credentials and set of human principals. See [native sealing and archives](native-archive.md) for storage prerequisites, operations and offline checks.
 
 A registered owner can use `Session::workflow` or `Client::workflow` with a case descriptor, operation, request key and JSON argument object. Supply the operation fields shown in the README. The SDK adds the generation. For example, on a case whose worker login is configured as `example-worker`, use the owner token in `BPIM_TOKEN` and the service origin in `BPIM_BASE_URL`.
 

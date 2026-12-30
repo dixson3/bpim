@@ -1,6 +1,6 @@
 # bpim
 
-The [native Rust provider](docs/native-provider.md) includes a registry, scoped Core reads, an embeddable session API, a client, `bpim` and `bpimd`. Run `cargo test --locked` with Podman and PostgreSQL 16. The workflow and archive sections below describe the reference implementation during the port.
+The [native Rust provider](docs/native-provider.md) includes a registry, scoped Core reads, an embeddable session API, a client, `bpim` and `bpimd`. Run `cargo test --locked` with Podman and PostgreSQL 16. The workflow and archive sections below describe the reference implementation during the port. The [native archive guide](docs/native-archive.md) covers closing and sealing a case, registering or repairing evidence, publishing both profiles and checking a detached inspection copy.
 
 `bpim` is a greenfield prototype for managing Casefiles over the Beads Protocol (BDP) with PostgreSQL. A Casefile records how a team resolved one request, such as a GitHub or Jira story. It keeps successive plan revisions, worker attempts, decisions and evidence together. The runnable prototype creates, discovers and reopens authorized Casefiles, then supports revision-pinned work, worker claims with durable replay, heartbeat and handoff, exactly-once accepted completion and human-gated plan amendments. [First milestone](https://github.com/dixson3/bpim/issues/1) · [Execution milestone](https://github.com/dixson3/bpim/issues/2)
 

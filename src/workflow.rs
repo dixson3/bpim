@@ -375,7 +375,11 @@ impl Work<'_> {
 }
 type Tx<'a> = Transaction<'a, sqlx::Postgres>;
 impl Session {
-    async fn descriptor(&self, tx: &mut Tx<'_>, id: &CaseId) -> Result<(Case, String, bool, bool)> {
+    pub(crate) async fn descriptor(
+        &self,
+        tx: &mut Tx<'_>,
+        id: &CaseId,
+    ) -> Result<(Case, String, bool, bool)> {
         let case_id = id.0.to_string();
         let sql = format!(
             "SELECT a.*, c.owner_id=$1 AS owner,EXISTS(SELECT FROM bpim.workers WHERE case_id=c.id AND principal=$1) AS member FROM ({VISIBLE}) a JOIN bpim.cases c USING(id) WHERE a.id=$3"
@@ -468,7 +472,7 @@ impl Session {
             now: DateTime::from_timestamp_micros(micros).ok_or(Error::Installation)?,
         })
     }
-    async fn locked(&self, id: &CaseId) -> Result<Tx<'static>> {
+    pub(crate) async fn locked(&self, id: &CaseId) -> Result<Tx<'static>> {
         let mut tx = self.provider.0.pool.begin().await?;
         sqlx::query("SELECT bpim.lock_case($1)")
             .bind(id.0.to_string())
@@ -534,17 +538,31 @@ impl Session {
     ) -> Result<Value> {
         commands::validate_key(key)?;
         let mut tx = self.locked(&case.id).await?;
+        if crate::archive::handles(operation) {
+            return self
+                .archive_operation(tx, case, operation, key, arguments)
+                .await;
+        }
         let mut work = self.load_work(&mut tx, &case.id, false).await?;
         require(work.case.generation == case.generation, "stale-generation")?;
         require(
             work.case.state == "active"
                 || (work.case.state == "closed"
-                    && operation == "complete"
-                    && arguments["submission"]["amendment"].is_null()),
+                    && ((operation == "put-revision" && arguments["kind"] == "input")
+                        || (operation == "complete"
+                            && arguments["submission"]["amendment"].is_null()))),
             "case-immutable",
         )?;
         let mut args = commands::normalize(operation, arguments, &work.case.address)?;
         work.authorize(operation, &args)?;
+        if operation == "put-revision"
+            && work
+                .heads
+                .get(string(&args["id"])?)
+                .is_some_and(|h| h.kind == "bpim/tombstone")
+        {
+            return Err(Error::Guard("retired-identity"));
+        }
         let id = case.id.0.to_string();
         let generation = case.generation;
         if let Some(token) = args.get("token") {

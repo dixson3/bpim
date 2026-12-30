@@ -1,5 +1,7 @@
 # Casefile closure and provider cut
 
+> This document records the earlier provider. Use [the native archive guide](native-archive.md) for the current schema, commands and package formats.
+
 ## Installation and authority
 
 `bpim-migrate` takes `BPIM_MIGRATION_DATABASE_URL`. It installs the versioned schema under one PostgreSQL transaction and advisory installation lock. Schema version 1 reproduces the additive historical schema, including exact head-to-revision backfill for issue 1. Version 2 installs the lifecycle, counter, journal, archive admission and runtime privileges. Version 3 installs the archive catalog and its guarded controls, and grants the storage operator read-only source access. Version 4 adds the confined isolated import and independent restore-verification roles, replay-only state, inert historical lease facts and activation. Version 5 installs the durable retirement intent, confined conditional purge and physical cleanup acknowledgment. The migration ledger is `bpim_registry.migration`. The migration refuses gaps and future versions. On startup `bpim-service` checks the installed version and the runtime role. It performs no DDL or historical backfill.

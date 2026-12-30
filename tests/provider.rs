@@ -215,7 +215,7 @@ async fn lifecycle() {
         ),
         (
             "UPDATE bpim.version SET version=99",
-            "UPDATE bpim.version SET version=2",
+            "UPDATE bpim.version SET version=3",
         ),
         (
             "ALTER ROLE bpim_app CREATEDB",
