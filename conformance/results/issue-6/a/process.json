@@ -1,0 +1,11 @@
+{
+  "absentDatabaseRejected": true,
+  "oldListenerGone": true,
+  "postgres": "16.16",
+  "postgresReadback": true,
+  "realExecutable": true,
+  "reaped": true,
+  "restarted": true,
+  "role": "bpim_app",
+  "samePin": true
+}

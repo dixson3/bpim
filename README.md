@@ -83,6 +83,8 @@ Follow [the call guide](docs/native-calls.md) to reflect the installed catalog, 
 
 Run `scripts/check` from a clean checkout with Rustfmt, Clippy, Git, Bash, tar, rootless Podman, the test image and Cargo dependencies available. It checks the locked workspace, packages the distribution, installs the binaries under a temporary prefix and compiles an independent Rust consumer against the extracted crate. It runs the installed programs outside the checkout with an empty executable search directory. Failed checks and leftover test containers fail the command. The check reports elapsed times and byte counts on stdout.
 
+Run `scripts/check --qualification` for the installed BDP wire assessment. [Reproduce the checks](conformance/QUALIFICATION.md) or inspect the [two-run report](conformance/results/issue-6/README.md). Both upstream profiles and the direct gate passed on the recorded build. **Full BDP qualification remains withheld** while required assertions and profile conditions await review. The distribution check alone gives no wire verdict.
+
 ## Protocol and license
 
 The vendored [Core OpenAPI document](src/bpim/baseline/core.openapi.json) and [upstream license](src/bpim/baseline/LICENSE) accompany the crate. Case discovery, workflow, archive and operator operations are provider extensions. Historical design reports and the earlier implementation remain in the repository history. Copyright James Dixson. Distributed under the [MIT license](LICENSE).
