@@ -35,6 +35,21 @@ fn secure(p: &Path, data: &[u8]) {
     fs::write(p, data).unwrap();
     fs::set_permissions(p, fs::Permissions::from_mode(0o600)).unwrap();
 }
+fn copy_protected(source: &Path, destination: &Path) {
+    for entry in fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        let target = destination.join(entry.file_name());
+        let kind = entry.file_type().unwrap();
+        if kind.is_dir() {
+            fs::create_dir(&target).unwrap();
+            fs::set_permissions(&target, entry.metadata().unwrap().permissions()).unwrap();
+            copy_protected(&entry.path(), &target);
+        } else {
+            assert!(kind.is_file());
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
 const BASE: &str = "http://localhost:49174";
 const OWNER: &str = "owner-key";
 struct Fixture {
@@ -113,7 +128,21 @@ impl Fixture {
             .workflow(&src.case, "invoke-definition", "call-first", invoke.clone())
             .await
             .unwrap();
-        let replay = json!({"approve":decide,"approval":reviewed,"complete":args,"result":ack,"call":invoke,"response":called,"formula":formula,"grant":revision});
+        let mut second = invoke.clone();
+        second["bindings"]["repo"] = json!("mirror");
+        let repeated = src
+            .session
+            .workflow(
+                &src.case,
+                "invoke-definition",
+                "call-second",
+                second.clone(),
+            )
+            .await
+            .unwrap();
+        assert_ne!(called["run"], repeated["run"]);
+        assert_eq!(called["template"], repeated["template"]);
+        let replay = json!({"second":second,"repeated":repeated,"approve":decide,"approval":reviewed,"complete":args,"result":ack,"call":invoke,"response":called,"formula":formula,"grant":revision});
 
         let task = src.create("assignment", &plan).await;
         let claim = json!({"occurrence":task,"duration_seconds":90});
@@ -362,13 +391,21 @@ async fn receipt_matrix_rotates_credentials_and_stays_read_only_after_source_shu
     let attachment = f.registered.clone();
     let Fixture {
         src,
-        store: _backup,
-        key,
-        bundle,
+        store,
+        key: original_key,
+        bundle: original_bundle,
         ..
     } = f;
-    src.stop().await; // The disposable source server and cluster are gone at admission.
-    import_package(&dst.operator, &bundle, &key, dst.home.path(), &dst.request)
+    let transport = directory();
+    let secrets = directory();
+    let key = secrets.path().join("archive.key");
+    secure(&key, &fs::read(original_key).unwrap());
+    let bundle = transport.path();
+    copy_protected(&original_bundle, bundle);
+    src.stop().await;
+    store.close().unwrap();
+    assert!(!original_bundle.exists());
+    import_package(&dst.operator, bundle, &key, dst.home.path(), &dst.request)
         .await
         .unwrap();
     let mut changed = Setup::config(&dst.app, BASE);
@@ -497,6 +534,22 @@ async fn receipt_matrix_rotates_credentials_and_stays_read_only_after_source_shu
                 .unwrap(),
             receipt["response"]
         );
+        let mut second = receipt["second"].clone();
+        second["definition"]["scope"] = json!(origin);
+        second["plan"]["scope"] = json!(origin);
+        assert_eq!(
+            owner
+                .workflow(&visible, "invoke-definition", "call-second", second.clone())
+                .await
+                .unwrap(),
+            receipt["repeated"]
+        );
+        assert!(
+            owner
+                .workflow(&visible, "invoke-definition", "call-first", second)
+                .await
+                .is_err()
+        );
         let equivalent = json!({"kind":"plan","id":"plan","body":{"formula_pins":[typed["definition"]],"fixture_origin":source}});
         let request_key:String=sqlx::query_scalar("SELECT key FROM bpim.receipts WHERE operation='put-revision' AND args->'body' ? 'formula_pins' LIMIT 1").fetch_one(&mut dst.admin).await.unwrap();
         owner
@@ -544,6 +597,19 @@ async fn receipt_matrix_rotates_credentials_and_stays_read_only_after_source_shu
             .unwrap(),
         grant
     );
+    for (key, args, result) in [
+        ("call-first", "call", "response"),
+        ("call-second", "second", "repeated"),
+    ] {
+        assert_eq!(
+            owner
+                .workflow(&visible, "invoke-definition", key, receipt[args].clone())
+                .await
+                .unwrap(),
+            receipt[result]
+        );
+    }
+    assert_eq!(db_inventory(&mut dst.admin, &visible).await, before);
     let activated = owner
         .activate(
             &visible,
@@ -1125,7 +1191,32 @@ async fn verifier_rejects_false_equivalence_and_keeps_failure_local() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 5)]
 async fn proof_commit_holds_destination_fence_and_activation_is_atomic() {
-    let f = Fixture::start().await;
+    let mut f = Fixture::start().await;
+    let neighbor = f
+        .src
+        .session
+        .provision(Provision {
+            key: "neighbor".into(),
+            title: "Independent".into(),
+        })
+        .await
+        .unwrap();
+    let bytes = b"missing from source after shutdown";
+    let same = f
+        .src
+        .session
+        .register_blob(&neighbor, "same", bytes)
+        .await
+        .unwrap();
+    assert_eq!(same.digest, f.registered.digest);
+    let scope: String = sqlx::query_scalar("SELECT scope FROM bpim.cases WHERE id=$1")
+        .bind(neighbor.id.0.to_string())
+        .fetch_one(&mut f.src.admin)
+        .await
+        .unwrap();
+    let member = f.store.path().join("blobs").join(scope).join(&same.digest);
+    let neighbor_before = db_inventory(&mut f.src.admin, &neighbor).await;
+    assert_eq!(fs::read(&member).unwrap(), bytes);
     let mut t = Target::new(&f.ticket).await;
     t.copy(&f).await.unwrap();
     let service = t.reopen(&f.key).await;
@@ -1197,6 +1288,9 @@ async fn proof_commit_holds_destination_fence_and_activation_is_atomic() {
     let mut held = PgConnection::connect(&f.src.app.replace("bpim_app", "postgres"))
         .await
         .unwrap();
+    let mut monitor_source = PgConnection::connect(&f.src.app.replace("bpim_app", "postgres"))
+        .await
+        .unwrap();
     let mut hold = held.begin().await.unwrap();
     sqlx::query("LOCK TABLE bpim.restore_proofs IN SHARE MODE")
         .execute(&mut *hold)
@@ -1224,6 +1318,16 @@ async fn proof_commit_holds_destination_fence_and_activation_is_atomic() {
                     .await
                     .unwrap(),
                 0
+            );
+            // The source case row must still be fenced while proof publication waits.
+            let conflict = sqlx::query("SELECT id FROM bpim.cases WHERE id=$1 FOR UPDATE NOWAIT")
+                .bind(f.src.case.id.0.to_string())
+                .execute(&mut monitor_source)
+                .await
+                .unwrap_err();
+            assert_eq!(
+                conflict.as_database_error().unwrap().code().as_deref(),
+                Some("55P03")
             );
             let other = f.src.session.provision(Provision {
                 key: "parallel-case".into(),
@@ -1261,6 +1365,11 @@ async fn proof_commit_holds_destination_fence_and_activation_is_atomic() {
     assert!(t.copy(&f).await.is_err());
     assert!(t.verify(&f).await.is_err());
     assert_eq!(record_count(&mut held, "restore_proofs").await, 1);
+    assert_eq!(
+        db_inventory(&mut f.src.admin, &neighbor).await,
+        neighbor_before
+    );
+    assert_eq!(fs::read(member).unwrap(), bytes);
     service.close().await;
     f.stop().await;
 }

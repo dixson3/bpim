@@ -9,9 +9,18 @@ pub struct Cluster {
 }
 impl Drop for Cluster {
     fn drop(&mut self) {
-        let _ = Command::new("podman")
-            .args(["rm", "-f", &self.name])
-            .output();
+        match Command::new("podman")
+            .args(["rm", "--ignore", "--volumes", "-f", &self.name])
+            .output()
+        {
+            Ok(output) if output.status.success() => {}
+            Ok(output) => eprintln!(
+                "cleanup {} failed: {}",
+                self.name,
+                String::from_utf8_lossy(&output.stderr)
+            ),
+            Err(error) => eprintln!("cleanup {} failed: {error}", self.name),
+        }
     }
 }
 impl Cluster {
@@ -31,6 +40,8 @@ impl Cluster {
                     "run",
                     "--rm",
                     "--network=none",
+                    "--label",
+                    &format!("bpim.test.pid={}", std::process::id()),
                     "-d",
                     "--name",
                     &cluster.name,

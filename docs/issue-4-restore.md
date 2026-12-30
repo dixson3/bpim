@@ -2,6 +2,16 @@
 
 Restore installs one sealed source cut into a separately provisioned, empty PostgreSQL provider. The original resource, revision, occurrence, attempt, decision, invocation and scope identities are preserved. The destination receives an explicit installation identity and service origin. It begins in `replay-only` at source generation `g`, with no active leases. Source C, the source routing address and both profile digests are preserved in the destination's restore provenance. The original source remains sealed.
 
+## Native Rust operator procedure
+
+Use `bpim_importer` on the empty destination for installation. Save the owner-verified source ticket and obtain the destination installation UUID with `BPIM_IMPORT_DATABASE_URL` set to the importer DSN and `bpim destination-id`. Prepare a protected JSON request containing `ticket` and `destination`. Set `destination.installation` to that UUID, `destination.origin` to the new service origin and `destination.authority` to the independently checked original owner, workers and historical humans from the ticket. The installer provisions the schema before import. Keep operator credentials out of the service process.
+
+Copy the complete package to a 0700 transport directory, preserving the modes of `inspection/` and `private/`. Copy the 0600 key to a separate 0700 directory. With the source offline, set `BPIM_ARCHIVE_KEY_FILE` to the copied key and `BPIM_ARCHIVE_ROOT` to the empty destination root. Run `bpim import-case --request /protected/request.json --package /protected/transport`. An interrupted installation can retry with the same request and storage. Keep the destination in replay-only mode while collecting proof.
+
+For retirement verification, reconnect both installations as `bpim_verifier` using `BPIM_VERIFY_SOURCE_URL` and `BPIM_VERIFY_DESTINATION_URL`. Set `BPIM_ARCHIVE_ROOT` to the original source root, `BPIM_RESTORE_ROOT` to the destination root and `BPIM_ARCHIVE_KEY_FILE` to the protected key. Run `bpim verify-restore --request /protected/request.json`. The verifier compares the sealed history, package and installed facts and bytes under both case locks. It commits the proof at source before releasing the destination lock. The owner separately activates the destination with the pinned cut and private digest. Activation ends eligibility for a fresh replay-only comparison.
+
+`tests/restore.rs` exercises disconnected admission, historical worker and frozen human replay, operator confinement, concurrent imports, proof rollback and activation. `tests/archive.rs` covers authenticated malformed packages and same-digest isolation. The original operator examples below describe the earlier implementation.
+
 ## Authority and installation
 
 Migration 4 adds the provider installation identity, replay-only lifecycle state, restore provenance, inert historical lease facts, activation receipt, and source restore-verification progress. `scripts/postgres start` provisions confined `bpim_import` and `bpim_verifier` logins in addition to the existing bootstrap, migration, runtime and storage-operator identities. An existing deployment must provision those roles before running the explicit migration. The normal `bpim-service` still receives the `bpim_app` runtime DSN only.
