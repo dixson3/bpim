@@ -23,11 +23,11 @@ const gate = read('.h/executable').trim();
 // The baseline provisions isolated Casefile variants. Until the native provider can
 // establish these policies, the corresponding observations cannot qualify them.
 const fixtures = {
-  ordinary: 'Casefile; ordinary Issue writes unavailable',
-  restricted: 'Casefile; guard restrictions unavailable',
-  bounded: 'Casefile; two retained changes and two live snapshots unavailable',
-  reader: 'fresh Casefile; read probes only',
-  writer: 'fresh Casefile; Issue type unavailable',
+  ordinary: 'private durable issue scope with history bounds reserved for the history task',
+  restricted: 'isolated ordinary scope, caller identity proposals and guards disabled',
+  bounded: 'history and two-entry snapshots pending the history task',
+  reader: 'read-only ordinary scope with point selectors',
+  writer: 'fresh ordinary scope for Issue writes',
 };
 const profiles = {
   'read-only': { scope: 'reader', flags: ['--allow-refusal-probes'], ids: rowIds },
@@ -177,7 +177,7 @@ const wrong = new URL('/scopes/absent/', process.env.ordinary).href;
 const controls = [];
 // A provider-owned resource checked independently by the typed Rust client before
 // this process starts also establishes a positive authenticated HTTP control.
-const known = new URL('casefile', process.env.ordinary);
+const known = new URL('casefile', process.env.protected);
 const auth = { Authorization: `Bearer ${process.env.BPIM_SECRET}` };
 const positive = await fetch(known, { headers: auth, redirect: 'error' });
 assert.equal(positive.status, 200);
@@ -237,7 +237,7 @@ for (const [i, row] of rows.entries()) {
   } else if (row.verdict === 'fail') row.state = 'failed';
   else if (
     !identified[cases[i].variant] ||
-    cases[i].fixture !== 'ordinary' ||
+    cases[i].fixture === 'bounded' ||
     !row.requests.some((req) => !req.includes(' capabilities '))
   )
     row.state = 'unverified';

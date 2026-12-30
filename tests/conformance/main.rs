@@ -18,7 +18,7 @@ async fn upstream() {
         database_url: cluster.url("bpim_app"),
         origin,
         credentials: [("alice".into(), token.clone())].into(),
-        humans: Default::default(),
+        humans: [("alice".into())].into(),
     })
     .await
     .unwrap();
@@ -54,16 +54,29 @@ async fn upstream() {
     driver
         .arg("conformance/drive.mjs")
         .env("BPIM_SECRET", token);
+    let protected = alice
+        .provision(Provision {
+            key: "protected".into(),
+            title: "Protected case".into(),
+        })
+        .await
+        .unwrap();
+    client
+        .show(&protected.address, "casefile", None)
+        .await
+        .unwrap();
+    driver.env("protected", protected.address);
     for variant in ["ordinary", "restricted", "reader", "writer"] {
-        let case = alice
-            .provision(Provision {
-                key: variant.into(),
-                title: format!("Conformance {variant}"),
-            })
-            .await
-            .unwrap();
-        client.show(&case.address, "casefile", None).await.unwrap();
-        driver.env(variant, case.address);
+        let policy = ScopePolicy {
+            restricted: variant == "restricted",
+            read_only: variant == "reader",
+            selectors: variant == "reader",
+            retention: (variant == "ordinary").then_some(2),
+            snapshots: (variant == "ordinary").then_some(2),
+            ..Default::default()
+        };
+        let scope = alice.provision_scope(variant, policy).await.unwrap();
+        driver.env(variant, scope.address);
     }
     let status = driver.status().unwrap();
     server.abort();

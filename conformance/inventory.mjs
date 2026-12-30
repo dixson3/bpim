@@ -540,7 +540,7 @@ for (const [i, c] of cases.entries()) {
   const covered = row.verdict === 'pass' ? row.claimed.length : 0;
   if (row.state === 'candidate') assert(row.requests.length && results.identified[c.variant]);
   if (row.state === 'failed') assert(row.requests.length, `missing response for ${c.label}`);
-  if (profile !== 'ordinary') assert.notEqual(row.state, 'candidate');
+  if (profile === 'bounded') assert.notEqual(row.state, 'candidate');
   if (row.state !== 'candidate') assert.deepEqual(row.witnessed, []);
   assert(Object.hasOwn(results.fixtures, profile));
   if (row.state === 'static') assert(!covered && !row.requests.length);

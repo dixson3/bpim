@@ -37,6 +37,21 @@ bpim ready "$CASE_ID"
 
 Stop `bpimd` with Ctrl-C. `scripts/postgres stop` deletes that disposable database and its volumes. Keep bearer tokens and operator DSNs in protected process configuration. Avoid shell tracing. JSON data goes on stdin or through `--data-file`, and successful read and workflow results go to stdout. Usage errors exit 2. Rejected operations and connection failures exit 1. Reuse the original request key and body when a reply is lost.
 
+## Ordinary BDP scopes
+
+Run the existing installer with the installer credentials before starting the upgraded daemon. It creates the separate `bpim_wire` schema in the installation transaction. Keep the same advertised origin across restarts. Startup checks the stored addresses, table layout, permissions and commit functions. Use the ordinary application login for serving. Back up the whole PostgreSQL database to preserve ordinary scopes, their revision history and replay receipts. The case archive covers case data only.
+
+With the service running, set `BPIM_BASE_URL` and `BPIM_TOKEN` for a configured human. The default policy grants access to the creator. To add existing principals at allocation, pass a JSON file with their names.
+
+```sh
+bpim create-scope --request-id first-project
+bpim create-scope --request-id shared-project --policy policy.json
+```
+
+For example, `{"readers":["observer"],"writers":["editor"]}` grants observer read access and editor read/write access. Reuse the same key and policy as the same human to recover the address. Changing the policy for an existing key returns a conflict. The native API is `POST /bpim/v1/scopes` with `{"key":"first-project","policy":{}}`. The reply contains `scope` and the canonical `address`. Fetch that address and its `sys/capabilities` resource anonymously. Send the configured bearer credential on protected requests to the configured origin.
+
+A policy can disable mutations with `read_only`, enable point-read selectors with `selectors`, or disable proposed IDs and write guards with `restricted`. IDs are permanent. Create replay keys persist per scope, principal and operation for the life of the scope. The scope stores durable generic records. Case workflow commands and grants apply to the native case authority.
+
 ## Operating guide
 
 - [Install, embed, authenticate and run the workflow examples](docs/native-provider.md)

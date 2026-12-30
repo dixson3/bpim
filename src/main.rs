@@ -52,6 +52,13 @@ enum Command {
     Open {
         case_id: Uuid,
     },
+    /// Allocate an isolated ordinary resource scope as a configured human.
+    CreateScope {
+        #[arg(long)]
+        request_id: String,
+        #[arg(long)]
+        policy: Option<std::path::PathBuf>,
+    },
     Candidates,
     Ready {
         case_id: Uuid,
@@ -185,6 +192,13 @@ async fn main() -> Result<(), Error> {
         .unwrap_or_else(|| "http://127.0.0.1:8000".into());
     let client = Client::new(&base, setting("BPIM_TOKEN")?)?;
     let output = match command {
+        Command::CreateScope { request_id, policy } => {
+            let config = match policy {
+                Some(file) => arguments(Some(file))?,
+                None => bpim::ScopePolicy::default(),
+            };
+            serde_json::to_string(&client.provision_scope(&request_id, config).await?)
+        }
         Command::Candidates => serde_json::to_string(&client.candidates().await?),
         Command::Ready { case_id } => {
             serde_json::to_string(&client.ready(&client.open(&CaseId(case_id)).await?).await?)

@@ -11,9 +11,7 @@ The immutable baseline exercises the native Rust service before the provider cha
 
 ## Resources
 
-Edit `tests/conformance/main.rs` at the provisioning loop. Provision `ordinary` and `writer` as fresh, versioned, permanent-id, durable Issue scopes. `reader` must support the read-only profile including refusals. `restricted` needs its own scope with the guard and proposed-id controls disabled. Configure ordinary retention and cursor capacity for the two bounded probes in history. Keep a separately authenticated protected Casefile for the positive and invalid-token controls in `drive.mjs`. The current typed Casefile read for all four variants belongs only to this baseline. Move that read to the protected fixture as ordinary provisioning changes. Ensure ordinary and restricted authority, resources and credentials come through real provider interfaces. Set the profile validation in `drive.mjs` and `inventory.mjs` from observed advertisements and positive probes. The fixture text and the eligibility guard currently describe missing modes.
-
-Start with `conformance/run --case 'create+get'`. Check for 200 on signpost and capabilities and an observed create and read. Then inspect `.h/results.json` after `conformance/run`. The raw guards and problem cases can be exercised even if typed discovery is down. Keep stale, missing, gone and hidden-resource paths separate. Extend the independent checks with two real actors, a protected Casefile, conditional races, no-change writes and attempted policy bypass. The positive control currently uses the private Casefile read; it earns no primitive credit.
+See [resource evidence](RESOURCES.md) for the ordinary scope fixture, actual test keys, transaction interfaces and outstanding gate cases. The frozen baseline predates this implementation. Run the default qualification for the current provider.
 
 ## History
 

@@ -1,0 +1,25 @@
+# Issue 6 resource evidence and handoff
+
+Run `cargo test --locked --test resources` with the native test prerequisites. Each test provisions an isolated PostgreSQL installation and uses a separate bpimd process and real HTTP requests. [resources.tsv](resources.tsv) joins 149 distinct parent and binding keys from [matrix.tsv](matrix.tsv) to exact test names. For a Core or §4 parent, the numbered child rows share its test references. A reference identifies the exercise of that rule, including negative or conditional behavior. It gives no automatic qualification credit. The evidence for the §4 change floor is the commits, versions and effects tables. The externally visible change stream still needs independent verification.
+
+- `resources::discovery_and_authority_are_scope_local` checks anonymous descriptor and intrinsic discovery, revision validator and conditional read, authentication, read and write grants, hidden resolution and occupied claims, protected case refusal and identical names in different scopes.
+- `resources::wire_lifecycle_and_pins` checks server IDs, pinned reads before and after deletion, exact number equality, JSON Patch and precondition failures, no-op row counts and immutable tombstones.
+- `resources::concurrent_guards_receipts_rollback_and_lost_reply` races distinct HTTP requests, observes a blocked DB lock and unrelated progress, injects a bad second predecessor under the app login, drops an unread committed response and retries after restarting bpimd.
+- `resources::relationships_plan_atomically_and_preserve_lineage` checks dependency restrictions, dangle, dry run, recursive cascade and transaction order with cause and actor read back from SQL.
+- `resources::request_boundary_and_negative_options` checks negative options on the restricted scope, registered problem bodies, the action fence, negotiation, guards and duplicate context headers.
+- `resources::exact_claims_and_canonical_authorities` races two exact claims, checks authority normalization, local scope expansion, reserved paths, PATCH move/copy and protected members.
+- `resources::pinned_types_predicates_and_retired_guards` checks authenticated and supplied principal bases, immutable pinned types, predicate truth and missing fields, payload limits, stale and retired targets.
+
+## Continuing the implementation
+
+The adapter allocates fresh ordinary, restricted, reader and writer scopes through public provisioning. The reader policy enables point selectors. The ordinary fixture records retention and snapshot bounds for the history task. Those settings have no pruning effect in this commit. Keep the original harness baseline frozen.
+
+- History can read ordered commits and effects by scope, ordinal and position. Join the exact version by scope, id and rev. Use the stored reply on replay. Protected case reads still use native membership checks. A scope lookup miss cannot authorize ordinary writes.
+- For calls and import, validate the actor against the scope policy, begin a scope transaction with `Commit::begin`, check `replay` before guard evaluation and pass the final ordered post-images and optional receipt to `publish`. Reuse `wire_ops::version`, the caller validator, `wire_values` and write planning. Expose the private planner to sibling modules when needed. The current implementation loads all heads under the scope lock. Multi-resource planners must resolve references against their proposed final state, deduplicate each identity and preserve the original heads for predecessor validation. Publishing an empty plan can save a receipt without a change record. The direct create replay namespace includes principal, scope and operation. Changed input under an occupied key conflicts.
+- Ordinary durable state is in PostgreSQL. Existing native case archives continue to cover protected cases. Retain the separately staged upstream source and Node pin when comparing runs. Use a fresh default run for release, since controls intentionally feed invalid evidence to the verifier.
+
+## Qualification at resource delivery
+
+The default run exits nonzero. Of 78 registrations, 39 are candidates, 35 failed, three require wire review and one is static. Candidate status records execution only. Reads, create, replacement, patch and deletion now run against ordinary scopes. Read-only exits 2 with 11 passes, 22 inapplicable and one unrun. Read-write exits 1 with one pass and 70 unrun. Its discovery requires enumerate. Both profiles remain ineligible.
+
+History owns enumeration, revisions, changes, export and import. Calls owns operation seeding, call dispatch, the bare revision reply, and signature and stream cases. Surface checks also require those capabilities. Revisit the unverified filtered-enumerate refusal and capability assertions during wire review. Run `conformance/run --controls` and `conformance/run` separately and inspect `.h/results.json` and `.h/states.tsv` for the exact labels and request traces. The current 3,371-row inventory still has 3,292 unresolved rows under the harness rules.
