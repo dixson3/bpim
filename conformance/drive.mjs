@@ -123,7 +123,7 @@ function runIsolated(subjects) {
 }
 async function discovery(scope) {
   try {
-    const options = { redirect: 'error', signal: AbortSignal.timeout(3000) };
+    const options = { headers:{connection:'close'},redirect: 'error', signal: AbortSignal.timeout(3000) };
     const signpost = await fetch(scope, options);
     if (signpost.status !== 200) return false;
     const doc = await signpost.json();
@@ -140,18 +140,16 @@ function runKit(profile, scope, routes) {
   const offset = read('.h/observations').length;
   const { flags, ids } = profiles[profile];
   const args = [
-    '.h/b/scripts/current-provider-kit.mjs',
+    'conformance/kit.mjs',
     '--spec',
     'v0.2',
     '--profile',
     profile,
-    '--scope',
-    scope,
-    '--token-env',
-    'BPIM_SECRET',
+    ...(profile==='read-only' && scope===process.env.reader ? ['--provider',process.cwd()+'/conformance/provider.mjs'] : ['--scope',scope,'--token-env','BPIM_SECRET']),
     ...flags,
   ];
-  const result = child(process.execPath, args);
+  writeFileSync('.h/steps','');
+  const result = child(process.execPath, args, {BPIM_PROFILE_URL:scope});
   const report = JSON.parse(result.stdout);
   assert.equal(result.status, report.exitCode);
   assert([0, 1, 2, 3].includes(report.exitCode));
@@ -166,23 +164,35 @@ function runKit(profile, scope, routes) {
     .split('\n')
     .filter(Boolean)
     .map((line) => observation(routes, ...line.split('\t')));
+  const steps=read('.h/steps').trim().split('\n').filter(Boolean).map(line=>line.split('\t'));
+  let cursor=offset;
+  const spans=new Map();
+  const all=read('.h/observations');
+  for (const [name,point] of steps) {
+    const last=Number(point);
+    assert(last>=cursor && last<=all.length);
+    // The restart lifecycle can repeat a progress callback at the same
+    // byte boundary. It cannot add a second result or consume new traffic.
+    if (name==='core.restart' && spans.has(name) && cursor===last) continue;
+    assert(!spans.has(name));
+    spans.set(name,all.slice(cursor,last).split('\n').filter(Boolean).map(line=>observation(routes,...line.split('\t'))));
+    cursor=last;
+  }
+  if (scope===process.env[profiles[profile].scope]){
+    assert.equal(report.lifecycle.cleanup,'pass');
+    assert.equal(spans.size,ids.length);
+  }
+  const rows = report.obligations.map(({id,state,required,reason})=>({
+    id,state,required,requests:spans.get(id)??[],
+    ...(reason?{reason:reason.replace(/https?:\/\/[^\s"']+/g,'[endpoint]').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/ig,'[resource]').slice(0,210)}:{})
+  }));
   return {
     profile,
     exit: result.status,
+    lifecycle:report.lifecycle,
+    cleanup:all.slice(cursor).trim().split('\n').filter(Boolean).map(line=>observation(routes,...line.split('\t'))),
     requests,
-    rows: report.obligations.map(({ id, state, required, reason }) => ({
-      id,
-      state,
-      required,
-      ...(state === 'harness-error'
-        ? {
-            diagnostic:
-              reason === 'Checker could not complete observation'
-                ? 'incomplete observation'
-                : 'kit error',
-          }
-        : {}),
-    })),
+    rows,
   };
 }
 // Bind then close our own ephemeral port. The wrong scope uses the same live router.
@@ -241,6 +251,26 @@ for (const address of subjects) {
   assert(/^\/scopes\/[0-9a-f-]{36}\/$/.test(endpoint.pathname));
   assert(await discovery(address));
 }
+async function profileDocument(scope){
+  const link=await fetch(scope,{redirect:'error',headers:{connection:'close'}});
+  assert.equal(link.status,200);
+  const home=await link.json();
+  assert.equal(home.scope,scope);
+  assert.equal(home.base,scope);
+  assert.equal(home.links.serviceMeta,new URL('sys/capabilities',scope).href);
+  const reply=await fetch(home.links.serviceMeta,{redirect:'error',headers:{connection:'close'}});
+  assert.equal(reply.status,200);
+  const caps=await reply.json();
+  assert.equal(caps.id.id,'sys/capabilities');
+  assert.equal(caps.type,'capabilities');
+  assert.equal(reply.headers.get('etag'),JSON.stringify(caps.id.rev));
+  const again=await fetch(home.links.serviceMeta,{headers:{connection:'close','if-none-match':reply.headers.get('etag')},redirect:'error'});
+  assert.equal(again.status,304);
+  assert.equal((await again.arrayBuffer()).byteLength,0);
+  return {version:home.version,revision:home.revision,selfLink:true,authoredType:caps.type,conditional:again.status,body:caps.body};
+}
+const documents={};
+for(const name of ['ordinary','restricted','reader','writer']) documents[name]=await profileDocument(process.env[name]);
 const offset = read('.h/observations').length;
 const { rows, inventory, routes } = runIsolated(subjects);
 if (!process.env.GATE_CASE) assert(rows.some((row) => row.requests.length));
@@ -294,8 +324,9 @@ const denominator = surface.map((id) => ({
   id,
   cases: rows.filter((r) => r.witnessed.includes(id)).map((r) => r.case),
 }));
+const extra=process.env.GATE_CASE ? null : await (await import('./probes.mjs')).exercise(documents);
 const output = process.env.GATE_CASE ? '.h/focused.json' : '.h/results.json';
 writeFileSync(
   output,
-  JSON.stringify({ setup, fixtures, controls, identified, rows, denominator, kits }, null, 2) + '\n',
+  JSON.stringify({ setup, documents, fixtures, controls, identified, rows, denominator, kits, extra }, null, 2) + '\n',
 );

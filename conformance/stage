@@ -2,7 +2,11 @@
 set -euo pipefail
 # Extract afresh so prior generated files cannot become additional gate inputs.
 mkdir -p .h/tmp
-export TMPDIR="$PWD/.h/tmp" CARGO_TARGET_DIR="$PWD/.h/t"
+if [[ -z ${BPIM_QUALIFICATION_DIR:-} ]]; then
+    export TMPDIR="$PWD/.h/tmp" CARGO_TARGET_DIR="$PWD/.h/t"
+else
+    [[ $CARGO_TARGET_DIR == "$BPIM_QUALIFICATION_DIR/build" && $TMPDIR == "$BPIM_QUALIFICATION_DIR/tmp" ]]
+fi
 export PATH="$PWD/.h:$PATH"
 unset NODE_OPTIONS NODE_PATH
 umask 077

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Called by scripts/check in the lifetime of its private installation.
+set -euo pipefail
+umask 077
+: "${BPIM_QUALIFICATION_DIR:?use scripts/check --qualification}"
+[[ $BPIM_INSTALL_ROOT == "$BPIM_QUALIFICATION_DIR/installed" ]]
+[[ -x $BPIM_INSTALL_ROOT/bin/bpimd && -s $BPIM_EXTERNAL_CONSUMER ]]
+unset NODE_OPTIONS NODE_PATH GATE_CASE
+exec 9>.h/run.lock
+flock -n 9 || { echo 'A conformance run already owns .h' >&2; exit 1; }
+trap 'rm -f .h/observations .h/steps .h/restart.request .h/restart.ready' EXIT
+mkdir -p .h/tmp
+rm -f .h/{surface,states.tsv,matrix.tsv,results.json,process.json}
+bash conformance/stage
+# Require the phase's exact named tests rather than accepting an empty filter.
+for suite in resources restore; do
+    output="$BPIM_QUALIFICATION_DIR/$suite.log"
+    cargo test --offline --locked --test "$suite" -- --test-threads=1 >"$output" 2>&1 || {
+        tail -24 "$output" >&2
+        exit 1
+    }
+done
+cargo test --locked --offline --test conformance -- --ignored --nocapture
+.h/node conformance/inventory.mjs
+cmp conformance/matrix.tsv .h/matrix.tsv
+.h/node conformance/controls.mjs
+.h/node conformance/qualify.mjs

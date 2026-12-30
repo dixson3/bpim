@@ -1,0 +1,3466 @@
+{
+  "gate": [
+    {
+      "name": "capability duals (restricted subject)",
+      "state": "candidate",
+      "claimed": [
+        "op/create/fault/400",
+        "op/put/fault/400",
+        "op/patch/fault/400"
+      ],
+      "witnessed": [
+        "op/create/fault/400",
+        "op/put/fault/400",
+        "op/patch/fault/400"
+      ]
+    },
+    {
+      "name": "create+get",
+      "state": "candidate",
+      "claimed": [
+        "op/create",
+        "op/show"
+      ],
+      "witnessed": [
+        "op/create",
+        "op/show"
+      ]
+    },
+    {
+      "name": "get/404",
+      "state": "candidate",
+      "claimed": [
+        "op/show/fault/404"
+      ],
+      "witnessed": [
+        "op/show/fault/404"
+      ]
+    },
+    {
+      "name": "create/409",
+      "state": "candidate",
+      "claimed": [
+        "op/create/fault/409"
+      ],
+      "witnessed": [
+        "op/create/fault/409"
+      ]
+    },
+    {
+      "name": "delete+erased",
+      "state": "candidate",
+      "claimed": [
+        "op/delete",
+        "op/show/fault/410"
+      ],
+      "witnessed": [
+        "op/delete",
+        "op/show/fault/410"
+      ]
+    },
+    {
+      "name": "patch/410",
+      "state": "candidate",
+      "claimed": [
+        "op/patch/fault/410"
+      ],
+      "witnessed": [
+        "op/patch/fault/410"
+      ]
+    },
+    {
+      "name": "put",
+      "state": "candidate",
+      "claimed": [
+        "op/put"
+      ],
+      "witnessed": [
+        "op/put"
+      ]
+    },
+    {
+      "name": "put/412",
+      "state": "candidate",
+      "claimed": [
+        "op/put/fault/412"
+      ],
+      "witnessed": [
+        "op/put/fault/412"
+      ]
+    },
+    {
+      "name": "put/409",
+      "state": "candidate",
+      "claimed": [
+        "op/put/fault/409"
+      ],
+      "witnessed": [
+        "op/put/fault/409"
+      ]
+    },
+    {
+      "name": "put/410",
+      "state": "candidate",
+      "claimed": [
+        "op/put/fault/410"
+      ],
+      "witnessed": [
+        "op/put/fault/410"
+      ]
+    },
+    {
+      "name": "put unguarded updates",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "patch",
+      "state": "candidate",
+      "claimed": [
+        "op/patch"
+      ],
+      "witnessed": [
+        "op/patch"
+      ]
+    },
+    {
+      "name": "patch/404",
+      "state": "candidate",
+      "claimed": [
+        "op/patch/fault/404"
+      ],
+      "witnessed": [
+        "op/patch/fault/404"
+      ]
+    },
+    {
+      "name": "patch/412",
+      "state": "candidate",
+      "claimed": [
+        "op/patch/fault/412"
+      ],
+      "witnessed": [
+        "op/patch/fault/412"
+      ]
+    },
+    {
+      "name": "delete/412",
+      "state": "candidate",
+      "claimed": [
+        "op/delete/fault/412"
+      ],
+      "witnessed": [
+        "op/delete/fault/412"
+      ]
+    },
+    {
+      "name": "delete/404",
+      "state": "candidate",
+      "claimed": [
+        "op/delete/fault/404"
+      ],
+      "witnessed": [
+        "op/delete/fault/404"
+      ]
+    },
+    {
+      "name": "delete idempotent",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "delete/409 restrict",
+      "state": "candidate",
+      "claimed": [
+        "op/delete/fault/409"
+      ],
+      "witnessed": [
+        "op/delete/fault/409"
+      ]
+    },
+    {
+      "name": "delete cascade reaps",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "delete dryRun preview",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "delete/dangle no-restrict",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "enumerate",
+      "state": "candidate",
+      "claimed": [
+        "op/enumerate"
+      ],
+      "witnessed": [
+        "op/enumerate"
+      ]
+    },
+    {
+      "name": "reads/shape",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "rep/type",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "reads/page-schema",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "schema/get",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "create/conformant-type",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "create/authority",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "reads/scope-round-trip",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "create/malformed-scope",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "filtered enumerate refused",
+      "state": "unverified",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "export",
+      "state": "candidate",
+      "claimed": [
+        "op/export"
+      ],
+      "witnessed": [
+        "op/export"
+      ]
+    },
+    {
+      "name": "advertises what it forwards",
+      "state": "unverified",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "revisions",
+      "state": "candidate",
+      "claimed": [
+        "op/revisions"
+      ],
+      "witnessed": [
+        "op/revisions"
+      ]
+    },
+    {
+      "name": "revisions/404",
+      "state": "candidate",
+      "claimed": [
+        "op/revisions/fault/404"
+      ],
+      "witnessed": [
+        "op/revisions/fault/404"
+      ]
+    },
+    {
+      "name": "revisions survive retirement",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "call",
+      "state": "candidate",
+      "claimed": [
+        "op/call"
+      ],
+      "witnessed": [
+        "op/call"
+      ]
+    },
+    {
+      "name": "call/409",
+      "state": "candidate",
+      "claimed": [
+        "op/call/fault/409"
+      ],
+      "witnessed": [
+        "op/call/fault/409"
+      ]
+    },
+    {
+      "name": "call unresolvable never ran",
+      "state": "candidate",
+      "claimed": [
+        "op/call/fault/404"
+      ],
+      "witnessed": [
+        "op/call/fault/404"
+      ]
+    },
+    {
+      "name": "call/400 malformed request",
+      "state": "candidate",
+      "claimed": [
+        "op/call/fault/400"
+      ],
+      "witnessed": [
+        "op/call/fault/400"
+      ]
+    },
+    {
+      "name": "call/410 erased operation",
+      "state": "candidate",
+      "claimed": [
+        "op/call/fault/410"
+      ],
+      "witnessed": [
+        "op/call/fault/410"
+      ]
+    },
+    {
+      "name": "get/400 unadvertised selector refused",
+      "state": "candidate",
+      "claimed": [
+        "op/show/fault/400"
+      ],
+      "witnessed": [
+        "op/show/fault/400"
+      ]
+    },
+    {
+      "name": "enumerate+revisions/400 invalid limit",
+      "state": "candidate",
+      "claimed": [
+        "op/enumerate/fault/400",
+        "op/revisions/fault/400"
+      ],
+      "witnessed": [
+        "op/enumerate/fault/400",
+        "op/revisions/fault/400"
+      ]
+    },
+    {
+      "name": "export/400 ordinal resume",
+      "state": "candidate",
+      "claimed": [
+        "op/export/fault/400"
+      ],
+      "witnessed": [
+        "op/export/fault/400"
+      ]
+    },
+    {
+      "name": "export refuses where/select (regression guard, no new row)",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "a no-change write keeps the revision (obligation, no new row)",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "a bare Rev return is a self-describing object (obligation, no new row)",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "page envelope + walk",
+      "state": "candidate",
+      "claimed": [
+        "op/enumerate/fault/410",
+        "op/revisions/fault/410"
+      ],
+      "witnessed": [
+        "op/enumerate/fault/410",
+        "op/revisions/fault/410"
+      ]
+    },
+    {
+      "name": "capability surface shape",
+      "state": "unverified",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "capabilities/rep",
+      "state": "unverified",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "an intrinsic resource is not pinnable",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "emittable problem codes",
+      "state": "static",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "enumerate sort honored + bad-field 400",
+      "state": "candidate",
+      "claimed": [
+        "op/enumerate/fault/400"
+      ],
+      "witnessed": [
+        "op/enumerate/fault/400"
+      ]
+    },
+    {
+      "name": "closed input + retired divergence",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "changes + negotiation",
+      "state": "candidate",
+      "claimed": [
+        "op/changes",
+        "op/changes/fault/400",
+        "op/changes/fault/406",
+        "op/changes/fault/410",
+        "op/call/fault/406",
+        "op/call/fault/415"
+      ],
+      "witnessed": [
+        "op/changes",
+        "op/changes/fault/400",
+        "op/changes/fault/406",
+        "op/changes/fault/410",
+        "op/call/fault/406",
+        "op/call/fault/415"
+      ]
+    },
+    {
+      "name": "every spec-required caps field is advertised",
+      "state": "unverified",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "import",
+      "state": "candidate",
+      "claimed": [
+        "op/import"
+      ],
+      "witnessed": [
+        "op/import"
+      ]
+    },
+    {
+      "name": "import/retired-conflicted",
+      "state": "candidate",
+      "claimed": [
+        "op/import"
+      ],
+      "witnessed": [
+        "op/import"
+      ]
+    },
+    {
+      "name": "import/400 truncated",
+      "state": "candidate",
+      "claimed": [
+        "op/import/fault/400"
+      ],
+      "witnessed": [
+        "op/import/fault/400"
+      ]
+    },
+    {
+      "name": "import/415 media type",
+      "state": "candidate",
+      "claimed": [
+        "op/import/fault/415"
+      ],
+      "witnessed": [
+        "op/import/fault/415"
+      ]
+    },
+    {
+      "name": "import/415 absent media type",
+      "state": "candidate",
+      "claimed": [
+        "op/import/fault/415"
+      ],
+      "witnessed": [
+        "op/import/fault/415"
+      ]
+    },
+    {
+      "name": "import/400 history-restore",
+      "state": "candidate",
+      "claimed": [
+        "op/import/fault/400"
+      ],
+      "witnessed": [
+        "op/import/fault/400"
+      ]
+    },
+    {
+      "name": "import unknown strategy",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "create/400 (raw)",
+      "state": "candidate",
+      "claimed": [
+        "op/create/fault/400"
+      ],
+      "witnessed": [
+        "op/create/fault/400"
+      ]
+    },
+    {
+      "name": "put/400 (raw)",
+      "state": "candidate",
+      "claimed": [
+        "op/put/fault/400"
+      ],
+      "witnessed": [
+        "op/put/fault/400"
+      ]
+    },
+    {
+      "name": "patch/400 non-array body (raw)",
+      "state": "candidate",
+      "claimed": [
+        "op/patch/fault/400"
+      ],
+      "witnessed": [
+        "op/patch/fault/400"
+      ]
+    },
+    {
+      "name": "patch/400 out-of-vocabulary guard (raw)",
+      "state": "candidate",
+      "claimed": [
+        "op/patch/fault/400"
+      ],
+      "witnessed": [
+        "op/patch/fault/400"
+      ]
+    },
+    {
+      "name": "patch/415 (raw)",
+      "state": "candidate",
+      "claimed": [
+        "op/patch/fault/415"
+      ],
+      "witnessed": [
+        "op/patch/fault/415"
+      ]
+    },
+    {
+      "name": "patch/415 absent ctype (raw)",
+      "state": "candidate",
+      "claimed": [
+        "op/patch/fault/415"
+      ],
+      "witnessed": [
+        "op/patch/fault/415"
+      ]
+    },
+    {
+      "name": "patch right media type (raw)",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "delete/400 non-bool dryRun flag + survival (raw)",
+      "state": "candidate",
+      "claimed": [
+        "op/delete/fault/400"
+      ],
+      "witnessed": [
+        "op/delete/fault/400"
+      ]
+    },
+    {
+      "name": "delete/400 out-of-vocabulary guard (raw)",
+      "state": "candidate",
+      "claimed": [
+        "op/delete/fault/400"
+      ],
+      "witnessed": [
+        "op/delete/fault/400"
+      ]
+    },
+    {
+      "name": "reflect declares and serves its members",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "reflect round-trips through call",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "reflect rejects out-of-enum member type",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "call binds named arguments before dispatch",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "reflect rejects malformed envelope",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    },
+    {
+      "name": "write under a reserved root is refused 400 invalid-parameter",
+      "state": "candidate",
+      "claimed": [],
+      "witnessed": []
+    }
+  ],
+  "kits": [
+    {
+      "profile": "read-only",
+      "rows": [
+        {
+          "id": "core.discovery",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.read-only",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.inventory",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.representations",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.point-read",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.stability",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.absence",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.http",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.context",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.projection",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.alias.overlay",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "aliases is not advertised"
+        },
+        {
+          "id": "core.enumerate-filter",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.enumerate-continuation",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.enumerate-formats",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.feed",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.descriptors",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "stdlib.query",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "stdlib.query-limits",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "stdlib.query-jsonl",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "stdlib.query-rejections",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "stdlib.query-via",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "stdlib.count",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "stdlib/count is not offered"
+        },
+        {
+          "id": "stdlib.search",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "Search not offered"
+        },
+        {
+          "id": "stdlib.graph",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "Graph not offered"
+        },
+        {
+          "id": "stdlib.duplicates",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "Duplicates not offered"
+        },
+        {
+          "id": "stdlib.similar",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "Similar not offered"
+        },
+        {
+          "id": "stdlib.lint",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "Lint not offered"
+        },
+        {
+          "id": "core.sorting",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.live",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "SSE not offered"
+        },
+        {
+          "id": "core.export",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.safe-reads",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.unoffered",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.history",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.restart",
+          "state": "pass",
+          "required": true
+        }
+      ]
+    },
+    {
+      "profile": "read-write",
+      "rows": [
+        {
+          "id": "core.discovery",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.discovery.versioned",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.discovery.permanent",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.discovery.writes",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.discovery.call",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.projection",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.call.provenance",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.create.server-id",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.create.requested-id",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.create.closed",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.create.idempotency",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.put.replace",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.put.create",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.put.closed",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.put.round-trip",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.write.reserved-roots",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.put.exact-scalars",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.filter.eq-large-integer",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.put.no-change-json-equality",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.patch.apply",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.patch.media-type",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.patch.read-only",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.guard.if-match",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.guard.if-none-match",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.guard.precondition",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.concurrency",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.versions.mint",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.versions.history",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.versions.pinned",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.delete.tombstone",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.delete.permanent",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.delete.dry-run",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.delete.cascade",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.feed.every-write",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.feed.resume",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.alias.bind",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "aliases is not advertised"
+        },
+        {
+          "id": "core.alias.resolve",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "aliases is not advertised"
+        },
+        {
+          "id": "core.alias.unique",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "aliases is not advertised"
+        },
+        {
+          "id": "core.export.revisions",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.export.current",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.import.round-trip",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.import.retired-target",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.provenance",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.problems",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.import.leaves-others",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.import.chunked",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "the scope bounds its import window, so a chunk may be deferred"
+        },
+        {
+          "id": "core.import.tombstone",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.export.resume-keeps-selection",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.export.resume-keeps-projection",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "export does not advertise selector"
+        },
+        {
+          "id": "core.export.resume-keeps-revisions",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.export.resume-differing-selection",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.put.revive",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.patch.test-op",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.feed.negotiation",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.feed.jsonl",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.feed.sse",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.enumerate.json-only",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.enumerate.continuation",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.import.one-shot-window",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.put.guard-absent",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.delete.guarded-idempotent",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.alias.single-hop",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "aliases is not advertised"
+        },
+        {
+          "id": "core.cursor.any-id",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.reply.transaction",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.transaction.shared",
+          "state": "not-applicable",
+          "required": false,
+          "reason": "The subject names no write that commits two resources together (claim)"
+        },
+        {
+          "id": "core.cause",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.versions.window",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.put.created-at",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.rev.every-resource",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.rev.pinned-get",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.rev.intrinsic",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.declared-statuses",
+          "state": "pass",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "documents": {
+    "ordinary": {
+      "version": "0.2.3",
+      "revision": "8d9cab6765af898f67e88cd91fd2e09aa3767eaa",
+      "selfLink": true,
+      "authoredType": "capabilities",
+      "conditional": 304,
+      "body": {
+        "core": {
+          "call": {},
+          "changes": {
+            "sse": false
+          },
+          "create": {
+            "clientProposedId": true,
+            "idempotencyKey": true,
+            "serverAllocatesId": true
+          },
+          "delete": {
+            "cascade": true,
+            "dryRun": true,
+            "ifRevision": true,
+            "precondition": true,
+            "referentialIntegrity": true
+          },
+          "enumerate": {
+            "compactFilter": false,
+            "conditions": [
+              "compare",
+              "matches",
+              "has",
+              "missing",
+              "contains",
+              "contains-any",
+              "excludes",
+              "is-type",
+              "not"
+            ],
+            "matchModes": [
+              "substring",
+              "glob",
+              "regex"
+            ],
+            "maxLimit": 256,
+            "selector": false,
+            "sort": true
+          },
+          "export": {
+            "revisions": true,
+            "selector": false
+          },
+          "import": {
+            "historyRestore": false,
+            "window": 128
+          },
+          "patch": {
+            "ifRevision": true,
+            "precondition": true
+          },
+          "put": {
+            "ifAbsent": true,
+            "ifRevision": true,
+            "precondition": true,
+            "revive": false
+          },
+          "revisions": {
+            "selector": false
+          },
+          "show": {
+            "selector": false
+          }
+        },
+        "scope": {
+          "bodyFormSpill": false,
+          "idModel": "permanent",
+          "revisionModel": "versioned",
+          "storageClasses": [
+            "durable"
+          ]
+        }
+      }
+    },
+    "restricted": {
+      "version": "0.2.3",
+      "revision": "8d9cab6765af898f67e88cd91fd2e09aa3767eaa",
+      "selfLink": true,
+      "authoredType": "capabilities",
+      "conditional": 304,
+      "body": {
+        "core": {
+          "call": {},
+          "changes": {
+            "sse": false
+          },
+          "create": {
+            "clientProposedId": false,
+            "idempotencyKey": true,
+            "serverAllocatesId": true
+          },
+          "delete": {
+            "cascade": true,
+            "dryRun": true,
+            "ifRevision": false,
+            "precondition": false,
+            "referentialIntegrity": true
+          },
+          "enumerate": {
+            "compactFilter": false,
+            "conditions": [
+              "compare",
+              "matches",
+              "has",
+              "missing",
+              "contains",
+              "contains-any",
+              "excludes",
+              "is-type",
+              "not"
+            ],
+            "matchModes": [
+              "substring",
+              "glob",
+              "regex"
+            ],
+            "maxLimit": 256,
+            "selector": false,
+            "sort": true
+          },
+          "export": {
+            "revisions": true,
+            "selector": false
+          },
+          "import": {
+            "historyRestore": false,
+            "window": 128
+          },
+          "patch": {
+            "ifRevision": false,
+            "precondition": false
+          },
+          "put": {
+            "ifAbsent": false,
+            "ifRevision": false,
+            "precondition": false,
+            "revive": false
+          },
+          "revisions": {
+            "selector": false
+          },
+          "show": {
+            "selector": false
+          }
+        },
+        "scope": {
+          "bodyFormSpill": false,
+          "idModel": "permanent",
+          "revisionModel": "versioned",
+          "storageClasses": [
+            "durable"
+          ]
+        }
+      }
+    },
+    "reader": {
+      "version": "0.2.3",
+      "revision": "8d9cab6765af898f67e88cd91fd2e09aa3767eaa",
+      "selfLink": true,
+      "authoredType": "capabilities",
+      "conditional": 304,
+      "body": {
+        "core": {
+          "call": {},
+          "changes": {
+            "sse": false
+          },
+          "enumerate": {
+            "compactFilter": false,
+            "conditions": [
+              "compare",
+              "matches",
+              "has",
+              "missing",
+              "contains",
+              "contains-any",
+              "excludes",
+              "is-type",
+              "not"
+            ],
+            "matchModes": [
+              "substring",
+              "glob",
+              "regex"
+            ],
+            "maxLimit": 256,
+            "selector": false,
+            "sort": true
+          },
+          "export": {
+            "revisions": true,
+            "selector": false
+          },
+          "revisions": {
+            "selector": false
+          },
+          "show": {
+            "selector": true
+          }
+        },
+        "scope": {
+          "bodyFormSpill": false,
+          "idModel": "permanent",
+          "revisionModel": "versioned",
+          "storageClasses": [
+            "durable"
+          ]
+        }
+      }
+    },
+    "writer": {
+      "version": "0.2.3",
+      "revision": "8d9cab6765af898f67e88cd91fd2e09aa3767eaa",
+      "selfLink": true,
+      "authoredType": "capabilities",
+      "conditional": 304,
+      "body": {
+        "core": {
+          "call": {},
+          "changes": {
+            "sse": false
+          },
+          "create": {
+            "clientProposedId": true,
+            "idempotencyKey": true,
+            "serverAllocatesId": true
+          },
+          "delete": {
+            "cascade": true,
+            "dryRun": true,
+            "ifRevision": true,
+            "precondition": true,
+            "referentialIntegrity": true
+          },
+          "enumerate": {
+            "compactFilter": false,
+            "conditions": [
+              "compare",
+              "matches",
+              "has",
+              "missing",
+              "contains",
+              "contains-any",
+              "excludes",
+              "is-type",
+              "not"
+            ],
+            "matchModes": [
+              "substring",
+              "glob",
+              "regex"
+            ],
+            "maxLimit": 256,
+            "selector": false,
+            "sort": true
+          },
+          "export": {
+            "revisions": true,
+            "selector": false
+          },
+          "import": {
+            "historyRestore": true,
+            "window": 128
+          },
+          "patch": {
+            "ifRevision": true,
+            "precondition": true
+          },
+          "put": {
+            "ifAbsent": true,
+            "ifRevision": true,
+            "precondition": true,
+            "revive": false
+          },
+          "revisions": {
+            "selector": false
+          },
+          "show": {
+            "selector": true
+          }
+        },
+        "scope": {
+          "bodyFormSpill": false,
+          "idModel": "permanent",
+          "revisionModel": "versioned",
+          "storageClasses": [
+            "durable"
+          ]
+        }
+      }
+    }
+  },
+  "extra": {
+    "profiles": {
+      "ordinary": {
+        "profile": "ordinary",
+        "members": [
+          "issue/claim",
+          "issue/close",
+          "issue/ready",
+          "issue/reopen",
+          "issue/unclaim",
+          "native/assign",
+          "stdlib/query",
+          "stdlib/reflect"
+        ],
+        "captures": [
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 304,
+            "media": "empty"
+          },
+          {
+            "profile": "ordinary",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          }
+        ],
+        "operations": [
+          "call",
+          "changes",
+          "create",
+          "delete",
+          "enumerate",
+          "export",
+          "import",
+          "patch",
+          "put",
+          "revisions",
+          "show"
+        ]
+      },
+      "restricted": {
+        "profile": "restricted",
+        "members": [
+          "issue/claim",
+          "issue/close",
+          "issue/ready",
+          "issue/reopen",
+          "issue/unclaim",
+          "native/assign",
+          "stdlib/query",
+          "stdlib/reflect"
+        ],
+        "captures": [
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 304,
+            "media": "empty"
+          },
+          {
+            "profile": "restricted",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          }
+        ],
+        "operations": [
+          "call",
+          "changes",
+          "create",
+          "delete",
+          "enumerate",
+          "export",
+          "import",
+          "patch",
+          "put",
+          "revisions",
+          "show"
+        ]
+      },
+      "reader": {
+        "profile": "reader",
+        "members": [
+          "issue/ready",
+          "stdlib/query",
+          "stdlib/reflect"
+        ],
+        "captures": [
+          {
+            "profile": "reader",
+            "method": "GET",
+            "route": "/",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "reader",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "reader",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 304,
+            "media": "empty"
+          },
+          {
+            "profile": "reader",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "reader",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "reader",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "reader",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "reader",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          }
+        ],
+        "operations": [
+          "call",
+          "changes",
+          "enumerate",
+          "export",
+          "revisions",
+          "show"
+        ]
+      },
+      "writer": {
+        "profile": "writer",
+        "members": [
+          "issue/claim",
+          "issue/close",
+          "issue/ready",
+          "issue/reopen",
+          "issue/unclaim",
+          "native/assign",
+          "stdlib/query",
+          "stdlib/reflect"
+        ],
+        "captures": [
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 304,
+            "media": "empty"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          }
+        ],
+        "operations": [
+          "call",
+          "changes",
+          "create",
+          "delete",
+          "enumerate",
+          "export",
+          "import",
+          "patch",
+          "put",
+          "revisions",
+          "show"
+        ]
+      }
+    },
+    "evidence": {
+      "Signpost and capabilities": {
+        "claims": [
+          "same-base",
+          "matching-revision",
+          "anonymous-floor",
+          "real-protected-refusals",
+          "restricted-guard-no-head",
+          "current-only-refusal",
+          "read-only-refusal"
+        ],
+        "captures": [
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "revision"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 401,
+            "media": "application/problem+json",
+            "problem": "unauthenticated"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 401,
+            "media": "application/problem+json",
+            "problem": "unauthenticated"
+          },
+          {
+            "profile": "protected",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "protected",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 405,
+            "media": "application/problem+json",
+            "problem": "capability-not-supported"
+          },
+          {
+            "profile": "protected",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 405,
+            "media": "application/problem+json",
+            "problem": "capability-not-supported"
+          },
+          {
+            "profile": "reader",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 405,
+            "media": "application/problem+json",
+            "problem": "capability-not-supported"
+          },
+          {
+            "profile": "reader",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "reader",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 405,
+            "media": "application/problem+json",
+            "problem": "capability-not-supported"
+          },
+          {
+            "profile": "reader",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "restricted",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "POST",
+            "route": "/-/import",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "strategy"
+            ],
+            "problem": "invalid-parameter"
+          }
+        ]
+      },
+      "Create, conditional reads and stable guards": {
+        "claims": [
+          "create-location-etag",
+          "point-by-pin",
+          "if-none-304",
+          "key-retry",
+          "stale-all-three",
+          "rejected-writes-preserve-state-and-feed",
+          "changed-revision",
+          "patch-effect"
+        ],
+        "captures": [
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 201,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 201,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 409,
+            "media": "application/problem+json",
+            "problem": "identity-taken"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "malformed-request"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 304,
+            "media": "empty"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "revision"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 412,
+            "media": "application/problem+json",
+            "params": [
+              "precondition"
+            ],
+            "problem": "precondition-failed"
+          },
+          {
+            "profile": "assertions",
+            "method": "PATCH",
+            "route": "/{id}",
+            "status": 412,
+            "media": "application/problem+json",
+            "params": [
+              "precondition"
+            ],
+            "problem": "precondition-failed"
+          },
+          {
+            "profile": "assertions",
+            "method": "DELETE",
+            "route": "/{id}",
+            "status": 412,
+            "media": "application/problem+json",
+            "params": [
+              "precondition"
+            ],
+            "problem": "precondition-failed"
+          },
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 409,
+            "media": "application/problem+json",
+            "problem": "identity-taken"
+          },
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "PATCH",
+            "route": "/{id}",
+            "status": 415,
+            "media": "application/problem+json",
+            "problem": "unsupported-media-type"
+          },
+          {
+            "profile": "assertions",
+            "method": "PATCH",
+            "route": "/{id}",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "assertions",
+            "method": "PATCH",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "malformed-request"
+          },
+          {
+            "profile": "assertions",
+            "method": "DELETE",
+            "route": "/{id}",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "assertions",
+            "method": "DELETE",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "cascade"
+            ],
+            "problem": "malformed-request"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "PATCH",
+            "route": "/{id}",
+            "status": 412,
+            "media": "application/problem+json",
+            "problem": "precondition-failed"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 412,
+            "media": "application/problem+json",
+            "problem": "revision-mismatch"
+          },
+          {
+            "profile": "assertions",
+            "method": "PATCH",
+            "route": "/{id}",
+            "status": 412,
+            "media": "application/problem+json",
+            "problem": "revision-mismatch"
+          },
+          {
+            "profile": "assertions",
+            "method": "DELETE",
+            "route": "/{id}",
+            "status": 412,
+            "media": "application/problem+json",
+            "problem": "revision-mismatch"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "revision"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "PATCH",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          }
+        ]
+      },
+      "Enumerate condition behavior": {
+        "claims": [
+          "positive-has-exact-match",
+          "unsupported-selector-refusal",
+          "invalid-condition-refusal",
+          "invalid-cursor",
+          "stable-no-duplicates",
+          "no-resource-effect"
+        ],
+        "captures": [
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "where"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "where"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "after"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "limit"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "select"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          }
+        ]
+      },
+      "Delete, revision guards and erased operations": {
+        "claims": [
+          "integrity-no-prefix",
+          "cascade-preview",
+          "two-tombstones",
+          "historical-read",
+          "erased-invoke-refused"
+        ],
+        "captures": [
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "DELETE",
+            "route": "/{id}",
+            "status": 409,
+            "media": "application/problem+json",
+            "problem": "referential-integrity"
+          },
+          {
+            "profile": "assertions",
+            "method": "DELETE",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "cascade",
+              "dryRun"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "DELETE",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "cascade"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 410,
+            "media": "application/problem+json",
+            "problem": "resource-erased"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 410,
+            "media": "application/problem+json",
+            "problem": "resource-erased"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "revision"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}/-/revisions",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}/-/revisions",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}/-/revisions",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "limit"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 410,
+            "media": "application/problem+json",
+            "problem": "resource-erased"
+          },
+          {
+            "profile": "assertions",
+            "method": "PATCH",
+            "route": "/{id}",
+            "status": 410,
+            "media": "application/problem+json",
+            "problem": "resource-erased"
+          },
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "DELETE",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 410,
+            "media": "application/problem+json",
+            "problem": "resource-erased"
+          }
+        ]
+      },
+      "Dispatch and effects": {
+        "claims": [
+          "duplicate-escapes",
+          "closed-binding",
+          "no-dispatch-on-refusal",
+          "real-claim",
+          "typed-409",
+          "one-revision",
+          "replayed-reply",
+          "empty-failure-frame"
+        ],
+        "captures": [
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "malformed-request"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "malformed-request"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 415,
+            "media": "application/problem+json",
+            "problem": "unsupported-media-type"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 406,
+            "media": "application/problem+json",
+            "problem": "not-acceptable"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 409,
+            "media": "application/json",
+            "outcome": "failure"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          }
+        ]
+      },
+      "Transfer cuts and framed refusal": {
+        "claims": [
+          "cut-ordinal-includes-call-frames",
+          "exact-transfer-count",
+          "header-rejection-no-effect",
+          "bad-input-no-effect",
+          "bounded-expiry",
+          "finite-feed-reconnect"
+        ],
+        "captures": [
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "revisions"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/import",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "malformed-request"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "select"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/import",
+            "status": 415,
+            "media": "application/problem+json",
+            "problem": "unsupported-media-type"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/import",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "malformed-request"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "ordinary",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 410,
+            "media": "application/problem+json",
+            "params": [
+              "after"
+            ],
+            "problem": "cursor-expired"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "after"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 406,
+            "media": "application/problem+json",
+            "problem": "not-acceptable"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after"
+            ]
+          }
+        ]
+      },
+      "Revision refusals and referential preflight": {
+        "claims": [
+          "cap-revision-refusal",
+          "reserved-write-rejected",
+          "nested-type-rejection",
+          "oversize-context",
+          "no-prefix-on-limit",
+          "expired-revisions-and-enumeration",
+          "unchanged-tombstone"
+        ],
+        "captures": [
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "malformed-request"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 415,
+            "media": "application/problem+json",
+            "problem": "unsupported-media-type"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 413,
+            "media": "application/problem+json",
+            "problem": "request-too-large"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "validation-failed"
+          },
+          {
+            "profile": "assertions",
+            "method": "PATCH",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "limit-exceeded"
+          },
+          {
+            "profile": "assertions",
+            "method": "DELETE",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "revision"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 304,
+            "media": "empty"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}/-/revisions",
+            "status": 410,
+            "media": "application/problem+json",
+            "params": [
+              "after"
+            ],
+            "problem": "cursor-expired"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 410,
+            "media": "application/problem+json",
+            "params": [
+              "after"
+            ],
+            "problem": "cursor-expired"
+          }
+        ]
+      },
+      "Windowed import and durable prefix": {
+        "claims": [
+          "128-of-133",
+          "head-beyond-prefix-absent",
+          "131-effects",
+          "resume-ordinal-129",
+          "replay-no-effects"
+        ],
+        "captures": [
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/import",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "importId"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/chunk-130",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/import",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "fromOrdinal",
+              "importId"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/chunk-130",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/-/import",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "fromOrdinal",
+              "importId"
+            ]
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          }
+        ]
+      },
+      "Shared ordinary transaction": {
+        "claims": [
+          "preflight-no-prefix",
+          "both-heads-verified",
+          "single-transaction",
+          "frame-bounds",
+          "single-retry"
+        ],
+        "captures": [
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          }
+        ]
+      },
+      "Installed paths and negative diagnostics": {
+        "claims": [
+          "compact-filter-400",
+          "server-query",
+          "terminal-jsonl",
+          "unsupported-via-problem",
+          "unknown-query",
+          "selector-before-lookup",
+          "no-head-change"
+        ],
+        "captures": [
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "filter"
+            ],
+            "problem": "malformed-request"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 422,
+            "media": "application/problem+json",
+            "problem": "query-capability-unsupported"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "malformed-query"
+          },
+          {
+            "profile": "assertions",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "select"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "ordinary",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "select"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "assertions",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -4,7 +4,8 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 root=$PWD
-work=$(mktemp -d /tmp/bpim-check-XXXXXXXX)
+mkdir -p .h
+work=$(mktemp -d "$root/.h/q-XXXXXXXX")
 export BPIM_TEST_RUN=${work##*/}
 export TMPDIR="$work/tmp" CARGO_TARGET_DIR="$work/build"
 unset BPIM_INSTALL_ROOT BPIM_EXTERNAL_CONSUMER
@@ -22,7 +23,13 @@ cleanup() {
         podman rm -fv --ignore $ids >&2 || rc=1
         rc=1
     fi
+    if [[ -d $work/evidence ]]; then
+        mv "$work/evidence" "$root/.h/$BPIM_TEST_RUN.evidence" || rc=1
+    fi
     rm -rf -- "$work" || rc=1
+    if [[ -d $root/.h/$BPIM_TEST_RUN.evidence ]]; then
+        echo "Review .h/$BPIM_TEST_RUN.evidence (command exit $rc)"
+    fi
     if [[ $rc == 0 ]]; then
         echo "PASS $BPIM_TEST_RUN (containers and temporary tree removed)"
     fi
@@ -32,6 +39,10 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir "$TMPDIR"
+if [[ ${1:-} == --qualification ]]; then
+    [[ -z $(git status --porcelain --untracked-files=all) ]] || { echo 'Commit qualification inputs first.' >&2; exit 1; }
+    git rev-parse HEAD >"$work/source"
+fi
 for tool in rustc cargo git podman tar; do command -v "$tool" >/dev/null; done
 podman info >/dev/null
 [[ ! -e pyproject.toml && ! -e uv.lock ]]
@@ -91,3 +102,11 @@ for round in 1 2; do
     [[ -z $ids ]] || { echo "round $round left containers: $ids" >&2; exit 1; }
 done
 cargo fmt --all -- --check
+# Qualify only the executable produced by this invocation's clean install.
+if [[ ${1:-} == --qualification ]]; then
+    export BPIM_QUALIFICATION_DIR="$work"
+    bash conformance/installed
+elif [[ $# != 0 ]]; then
+    echo 'usage: scripts/check [--qualification]' >&2
+    exit 2
+fi

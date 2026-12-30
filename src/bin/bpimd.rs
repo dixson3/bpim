@@ -20,7 +20,13 @@ async fn main() -> Result<(), Error> {
     let listener = tokio::net::TcpListener::bind(get("BPIM_BIND")?)
         .await
         .map_err(|_| Error::Unavailable)?;
-    axum::serve(listener, router(provider.clone()))
+    // Optional process-local receipts for installations that correlate wire checks.
+    // Exclude the bearer, body, query string and resource name from the stream.
+    let mut service = router(provider.clone());
+    if env::var("BPIM_HTTP_RECEIPTS").as_deref() == Ok("1") {
+        service = service.layer(axum::middleware::from_fn(receipt));
+    }
+    axum::serve(listener, service)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
@@ -28,4 +34,32 @@ async fn main() -> Result<(), Error> {
         .map_err(|_| Error::Unavailable)?;
     provider.close().await;
     Ok(())
+}
+
+async fn receipt(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let verb = request.method().clone();
+    let path = request
+        .uri()
+        .path()
+        .splitn(4, '/')
+        .nth(3)
+        .unwrap_or_default();
+    let route = match path {
+        "" => "/",
+        "sys/capabilities" => "/sys/capabilities",
+        "-/create" => "/-/create",
+        "-/changes" => "/-/changes",
+        "-/enumerate" => "/-/enumerate",
+        "-/import" => "/-/import",
+        "-/export" => "/-/export",
+        _ if path.ends_with("/-/revisions") => "/target/-/revisions",
+        _ if path.ends_with("/-/call") => "/target/-/call",
+        _ => "/target",
+    };
+    let res = next.run(request).await;
+    eprintln!("{verb}\t{route}\t{}", res.status().as_u16());
+    res
 }

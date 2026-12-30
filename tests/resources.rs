@@ -127,7 +127,10 @@ impl Fixture {
         credentials: &std::collections::HashMap<String, String>,
         http: &Http,
     ) -> Child {
-        let mut server = Command::new(env!("CARGO_BIN_EXE_bpimd"))
+        let executable = std::env::var_os("BPIM_INSTALL_ROOT")
+            .map(|prefix| std::path::PathBuf::from(prefix).join("bin/bpimd"))
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_bpimd").into());
+        let mut server = Command::new(executable)
             .env("BPIM_DATABASE_URL", cluster.url("bpim_app"))
             .env("BPIM_BASE_URL", origin)
             .env(
