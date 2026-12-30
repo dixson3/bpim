@@ -1,5 +1,15 @@
 # Conditional retirement and the local archive walkthrough
 
+## Native Rust retirement
+
+Run the installer to upgrade the source and verification target to schema 5. Preserve both installation identities. For an older unsigned verification record, repeat `bpim verify-restore` against the same isolated replay-only destination before activation. The verifier can add a signature only to matching evidence. A destination that has already activated cannot supply a fresh replay-only comparison.
+
+After verification, the source owner calls `retire_case(&case, &ticket.entry, key)` on the native session or HTTP client. The HTTP route is `POST /bpim/v1/casefiles/{id}/workflow/retire`. Send `Idempotency-Key` and the JSON descriptor below. The native client supplies generation from the case. Use the locator and both digests in the verified ticket. Keep the key and descriptor for retries.
+
+`retiring` identifies durable intent. A retry rechecks the live sealed inventory, cut, proof, both profiles and registered bytes. `retired` identifies committed SQL purge. The owner can check `archive_status` for `cleanup_completed` and retry the original request to finish pending object deletion. The catalog retains the original cut after journal removal. The case, factory request, owner, integrity ticket, signed restore proof, retirement intent, terminal response and protected package survive. Keep the package and key available for another disconnected import.
+
+Run `cargo test --test restore retire_verified_source_only -- --nocapture` for the real PostgreSQL permission, contention, rollback and restart checks. The test starts independent HTTP service processes and witnesses lost replies, exit status and closed listeners after intent, purge and cleanup. It compares a neighboring case with identical object bytes and imports a fresh copy after shutting down the original source. The historical examples below use the earlier CLI.
+
 ## Source retirement contract
 
 Retirement is an owner-authorized operation on one sealed Casefile generation. It removes the live provider inventory after the source has successfully exported both archive profiles, verified their integrity against the sealed cut, and recorded an independent isolated restore equality proof. The source directory retains the permanent Casefile and scope identities and the verified archive's locator and digests. The isolated destination can remain in replay-only state at the original generation, or the destination owner can explicitly activate it at the next generation. See [Casefile closure and provider cut](issue-4-fence.md), [Portable Casefile archive, format 1](issue-4-export.md), and [Isolated restore and original-authority replay](issue-4-restore.md).

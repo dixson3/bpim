@@ -138,6 +138,8 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         sqlx::query_scalar(include_str!("verify_v2.sql"))
     } else if version == 3 {
         sqlx::query_scalar(include_str!("verify_v3.sql"))
+    } else if version == 4 {
+        sqlx::query_scalar(include_str!("verify_v4.sql"))
     } else {
         sqlx::query_scalar(include_str!("verify.sql"))
     }
@@ -162,14 +164,27 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
             .step_by(2)
             .enumerate()
         {
-            if pos == 2 && version == 4 {
+            if pos == 2 && version >= 4 {
                 continue;
             }
             statement = statement.bind(body)
         }
     }
-    if version == 4 {
-        for body in include_str!("restore.sql").split("$$").skip(1).step_by(2) {
+    if version >= 4 {
+        for (position, body) in include_str!("restore.sql")
+            .split("$$")
+            .skip(1)
+            .step_by(2)
+            .enumerate()
+        {
+            if version == 5 && position == 6 {
+                continue;
+            }
+            statement = statement.bind(body);
+        }
+    }
+    if version == 5 {
+        for body in include_str!("retire.sql").split("$$").skip(1).step_by(2) {
             statement = statement.bind(body);
         }
     }
@@ -230,7 +245,13 @@ pub async fn install(url: &str) -> Result<()> {
             .execute(&mut *tx)
             .await?;
     }
-    verify_schema(&mut tx, 4).await?;
+    if matches!(version, 1..=4) {
+        verify_schema(&mut tx, 4).await?;
+        sqlx::raw_sql(include_str!("retire.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    verify_schema(&mut tx, 5).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -351,7 +372,7 @@ impl Provider {
         {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
-            verify_schema(&mut db, 4).await?;
+            verify_schema(&mut db, 5).await?;
             provenance =
                 archive::restore::reopen(&mut db, &origin, &credentials, &config.humans).await?;
             let mismatched = sqlx::query_scalar::<_, bool>(

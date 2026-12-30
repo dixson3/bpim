@@ -1619,3 +1619,482 @@ async fn deferred_proof_rollback_and_competing_activation_never_create_partial_a
     service.close().await;
     f.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn retire_verified_source_only() {
+    let mut f = Fixture::start().await;
+    let neighbor = f
+        .src
+        .session
+        .provision(Provision {
+            key: "neighbor".into(),
+            title: "Independent".into(),
+        })
+        .await
+        .unwrap();
+    let bytes = b"missing from source after shutdown";
+    let same = f
+        .src
+        .session
+        .register_blob(&neighbor, "same", bytes)
+        .await
+        .unwrap();
+    assert_eq!(same.digest, f.registered.digest);
+    let scope: String = sqlx::query_scalar("SELECT scope FROM bpim.cases WHERE id=$1")
+        .bind(neighbor.id.0.to_string())
+        .fetch_one(&mut f.src.admin)
+        .await
+        .unwrap();
+    let member = f.store.path().join("blobs").join(scope).join(&same.digest);
+    let neighbor_before = db_inventory(&mut f.src.admin, &neighbor).await;
+    assert_eq!(fs::read(&member).unwrap(), bytes);
+
+    let case = &f.src.case;
+    let owner = &f.src.session;
+    let entry = &f.ticket.entry;
+    let t = Target::new(&f.ticket).await;
+    t.copy(&f).await.unwrap();
+    assert!(owner.retire_case(case, entry, "forget").await.is_err());
+    t.verify(&f).await.unwrap();
+    assert!(
+        f.src
+            .worker
+            .retire_case(case, entry, "forget")
+            .await
+            .is_err()
+    );
+    assert!(
+        f.src
+            .reviewer
+            .retire_case(case, entry, "forget")
+            .await
+            .is_err()
+    );
+    assert!(
+        f.src
+            .provider
+            .authenticate("other-key")
+            .unwrap()
+            .retire_case(case, entry, "forget")
+            .await
+            .is_err()
+    );
+    let mut stale = case.clone();
+    stale.generation += 1;
+    assert!(owner.retire_case(&stale, entry, "forget").await.is_err());
+    let mut wrong = entry.clone();
+    wrong.cut.seq += 1;
+    assert!(owner.retire_case(case, &wrong, "forget").await.is_err());
+    assert!(owner.retire_case(&neighbor, entry, "forget").await.is_err());
+    assert!(
+        owner
+            .workflow(
+                case,
+                "retire",
+                "forget",
+                json!({"verified":true,"path":".."})
+            )
+            .await
+            .is_err()
+    );
+    let before = db_inventory(&mut f.src.admin, case).await;
+    let mut runtime = PgConnection::connect(&f.src.app).await.unwrap();
+    for sql in [
+        "DELETE FROM bpim.journal",
+        "UPDATE bpim.retirements SET cleaned=true",
+        "DELETE FROM bpim.restore_proofs",
+        "UPDATE bpim.cases SET state='retired'",
+    ] {
+        let denial = sqlx::query(sql).execute(&mut runtime).await.unwrap_err();
+        assert_eq!(
+            denial.as_database_error().unwrap().code().as_deref(),
+            Some("42501")
+        );
+    }
+    let refused =
+        sqlx::query("SELECT bpim.retire_step($1,'outsider','forged','{}','{}','purge','{}')")
+            .bind(case.id.0.to_string())
+            .execute(&mut runtime)
+            .await
+            .unwrap_err();
+    assert_eq!(
+        refused.as_database_error().unwrap().code().as_deref(),
+        Some("BP002")
+    );
+    let source_id = case.id.0.to_string();
+    let proof: Value = sqlx::query_scalar("SELECT proof FROM bpim.restore_proofs WHERE case_id=$1")
+        .bind(&source_id)
+        .fetch_one(&mut f.src.admin)
+        .await
+        .unwrap();
+    let mut fake = proof.clone();
+    fake["destination"] = json!(uuid::Uuid::new_v4());
+    for value in [&fake, &proof] {
+        sqlx::query("UPDATE bpim.restore_proofs SET proof=$2 WHERE case_id=$1")
+            .bind(&source_id)
+            .bind(value)
+            .execute(&mut f.src.admin)
+            .await
+            .unwrap();
+        if value == &fake {
+            assert!(owner.retire_case(case, entry, "forget").await.is_err());
+        }
+    }
+    for role in ["bpim_importer", "bpim_verifier", "bpim_storage"] {
+        let mut db = PgConnection::connect(&f.src.app.replace("bpim_app", role))
+            .await
+            .unwrap();
+        let denial = sqlx::query("SELECT bpim.retire_step('x','x','x','{}','{}','purge','{}')")
+            .execute(&mut db)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            denial.as_database_error().unwrap().code().as_deref(),
+            Some("42501")
+        );
+    }
+    let private = f.bundle.join("private/resume.bin");
+    let original = fs::read(&private).unwrap();
+    secure(&private, b"changed before intent");
+    assert!(owner.retire_case(case, entry, "forget").await.is_err());
+    assert_eq!(record_count(&mut f.src.admin, "retirements").await, 0);
+    assert_eq!(db_inventory(&mut f.src.admin, case).await, before);
+    secure(&private, &original);
+    let objects = f
+        .store
+        .path()
+        .join("blobs")
+        .join(f.ticket.scope_id.to_string());
+    let object = objects.join(&same.digest);
+    // The process exits before the HTTP response at each committed boundary.
+    let mut expected = before.clone();
+    for (boundary, state) in [
+        ("intent", "retiring"),
+        ("purge", "retired"),
+        ("cleanup", "retired"),
+    ] {
+        crash_retirement(&f, boundary).await;
+        let observed = owner.archive_status(case, entry.cut.seq).await.unwrap();
+        assert_eq!(observed["state"], state);
+        assert_eq!(observed["cleanup_completed"], boundary == "cleanup");
+        assert!(owner.retire_case(case, entry, "rival").await.is_err());
+        let mut changed = entry.clone();
+        changed.private_digest = "0".repeat(64);
+        assert!(owner.retire_case(case, &changed, "forget").await.is_err());
+        assert_eq!(
+            db_inventory(&mut f.src.admin, &neighbor).await,
+            neighbor_before
+        );
+        assert_eq!(fs::read(&member).unwrap(), bytes);
+        if boundary == "intent" {
+            expected["case"]["state"] = json!("retiring");
+            assert_eq!(db_inventory(&mut f.src.admin, case).await, expected);
+            secure(&private, b"altered after intent");
+            assert!(owner.retire_case(case, entry, "forget").await.is_err());
+            secure(&private, &original);
+            secure(&object, b"live mismatch");
+            assert!(owner.retire_case(case, entry, "forget").await.is_err());
+            secure(&object, bytes);
+            let real: Value = sqlx::query_scalar(
+                "SELECT result FROM bpim.receipts WHERE case_id=$1 AND key='call-first'",
+            )
+            .bind(&source_id)
+            .fetch_one(&mut f.src.admin)
+            .await
+            .unwrap();
+            sqlx::query(
+                "UPDATE bpim.receipts SET result='{}' WHERE case_id=$1 AND key='call-first'",
+            )
+            .bind(&source_id)
+            .execute(&mut f.src.admin)
+            .await
+            .unwrap();
+            assert!(owner.retire_case(case, entry, "forget").await.is_err());
+            sqlx::query("UPDATE bpim.receipts SET result=$2 WHERE case_id=$1 AND key='call-first'")
+                .bind(&source_id)
+                .bind(real)
+                .execute(&mut f.src.admin)
+                .await
+                .unwrap();
+            purge_barrier(&f).await;
+            assert_eq!(db_inventory(&mut f.src.admin, case).await, expected);
+            assert_eq!(fs::read(&object).unwrap(), bytes);
+        } else {
+            let purged = db_inventory(&mut f.src.admin, case).await;
+            assert_eq!(purged["case"]["state"], "retired");
+            for field in [
+                "workers",
+                "receipts",
+                "journal",
+                "leases",
+                "revisions",
+                "heads",
+                "blobs",
+            ] {
+                assert_eq!(purged[field], json!([]), "{field}");
+            }
+            assert_eq!(purged["request"], before["request"]);
+            if boundary == "purge" {
+                assert_eq!(fs::read(&object).unwrap(), bytes);
+                secure(&private, b"altered after commit");
+                assert!(owner.retire_case(case, entry, "forget").await.is_err());
+                assert_eq!(fs::read(&object).unwrap(), bytes);
+                secure(&private, &original);
+            } else {
+                assert!(!objects.exists());
+            }
+        }
+    }
+    assert!(f.src.worker.open(&case.id).await.is_err());
+    assert!(owner.ready(&case.id).await.is_err());
+    assert!(
+        owner
+            .resolve(case, &serde_json::from_value(f.pin.clone()).unwrap())
+            .await
+            .is_err()
+    );
+    assert!(
+        f.src
+            .reviewer
+            .workflow(case, "approve-plan", "approve", f.replay["approve"].clone())
+            .await
+            .is_err()
+    );
+    assert_eq!(record_count(&mut f.src.admin, "restore_proofs").await, 1);
+    assert_eq!(record_count(&mut f.src.admin, "retirements").await, 1);
+    assert_eq!(
+        sqlx::query_scalar::<_, Value>("SELECT proof FROM bpim.restore_proofs WHERE case_id=$1")
+            .bind(&source_id)
+            .fetch_one(&mut f.src.admin)
+            .await
+            .unwrap(),
+        proof
+    );
+    let answer = owner.retire_case(case, entry, "forget").await.unwrap();
+    assert_eq!(answer["state"], "retired");
+    assert_eq!(
+        owner.retire_case(case, entry, "forget").await.unwrap(),
+        answer
+    );
+    assert!(owner.retire_case(case, entry, "another").await.is_err());
+    assert_eq!(
+        owner.archive_status(case, entry.cut.seq).await.unwrap()["cleanup_completed"],
+        true
+    );
+    assert_eq!(owner.open(&case.id).await.unwrap().state, "retired");
+    assert!(
+        owner
+            .workflow(
+                case,
+                "invoke-definition",
+                "call-first",
+                f.replay["call"].clone()
+            )
+            .await
+            .is_err()
+    );
+    assert!(
+        f.src
+            .worker
+            .workflow(case, "claim", "prepare", f.claim.clone())
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        db_inventory(&mut f.src.admin, &neighbor).await,
+        neighbor_before
+    );
+    assert_eq!(fs::read(member).unwrap(), bytes);
+    assert!(
+        !f.store
+            .path()
+            .join("blobs")
+            .join(f.ticket.scope_id.to_string())
+            .exists()
+    );
+    let retry = owner
+        .provision(Provision {
+            key: "setup".into(),
+            title: "Workflow".into(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(retry, owner.open(&case.id).await.unwrap());
+    let mut changed_case = case.clone();
+    changed_case.generation += 1;
+    assert!(
+        owner
+            .retire_case(&changed_case, entry, "forget")
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        owner.restore_status(case).await.unwrap()["state"],
+        "retired"
+    );
+    let transport = directory();
+    let secret = directory();
+    let key = secret.path().join("copy.key");
+    secure(&key, &fs::read(&f.key).unwrap());
+    copy_protected(&f.bundle, transport.path());
+    let second = Target::new(&f.ticket).await;
+    let replay = f.replay.clone();
+    let id = case.id.clone();
+    f.stop().await;
+    import_package(
+        &second.operator,
+        transport.path(),
+        &key,
+        second.home.path(),
+        &second.request,
+    )
+    .await
+    .unwrap();
+    let provider = second.reopen(&key).await;
+    let session = provider.authenticate(OWNER).unwrap();
+    let visible = session.open(&id).await.unwrap();
+    for (k, a, r) in [
+        ("call-first", "call", "response"),
+        ("call-second", "second", "repeated"),
+    ] {
+        assert_eq!(
+            session
+                .workflow(&visible, "invoke-definition", k, replay[a].clone())
+                .await
+                .unwrap(),
+            replay[r]
+        );
+    }
+    provider.close().await;
+}
+
+// This executable hosts an isolated HTTP server. No exit hook is installed in
+// the library's default storage or in the parent's embedded provider.
+#[tokio::test]
+async fn retirement_service_child() {
+    let Ok(url) = std::env::var("BPIM_CHILD_DATABASE") else {
+        return;
+    };
+    let base = std::env::var("BPIM_CHILD_ORIGIN").unwrap();
+    let root = PathBuf::from(std::env::var_os("BPIM_CHILD_ROOT").unwrap());
+    let key = PathBuf::from(std::env::var_os("BPIM_CHILD_KEY").unwrap());
+    let mut storage = Storage::open(&root, &key).unwrap();
+    storage.observe_retirement(|phase| {
+        if std::env::var("BPIM_CHILD_BOUNDARY").as_deref() == Ok(phase) {
+            std::process::exit(73);
+        }
+    });
+    let provider = Provider::connect(Setup::config(&url, &base)).await.unwrap();
+    provider.enable_archive(storage).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    fs::write(
+        std::env::var_os("BPIM_CHILD_READY").unwrap(),
+        listener.local_addr().unwrap().to_string(),
+    )
+    .unwrap();
+    axum::serve(listener, router(provider)).await.unwrap();
+}
+
+async fn crash_retirement(f: &Fixture, boundary: &str) {
+    let handoff = directory();
+    let file = handoff.path().join("address");
+    let mut child = tokio::process::Command::new(std::env::current_exe().unwrap())
+        .kill_on_drop(true)
+        .args(["--exact", "retirement_service_child", "--nocapture"])
+        .env("BPIM_CHILD_DATABASE", &f.src.app)
+        .env("BPIM_CHILD_ORIGIN", &f.src.base)
+        .env("BPIM_CHILD_ROOT", f.store.path())
+        .env("BPIM_CHILD_KEY", &f.key)
+        .env("BPIM_CHILD_READY", &file)
+        .env("BPIM_CHILD_BOUNDARY", boundary)
+        .spawn()
+        .unwrap();
+    let result=tokio::time::timeout(std::time::Duration::from_secs(12), async {
+        loop {
+            if let Ok(addr) = fs::read_to_string(&file) && let Ok(socket)=addr.parse::<std::net::SocketAddr>() {
+                let entry = &f.ticket.entry;
+                let lost = reqwest::Client::new().post(format!("http://{socket}/bpim/v1/casefiles/{}/workflow/retire",f.src.case.id.0))
+                    .bearer_auth(OWNER).header("idempotency-key","forget")
+                    .json(&json!({"scope_id":f.ticket.scope_id,"generation":f.ticket.generation,"cut":entry.cut.seq,"handle":entry.handle,"locator":entry.locator,"inspection_digest":entry.public_digest,"private_digest":entry.private_digest}))
+                    .send().await;
+                if let Ok(response) = lost { panic!("unexpected reply at {boundary}: {}",response.text().await.unwrap()); }
+                while child.try_wait().unwrap().is_none() { tokio::time::sleep(std::time::Duration::from_millis(20)).await; }
+                return (socket,lost);
+            }
+            if child.try_wait().unwrap().is_some() { break; }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("service failed to start")
+    }).await;
+    let _ = child.start_kill();
+    let status = child.wait().await.unwrap();
+    let (socket, lost) = result.expect("retirement boundary");
+    assert_eq!(status.code(), Some(73), "{boundary}: {lost:?}");
+    assert!(lost.is_err());
+    assert!(tokio::net::TcpStream::connect(socket).await.is_err());
+}
+
+async fn purge_barrier(f: &Fixture) {
+    let admin_url = f.src.app.replace("bpim_app", "postgres");
+    let mut gate = PgConnection::connect(&admin_url).await.unwrap();
+    let mut monitor = PgConnection::connect(&admin_url).await.unwrap();
+    ddl(&mut monitor,"CREATE FUNCTION public.abort_retire() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'deferred purge'; END $$; CREATE CONSTRAINT TRIGGER abort_retire AFTER UPDATE ON bpim.retirements DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.abort_retire()").await;
+    let mut tx = gate.begin().await.unwrap();
+    sqlx::query("LOCK TABLE bpim.journal IN SHARE MODE")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let id = f.src.case.id.0.to_string();
+    let (error, ()) = tokio::join!(
+        f.src
+            .session
+            .retire_case(&f.src.case, &f.ticket.entry, "forget"),
+        async {
+            locked(&mut monitor, "bpim_app").await;
+            let can_progress = f.src.session.provision(Provision {
+                key: "side-operation".into(),
+                title: "parallel".into(),
+            });
+            tokio::time::timeout(std::time::Duration::from_secs(3), can_progress)
+                .await
+                .unwrap()
+                .unwrap();
+            let phase: String = sqlx::query_scalar("SELECT state FROM bpim.cases WHERE id=$1")
+                .bind(&id)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            assert_eq!(phase, "retiring");
+            let visible:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM bpim.receipts WHERE case_id=$1) AND EXISTS(SELECT FROM bpim.cuts WHERE case_id=$1)").bind(&id).fetch_one(&mut *tx).await.unwrap();
+            assert!(visible);
+
+            // Both competing operations queue behind the pending case row. The
+            // deferred failure forces each new owner to observe the same intent.
+            let (other, retry, ()) = tokio::join!(
+                f.src
+                    .session
+                    .retire_case(&f.src.case, &f.ticket.entry, "contender"),
+                f.src
+                    .session
+                    .retire_case(&f.src.case, &f.ticket.entry, "forget"),
+                async {
+                    tokio::time::timeout(std::time::Duration::from_secs(6),async {
+                    loop {
+                        let waiters:i64=sqlx::query_scalar("SELECT count(*) FROM pg_stat_activity WHERE usename='bpim_app' AND cardinality(pg_blocking_pids(pid))>0").fetch_one(&mut monitor).await.unwrap();
+                        if waiters>=3 { break; }
+                        tokio::task::yield_now().await;
+                    }
+                }).await.expect("purge and both keys must actually wait");
+                    tx.commit().await.unwrap();
+                }
+            );
+            assert!(other.is_err() && retry.is_err());
+        }
+    );
+    assert!(error.is_err());
+    ddl(
+        &mut monitor,
+        "DROP TRIGGER abort_retire ON bpim.retirements; DROP FUNCTION public.abort_retire()",
+    )
+    .await;
+}

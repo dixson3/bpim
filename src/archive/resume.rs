@@ -12,13 +12,16 @@ pub struct Resume {
 /// The directory contains both inspection and private subdirectories. A locator
 /// is never taken from metadata and joined to a filesystem path.
 pub fn read_resume(directory: &Path, key_file: &Path, entry: &Entry) -> Result<Resume> {
+    read_pair(Dir::open(directory, true)?, key_file, entry)
+}
+
+pub(super) fn read_pair(root: Dir, key_file: &Path, entry: &Entry) -> Result<Resume> {
     guard(
         entry.locator == locator(&entry.handle)
             && is_digest(&entry.handle)
             && is_digest(&entry.private_digest)
             && is_digest(&entry.public_digest),
     )?;
-    let root = Dir::open(directory, true)?;
     guard(root.names()? == BTreeSet::from(["inspection".into(), "private".into()]))?;
     let open = root.child("inspection", false, false)?;
     let public = projection::open_manifest(&open, Some(&entry.public_digest))?;
@@ -38,6 +41,7 @@ pub fn read_resume(directory: &Path, key_file: &Path, entry: &Entry) -> Result<R
         root,
         key,
         key_file: key_file.into(),
+        retirement_observer: |_| {},
     };
     let end = sealed.len() - 12;
     let (ciphertext, nonce) = sealed.split_at_mut(end);

@@ -18,6 +18,7 @@ mod projection;
 mod repair;
 pub mod restore;
 mod resume;
+mod retire;
 use files::Dir;
 pub use projection::{Alias, Frame, Manifest, Revision, inspect};
 use projection::{encode, project};
@@ -71,6 +72,7 @@ pub struct Storage {
     root: Dir,
     key: [u8; 32],
     key_file: std::path::PathBuf,
+    retirement_observer: fn(&str),
 }
 impl Storage {
     pub fn open(root: &Path, key_file: &Path) -> Result<Self> {
@@ -83,7 +85,12 @@ impl Storage {
             root,
             key,
             key_file: key_file.into(),
+            retirement_observer: |_| {},
         })
+    }
+    /// Observe durable retirement boundaries on this storage instance only.
+    pub fn observe_retirement(&mut self, callback: fn(&str)) {
+        self.retirement_observer = callback;
     }
     fn blobs(&self, scope: &str, create: bool) -> Result<Dir> {
         flag(Uuid::parse_str(scope).is_ok())?;
@@ -162,7 +169,14 @@ pub struct Entry {
 pub(crate) fn handles(name: &str) -> bool {
     matches!(
         name,
-        "close" | "seal" | "tombstone" | "register-blob" | "export" | "status" | "verify"
+        "close"
+            | "seal"
+            | "tombstone"
+            | "register-blob"
+            | "export"
+            | "status"
+            | "verify"
+            | "retire"
     )
 }
 
@@ -215,6 +229,18 @@ impl Session {
             return Err(Error::Guard("stale-generation"));
         }
         let id = case.id.0.to_string();
+        if op == "retire" {
+            tx.commit().await?;
+            return self.retirement(case, key, args).await;
+        }
+        if op == "status" && matches!(current.state.as_str(), "retiring" | "retired") {
+            fields(&args, "scope_id cut")?;
+            let row: Value = sqlx::query_scalar("SELECT arguments || jsonb_build_object('state',$2::text,'cleanup_completed',cleaned) FROM bpim.retirements WHERE case_id=$1")
+                .bind(&id).bind(&current.state).fetch_one(&mut *tx).await?;
+            guard(args["scope_id"] == scope && args["cut"] == row["cut"])?;
+            tx.commit().await?;
+            return Ok(row);
+        }
         if matches!(op, "export" | "status" | "verify") {
             fields(&args, "scope_id cut")?;
             guard(args["scope_id"] == scope && current.state == "sealed")?;
@@ -348,6 +374,8 @@ macro_rules! operations {
  guard(self.workflow(case,"register-blob",key,args).await?==info.reference())?;Ok(info)}
  pub async fn export(&self,case:&Case,cut:i64)->Result<Value>{self.workflow(case,"export","export",scope_cut(case,cut)?).await}
  pub async fn archive_status(&self,case:&Case,cut:i64)->Result<Value>{self.workflow(case,"status","status",scope_cut(case,cut)?).await}
+ pub async fn retire_case(&self,case:&Case,entry:&Entry,key:&str)->Result<Value>{
+ self.workflow(case,"retire",key,json!({"scope_id":scope_of(case)?,"cut":entry.cut.seq,"handle":entry.handle,"locator":entry.locator,"inspection_digest":entry.public_digest,"private_digest":entry.private_digest})).await}
  pub async fn verify_archive(&self,case:&Case,cut:i64)->Result<Value>{self.workflow(case,"verify","verify",scope_cut(case,cut)?).await}
  }}
 }

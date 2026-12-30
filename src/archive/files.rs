@@ -226,4 +226,22 @@ impl Dir {
         io(fs::unlinkat(&self.0, name, AtFlags::REMOVEDIR))?;
         io(self.0.sync_all())
     }
+
+    // A retry can encounter any prefix of the scoped deletion already durable.
+    pub(super) fn reclaim(&self, scope: &str, files: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+        if self.exists(scope)? {
+            let row = self.child(scope, false, true)?;
+            let names = row.names()?;
+            for name in &names {
+                let expected = files.get(name).ok_or(Error::Invalid)?;
+                guard(row.read(name, expected.len(), true)? == *expected)?;
+            }
+            for name in names {
+                io(fs::unlinkat(&row.0, name.as_str(), AtFlags::empty()))?;
+            }
+            io(row.0.sync_all())?;
+            io(fs::unlinkat(&self.0, scope, AtFlags::REMOVEDIR))?;
+        }
+        io(self.0.sync_all())
+    }
 }

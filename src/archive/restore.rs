@@ -105,7 +105,7 @@ impl Ticket {
         unsigned.tag.clear();
         Ok(sign(&secretless(&unsigned)?, key))
     }
-    fn authenticate(&self, key: &[u8]) -> Result<()> {
+    pub(super) fn authenticate(&self, key: &[u8]) -> Result<()> {
         ensure(
             self.generation == 1
                 && self.entry.cut.seq > 0
@@ -206,7 +206,7 @@ pub struct RestoreReceipt {
 async fn connect(url: &str, role: &str) -> Result<PgConnection> {
     let mut db = PgConnection::connect_with(&database_options(url)?).await?;
     check_role(&mut db, Some(role)).await?;
-    verify_schema(&mut db, 4).await?;
+    verify_schema(&mut db, 5).await?;
     Ok(db)
 }
 async fn install_lock(tx: &mut Tx<'_>, exclusive: bool) -> Result<Uuid> {
@@ -470,6 +470,18 @@ pub async fn import_package(
     Ok(request.receipt())
 }
 
+pub(super) fn verify_evidence(proof: &Value, key: &[u8]) -> Result<()> {
+    let mut unsigned = proof.clone();
+    let tag = unsigned
+        .as_object_mut()
+        .and_then(|obj| obj.remove("attestation"))
+        .ok_or(Error::Invalid)?;
+    let expected = sign(&secretless(&unsigned)?, key);
+    ensure(bool::from(
+        expected.as_bytes().ct_eq(string(&tag)?.as_bytes()),
+    ))
+}
+
 /// This process has no application or installation authority. It authenticates
 /// the exact pair anew, compares both stores and takes locks in source-first order.
 pub async fn verify_restore(
@@ -525,7 +537,8 @@ pub async fn verify_restore(
                 == pair.files[&info.digest],
         )?;
     }
-    let proof = json!({"format":"bpim.restore-proof/1","ticket":ticket,"destination":request.destination.installation,"target":request.destination.origin,"store":label});
+    let mut proof = json!({"format":"bpim.restore-proof/1","ticket":ticket,"destination":request.destination.installation,"target":request.destination.origin,"store":label});
+    proof["attestation"] = json!(sign(&secretless(&proof)?, &storage.key));
     sqlx::query("SELECT bpim.prove_copy($1,$2,$3)")
         .bind(&c)
         .bind(json!(ticket))
@@ -665,7 +678,10 @@ impl Session {
         let result = if operation == "restore-status" {
             fields(&args, "scope_id")?;
             ensure(live.generation == case.generation)?;
-            if let Some(t) = target {
+            if matches!(live.state.as_str(), "retiring" | "retired") {
+                sqlx::query_scalar("SELECT jsonb_build_object('state',$2::text,'cut',arguments->'cut','private_digest',arguments->'private_digest','destination',evidence->'destination','cleanup_completed',cleaned) FROM bpim.retirements WHERE case_id=$1")
+                    .bind(&id).bind(&live.state).fetch_one(&mut *tx).await?
+            } else if let Some(t) = target {
                 let proof: Ticket = decode(&t)?;
                 json!({"state":live.state,"case_id":live.id.0,"scope_id":scope,"generation":live.generation,"cut":proof.entry.cut.seq,"source_address":proof.address(&proof.origin),"address":live.address,"source_generation":proof.generation,"private_digest":proof.entry.private_digest})
             } else {

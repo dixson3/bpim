@@ -6,7 +6,7 @@ WITH restricted AS (
  SELECT oid,relname,relowner FROM pg_class
  WHERE relnamespace='bpim'::regnamespace AND relkind IN ('r','p','v','f','m')
 )
-SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[4]
+SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[5]
  AND (SELECT jsonb_object_agg(relname,fields) FROM (
    SELECT t.relname,string_agg(a.attname || ':' || a.atttypid::regtype::text,',' ORDER BY a.attnum) AS fields
    FROM relations t JOIN pg_attribute a ON a.attrelid=t.oid
@@ -29,7 +29,8 @@ SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[4]
     'integrity','case_id:text,ticket:jsonb',
     'restored','case_id:text,ticket:jsonb,destination:text,target:text,store:jsonb,activation:jsonb',
     'inert','case_id:text,occurrence_id:text,fact:jsonb',
-    'restore_proofs','case_id:text,proof:jsonb')
+    'restore_proofs','case_id:text,proof:jsonb',
+    'retirements','case_id:text,request_key:text,arguments:jsonb,evidence:jsonb,terminal:jsonb,cleaned:boolean')
  AND (SELECT nspowner='bpim_installer'::regrole FROM pg_namespace WHERE nspname='bpim')
  AND NOT EXISTS (
   SELECT FROM pg_trigger WHERE tgrelid IN (SELECT oid FROM relations) AND NOT tgisinternal)
@@ -53,7 +54,7 @@ SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[4]
    OR has_any_column_privilege(r.oid,t.oid,'INSERT,UPDATE,REFERENCES')
    OR has_table_privilege(r.oid,t.oid,'SELECT')<>((r.rolname='bpim_app' AND t.relname NOT IN ('receipts','repairs','inert')) OR (t.relname='version' AND r.rolname IN ('bpim_importer','bpim_verifier')))
    OR ((r.rolname<>'bpim_app' OR t.relname IN ('receipts','repairs','inert')) AND NOT(t.relname='version' AND r.rolname IN ('bpim_importer','bpim_verifier')) AND has_any_column_privilege(r.oid,t.oid,'SELECT')))
- AND (SELECT count(*)=17 AND bool_and((oid='bpim.create_native(text,text,text,text)'::regprocedure AND prosrc=$1
+ AND (SELECT count(*)=18 AND bool_and((oid='bpim.create_native(text,text,text,text)'::regprocedure AND prosrc=$1
     OR oid='bpim.lock_case(text)'::regprocedure AND prosrc=$2
     OR oid='bpim.apply_work(text,integer,text,text,text,jsonb,jsonb,jsonb)'::regprocedure AND prosrc=$3
     OR oid='bpim.append_frame(text,jsonb)'::regprocedure AND prosrc=$4
@@ -67,9 +68,10 @@ SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[4]
     OR oid='bpim.restore_view(text)'::regprocedure AND prosrc=$12
     OR oid='bpim.import_case(jsonb,jsonb,text,text,jsonb)'::regprocedure AND prosrc=$13
     OR oid='bpim.pin_catalog(text,text,jsonb)'::regprocedure AND prosrc=$14
-    OR oid='bpim.prove_copy(text,jsonb,jsonb)'::regprocedure AND prosrc=$15
-    OR oid='bpim.activate(text,integer,text,text,jsonb)'::regprocedure AND prosrc=$16
-    OR oid='bpim.inert_history(text)'::regprocedure AND prosrc=$17)
+    OR oid='bpim.prove_copy(text,jsonb,jsonb)'::regprocedure AND prosrc=$18
+    OR oid='bpim.activate(text,integer,text,text,jsonb)'::regprocedure AND prosrc=$15
+    OR oid='bpim.inert_history(text)'::regprocedure AND prosrc=$16
+    OR oid='bpim.retire_step(text,text,text,jsonb,jsonb,text,jsonb)'::regprocedure AND prosrc=$17)
     AND proowner='bpim_installer'::regrole AND prosecdef
     AND proconfig IS NOT NULL AND proconfig=ARRAY['search_path=pg_catalog, bpim, pg_temp'])
   FROM pg_proc WHERE pronamespace='bpim'::regnamespace)

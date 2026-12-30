@@ -215,7 +215,7 @@ async fn lifecycle() {
         ),
         (
             "UPDATE bpim.version SET version=99",
-            "UPDATE bpim.version SET version=4",
+            "UPDATE bpim.version SET version=5",
         ),
         (
             "ALTER ROLE bpim_app CREATEDB",
@@ -278,7 +278,7 @@ async fn lifecycle() {
         "CREATE TABLE bpim.extra(id int)",
         "CREATE TEMP TABLE shadow(id int)",
         "DELETE FROM bpim.requests",
-        "UPDATE bpim.version SET version=4",
+        "UPDATE bpim.version SET version=5",
         "SET ROLE bpim_installer",
     ] {
         assert!(
