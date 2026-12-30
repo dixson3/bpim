@@ -512,7 +512,7 @@ impl Session {
     }
     pub async fn definition_profile(&self, id: &CaseId) -> Result<Value> {
         let case = self.open(id).await?;
-        if case.state != "active" {
+        if !matches!(case.state.as_str(), "active" | "replay-only") {
             return Err(Error::Missing);
         }
         Ok(definitions::profile(&case.address))
@@ -538,6 +538,11 @@ impl Session {
     ) -> Result<Value> {
         commands::validate_key(key)?;
         let mut tx = self.locked(&case.id).await?;
+        if matches!(operation, "restore-status" | "activate") {
+            return self
+                .restore_action(tx, case, operation, key, arguments)
+                .await;
+        }
         if crate::archive::handles(operation) {
             return self
                 .archive_operation(tx, case, operation, key, arguments)
@@ -547,13 +552,26 @@ impl Session {
         require(work.case.generation == case.generation, "stale-generation")?;
         require(
             work.case.state == "active"
+                || work.case.state == "replay-only"
                 || (work.case.state == "closed"
                     && ((operation == "put-revision" && arguments["kind"] == "input")
                         || (operation == "complete"
                             && arguments["submission"]["amendment"].is_null()))),
             "case-immutable",
         )?;
-        let mut args = commands::normalize(operation, arguments, &work.case.address)?;
+        let installed = self
+            .provider
+            .0
+            .provenance
+            .as_ref()
+            .filter(|p| p.ticket.case_id == case.id.0);
+        let original =
+            installed.map(|p| format!("{}/scopes/{}/", p.ticket.origin, p.ticket.scope_id));
+        let mut args = commands::normalize(
+            operation,
+            arguments,
+            (&work.case.address, original.as_deref()),
+        )?;
         work.authorize(operation, &args)?;
         if operation == "put-revision"
             && work
@@ -565,6 +583,23 @@ impl Session {
         }
         let id = case.id.0.to_string();
         let generation = case.generation;
+        if let Some(p) = installed
+            && generation > p.ticket.generation
+        {
+            let reserved: bool =
+                sqlx::query_scalar("SELECT EXISTS(SELECT FROM bpim.receipt($1,$2,$3,$4,$5,$6))")
+                    .bind(&id)
+                    .bind(p.ticket.generation)
+                    .bind(&self.principal)
+                    .bind(operation)
+                    .bind(key)
+                    .bind(args["attempt_id"].as_str())
+                    .fetch_one(&mut *tx)
+                    .await?;
+            if reserved {
+                return Err(Error::Guard("stale-generation"));
+            }
+        }
         if let Some(token) = args.get("token") {
             args["token"] = json!(hash(string(token)?))
         }
@@ -592,6 +627,9 @@ impl Session {
                 return Err(Error::Conflict);
             }
             let receipt = row.get("result");
+            if work.case.state == "replay-only" && !row.get::<bool, _>("key_match") {
+                return Err(Error::Guard("replay-only"));
+            }
             if row.get::<bool, _>("key_match") {
                 tx.commit().await?;
                 return Ok(receipt);
@@ -600,6 +638,9 @@ impl Session {
             // this key too, without writing evidence or touching another lease.
             receipt
         } else {
+            if work.case.state == "replay-only" {
+                return Err(Error::Guard("replay-only"));
+            }
             work.execute(operation, &args)?
         };
         sqlx::query("SELECT bpim.commit_work($1,$2,$3,$4,$5,$6,$7,$8)")

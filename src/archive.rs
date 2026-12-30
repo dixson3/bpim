@@ -12,9 +12,11 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
 };
+mod closure;
 mod files;
 mod projection;
 mod repair;
+pub mod restore;
 mod resume;
 use files::Dir;
 pub use projection::{Alias, Frame, Manifest, Revision, inspect};
@@ -98,6 +100,9 @@ impl Storage {
 }
 impl Provider {
     pub fn enable_archive(&self, storage: Storage) -> Result<()> {
+        if let Some(p) = &self.0.provenance {
+            p.attach(&storage)?;
+        }
         self.0.archive.set(storage).map_err(|_| Error::Invalid)
     }
 }
@@ -378,6 +383,11 @@ fn encoded_len(bound: usize, additional: usize) -> Result<usize> {
 }
 impl Session {
     fn snapshot(&self, history: &Value) -> Result<Snapshot> {
+        self.storage()?.snapshot(history)
+    }
+}
+impl Storage {
+    fn snapshot(&self, history: &Value) -> Result<Snapshot> {
         let scope = string(&history["case"]["scope"])?;
         let tail = list(&history["journal"])?.last().ok_or(Error::Invalid)?;
         let hash = string(&tail["digest"])?;
@@ -406,9 +416,7 @@ impl Session {
         private.extend_from_slice(&payload);
         let mut released = BTreeMap::new();
         for item in &manifest.blobs {
-            let bytes = self
-                .storage()?
-                .verify_blob(scope, &item.digest, item.length)?;
+            let bytes = self.verify_blob(scope, &item.digest, item.length)?;
             private.extend_from_slice(&bytes);
             if manifest.released.contains(item) {
                 released.insert(item.digest.clone(), bytes);
@@ -429,6 +437,8 @@ impl Session {
             released,
         })
     }
+}
+impl Session {
     async fn publish(&self, tx: &mut Tx<'_>, id: &str, cut: Cut, op: &str) -> Result<Value> {
         let stored: Option<Value> =
             sqlx::query_scalar("SELECT entry FROM bpim.catalog WHERE case_id=$1")
@@ -465,6 +475,9 @@ impl Session {
             finalize(tx, id, &cut, Some(value.clone())).await?;
         }
         let mut result = value;
+        if op == "verify" && data["case"]["generation"] == 1 {
+            result["ticket"] = restore::pin(self, tx, &data, &entry).await?;
+        }
         // Catalog routing stays private. The holder receives a portable integrity pin.
         result
             .as_object_mut()

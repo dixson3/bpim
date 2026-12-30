@@ -141,6 +141,11 @@ async fn handle(
     {
         let id = CaseId(id.parse().map_err(|_| Error::Missing)?);
         match (method.clone(), suffix) {
+            (Method::POST, "resolve-pin") => {
+                let case = session.open(&id).await?;
+                let pin: Reference = serde_json::from_slice(&body).map_err(|_| Error::Invalid)?;
+                return Ok(Json(session.resolve(&case, &pin).await?).into_response());
+            }
             (Method::GET, "ready") => return Ok(Json(session.ready(&id).await?).into_response()),
             (Method::GET, "definitions/profile") => {
                 return Ok(Json(session.definition_profile(&id).await?).into_response());
@@ -442,7 +447,10 @@ impl Client {
     /// Resolve a serialized local reference only inside the case the caller opened.
     pub async fn resolve(&self, case: &Case, reference: &Reference) -> Result<Resource> {
         if reference.scope.as_ref().is_some_and(|s| s != &case.address) {
-            return Err(Error::Invalid);
+            let route = self.endpoint(case, "resolve-pin")?;
+            // Validate imported aliases against the destination's installation record.
+            // The address in the pin never becomes the request URL.
+            return self.send(self.http.post(route).json(reference)).await;
         }
         self.show(&case.address, &reference.id, reference.rev).await
     }

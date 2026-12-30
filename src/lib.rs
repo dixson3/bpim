@@ -136,6 +136,8 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         sqlx::query_scalar(include_str!("verify_v1.sql"))
     } else if version == 2 {
         sqlx::query_scalar(include_str!("verify_v2.sql"))
+    } else if version == 3 {
+        sqlx::query_scalar(include_str!("verify_v3.sql"))
     } else {
         sqlx::query_scalar(include_str!("verify.sql"))
     }
@@ -147,15 +149,28 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
             .step_by(2)
             .enumerate()
         {
-            if i == 1 && version == 3 {
+            if i == 1 && version >= 3 {
                 continue;
             }
             statement = statement.bind(body)
         }
     }
-    if version == 3 {
-        for body in include_str!("archive.sql").split("$$").skip(1).step_by(2) {
+    if version >= 3 {
+        for (pos, body) in include_str!("archive.sql")
+            .split("$$")
+            .skip(1)
+            .step_by(2)
+            .enumerate()
+        {
+            if pos == 2 && version == 4 {
+                continue;
+            }
             statement = statement.bind(body)
+        }
+    }
+    if version == 4 {
+        for body in include_str!("restore.sql").split("$$").skip(1).step_by(2) {
+            statement = statement.bind(body);
         }
     }
     let valid: bool = statement
@@ -209,7 +224,13 @@ pub async fn install(url: &str) -> Result<()> {
             .execute(&mut *tx)
             .await?;
     }
-    verify_schema(&mut tx, 3).await?;
+    if matches!(version, 1..=3) {
+        verify_schema(&mut tx, 3).await?;
+        sqlx::raw_sql(include_str!("restore.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    verify_schema(&mut tx, 4).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -276,6 +297,7 @@ struct Inner {
     origin: String,
     credentials: Vec<(String, [u8; 32])>,
     archive: std::sync::OnceLock<archive::Storage>,
+    provenance: Option<archive::restore::Provenance>,
     // Match complete bearer values even inside arbitrary explicitly released bytes.
     release_filter: aho_corasick::AhoCorasick,
     humans: HashSet<String>,
@@ -324,11 +346,14 @@ impl Provider {
             }
             credentials.push((name, Sha256::digest(token).into()));
         }
+        let provenance;
         let pool = PgPool::connect_with(database_options(&config.database_url)?).await?;
         {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
-            verify_schema(&mut db, 3).await?;
+            verify_schema(&mut db, 4).await?;
+            provenance =
+                archive::restore::reopen(&mut db, &origin, &credentials, &config.humans).await?;
             let mismatched = sqlx::query_scalar::<_, bool>(
                 "SELECT EXISTS(SELECT FROM bpim.cases
                  WHERE address<>$1 || '/scopes/' || scope || '/')",
@@ -345,16 +370,26 @@ impl Provider {
             origin,
             credentials,
             archive: Default::default(),
+            provenance,
             release_filter: aho_corasick::AhoCorasick::new(secrets.iter())
                 .map_err(|_| Error::Invalid)?,
             humans: config.humans,
         })))
+    }
+    fn trusted_scope(&self, case: &Case, address: &str) -> bool {
+        address == case.address
+            || self.0.provenance.as_ref().is_some_and(|p| {
+                p.ticket.case_id == case.id.0 && address == p.ticket.address(&p.ticket.origin)
+            })
     }
     pub fn scope(&self, address: &str) -> Result<ScopeId> {
         parse_scope(&self.0.origin, address)
     }
     /// Bind a credential to the same authority used by the HTTP router.
     pub fn authenticate(&self, token: &str) -> Result<Session> {
+        if self.0.provenance.is_some() && self.0.archive.get().is_none() {
+            return Err(Error::Installation);
+        }
         let hash = Sha256::digest(token);
         let mut found = None;
         for (name, secret) in &self.0.credentials {
@@ -444,7 +479,10 @@ impl Session {
     pub async fn resolve(&self, case: &Case, pin: &Reference) -> Result<Resource> {
         let opened = self.open(&case.id).await?;
         if case.address != opened.address
-            || pin.scope.as_ref().is_some_and(|s| s != &opened.address)
+            || pin
+                .scope
+                .as_ref()
+                .is_some_and(|s| !self.provider.trusted_scope(&opened, s))
         {
             return Err(Error::Invalid);
         }

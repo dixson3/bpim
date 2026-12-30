@@ -72,6 +72,11 @@ pub(super) fn read_private(path: &Path, limit: usize) -> Result<Vec<u8>> {
     dir.read(name, limit, true)
 }
 impl Dir {
+    pub(super) fn identity(&self) -> Result<Value> {
+        mode(&self.0, true, true)?;
+        let stat = io(self.0.metadata())?;
+        Ok(json!({"device":stat.dev(),"inode":stat.ino()}))
+    }
     pub(super) fn open(path: &Path, private: bool) -> Result<Self> {
         let file = open_dir(path)?;
         mode(&file, true, private)?;

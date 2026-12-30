@@ -26,10 +26,10 @@ fn fields(v: &Value, keys: &str) -> Result<()> {
             && keys.split_whitespace().all(|k| m.contains_key(k)),
     )
 }
-fn normalize_pin(v: &mut Value, address: &str) -> Result<()> {
+fn normalize_pin(v: &mut Value, address: (&str, Option<&str>)) -> Result<()> {
     if let Some(scope) = v.get("scope") {
         flag(valid(string(scope)?, 2000))?;
-        if scope != address {
+        if scope != address.0 && address.1 != Some(string(scope)?) {
             return Err(Error::Missing);
         }
         v.as_object_mut().unwrap().remove("scope");
@@ -41,7 +41,7 @@ fn normalize_pin(v: &mut Value, address: &str) -> Result<()> {
     let id = string(&v["id"])?;
     flag((local(id) || INTERNAL.is_match(id)) && valid(string(&v["rev"])?, 200))
 }
-fn pins(v: &mut Value, address: &str) -> Result<()> {
+fn pins(v: &mut Value, address: (&str, Option<&str>)) -> Result<()> {
     for p in v.as_array_mut().ok_or(Error::Invalid)? {
         normalize_pin(p, address)?
     }
@@ -57,7 +57,7 @@ fn lease(a: &Value) -> Result<()> {
             && valid(string(&a["token"])?, 200),
     )
 }
-fn validate_submission(s: &mut Value, address: &str) -> Result<()> {
+fn validate_submission(s: &mut Value, address: (&str, Option<&str>)) -> Result<()> {
     fields(s, "verdict commit evidence refs amendment")?;
     let commit = string(&s["commit"])?;
     flag(
@@ -112,7 +112,7 @@ pub(crate) fn clean(v: &Value) -> Result<()> {
     }
     Ok(())
 }
-pub(super) fn normalize(op: &str, mut a: Value, address: &str) -> Result<Value> {
+pub(super) fn normalize(op: &str, mut a: Value, address: (&str, Option<&str>)) -> Result<Value> {
     let keys = match op {
         "grant-worker" => "worker",
         "put-revision" => "id kind body",

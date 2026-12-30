@@ -14,6 +14,20 @@ struct Args {
 #[derive(clap::Subcommand)]
 enum Command {
     /// Check a copied inspection directory without the service or database.
+    /// Query the isolated destination with the import login, before admission.
+    DestinationId,
+    /// Install from local media with BPIM_IMPORT_DATABASE_URL. Does not contact a source.
+    ImportCase {
+        #[arg(long)]
+        request: std::path::PathBuf,
+        #[arg(long)]
+        package: std::path::PathBuf,
+    },
+    /// Compare two locked installations with separate verifier credentials.
+    VerifyRestore {
+        #[arg(long)]
+        request: std::path::PathBuf,
+    },
     Inspect {
         directory: std::path::PathBuf,
         #[arg(long)]
@@ -101,6 +115,45 @@ async fn main() -> Result<(), Error> {
         e.exit()
     });
     match command {
+        Command::DestinationId => {
+            let identity =
+                bpim::archive::restore::installation_id(&setting("BPIM_IMPORT_DATABASE_URL")?)
+                    .await?;
+            println!("{}", serde_json::json!({"installation":identity}));
+            return Ok(());
+        }
+        Command::ImportCase { request, package } => {
+            let spec =
+                serde_json::from_value(arguments(Some(request))?).map_err(|_| Error::Invalid)?;
+            let result = bpim::archive::restore::import_package(
+                &setting("BPIM_IMPORT_DATABASE_URL")?,
+                &package,
+                std::path::Path::new(&setting("BPIM_ARCHIVE_KEY_FILE")?),
+                std::path::Path::new(&setting("BPIM_ARCHIVE_ROOT")?),
+                &spec,
+            )
+            .await?;
+            println!(
+                "{}",
+                serde_json::to_string(&result).map_err(|_| Error::Invalid)?
+            );
+            return Ok(());
+        }
+        Command::VerifyRestore { request } => {
+            let spec =
+                serde_json::from_value(arguments(Some(request))?).map_err(|_| Error::Invalid)?;
+            let result = bpim::archive::restore::verify_restore(
+                &setting("BPIM_VERIFY_SOURCE_URL")?,
+                &setting("BPIM_VERIFY_DESTINATION_URL")?,
+                std::path::Path::new(&setting("BPIM_ARCHIVE_ROOT")?),
+                std::path::Path::new(&setting("BPIM_ARCHIVE_KEY_FILE")?),
+                std::path::Path::new(&setting("BPIM_RESTORE_ROOT")?),
+                &spec,
+            )
+            .await?;
+            println!("{result}");
+            return Ok(());
+        }
         Command::Inspect {
             directory,
             expected_digest,
