@@ -1,0 +1,7 @@
+{
+  "type": "Issue",
+  "body": { "title": "Conformance issue", "description": "Owned probe", "status": "open", "priority": 2 },
+  "textField": "title",
+  "optionalField": "description",
+  "idPrefix": "provider-kit/"
+}

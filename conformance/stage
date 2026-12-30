@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Extract afresh so prior generated files cannot become additional gate inputs.
+mkdir -p .h/tmp
+export TMPDIR="$PWD/.h/tmp" CARGO_TARGET_DIR="$PWD/.h/t"
+export PATH="$PWD/.h:$PATH"
+unset NODE_OPTIONS NODE_PATH
+umask 077
+revision=8d9cab6765af898f67e88cd91fd2e09aa3767eaa
+if [[ -n ${BDP_SOURCE:-} ]]; then
+    git -C "$BDP_SOURCE" archive "$revision" >.h/new.tar
+    mv .h/new.tar .h/pin.tar
+elif [[ ! -f .h/pin.tar ]]; then
+    git init --bare .h/source.git
+    git -C .h/source.git fetch --depth=1 https://github.com/dixson3/bdp.git "$revision"
+    git -C .h/source.git archive "$revision" >.h/new.tar
+    mv .h/new.tar .h/pin.tar
+fi
+check() {
+    echo "$1  $2" | sha256sum -c -
+}
+check b655e1919ee8ea1733abbd3ec09ab407cdbe969a75461dce2bc735ac1d2809e5 .h/pin.tar
+if [[ $(uname -sm) != 'Linux x86_64' ]]; then
+    echo 'This toolchain lock covers Linux x86_64.' >&2
+    exit 1
+fi
+if [[ ! -f .h/node.tar.xz ]]; then
+    curl --retry 2 -fsSL https://nodejs.org/dist/v24.22.1/node-v24.22.1-linux-x64.tar.xz -o .h/node.download
+    mv .h/node.download .h/node.tar.xz
+fi
+check 6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6 .h/node.tar.xz
+tar -xJf .h/node.tar.xz -C .h --strip-components=2 node-v24.22.1-linux-x64/bin/node
+[[ $(.h/node -v) == v24.22.1 ]]
+rm -rf .h/b
+mkdir .h/b
+tar -xf .h/pin.tar -C .h/b
+# Include source witnesses and everything walked by the gate, without filtering extensions.
+(
+    cd .h/b
+    find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
+) >.h/inputs.sha256
+cmp conformance/inputs.sha256 .h/inputs.sha256
+cmp conformance/UPSTREAM-LICENSE .h/b/LICENSE
+[[ $(.h/node --version) == "v$(<.h/b/.node-version)" ]]
+cmp .h/b/.nvmrc .h/b/.node-version
+rg -F "node-version: $(<.h/b/.node-version)" .h/b/.github/workflows/conformance.yml >/dev/null
+cargo test --locked --manifest-path .h/b/conformance/Cargo.toml -p bdp-ref -p bdp-gate -- --list >.h/suite
+rg ': test$' .h/suite | LC_ALL=C sort >.h/tests.txt
+# Keep the original case locator file for downstream audits after startup replacement.
+cp .h/b/conformance/gate/tests/gate.rs .h/original-gate.rs
+cmp src/bpim/baseline/core.openapi.json .h/b/specs/generated/openapi/core.openapi.json
+rg -F "BDP_REVISION: &str = \"$revision\";" src/lib.rs >/dev/null
+cargo test --locked --manifest-path .h/b/conformance/Cargo.toml -p bdp-gate --test requirements
+.h/node conformance/adapt.mjs
+sha256sum -c conformance/adapter.sha256
+cargo test --locked --manifest-path .h/b/conformance/Cargo.toml -p bdp-gate --test gate --no-run --message-format=json >.h/build.jsonl
+.h/node -e 'const rows=require("fs").readFileSync(".h/build.jsonl","utf8").trim().split("\n").map(JSON.parse); const gate=rows.filter(r=>r.target?.name==="gate"&&r.executable); if(gate.length!==1) throw Error("gate build");require("fs").writeFileSync(".h/executable",gate[0].executable)'

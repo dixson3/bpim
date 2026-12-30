@@ -1,0 +1,1575 @@
+{
+  "setup": {
+    "authenticated": 200,
+    "invalidBearer": 401
+  },
+  "fixtures": {
+    "ordinary": "Casefile; ordinary Issue writes unavailable",
+    "restricted": "Casefile; guard restrictions unavailable",
+    "bounded": "Casefile; two retained changes and two live snapshots unavailable",
+    "reader": "fresh Casefile; read probes only",
+    "writer": "fresh Casefile; Issue type unavailable"
+  },
+  "controls": [
+    {
+      "name": "dead",
+      "attempts": 78,
+      "wirePasses": 0,
+      "kitExits": [
+        3,
+        3
+      ],
+      "uncredited": [
+        "core.declared-statuses"
+      ]
+    },
+    {
+      "name": "wrong",
+      "attempts": 78,
+      "wirePasses": 0,
+      "kitExits": [
+        3,
+        1
+      ],
+      "uncredited": [
+        "core.http",
+        "core.declared-statuses"
+      ]
+    }
+  ],
+  "identified": {
+    "ordinary": false,
+    "restricted": false,
+    "reader": false,
+    "writer": false
+  },
+  "rows": [
+    {
+      "case": "capability duals (restricted subject)",
+      "requests": [
+        "POST create 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "create+get",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "get/404",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "create/409",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "delete+erased",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "patch/410",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "put",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "put/412",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "put/409",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "put/410",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "put unguarded updates",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "patch",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "patch/404",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "patch/412",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "delete/412",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "delete/404",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "delete idempotent",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "delete/409 restrict",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "delete cascade reaps",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "delete dryRun preview",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "delete/dangle no-restrict",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "enumerate",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "reads/shape",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "rep/type",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "reads/page-schema",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "schema/get",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "create/conformant-type",
+      "requests": [
+        "POST create 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "create/authority",
+      "requests": [
+        "POST create 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "reads/scope-round-trip",
+      "requests": [
+        "POST create 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "create/malformed-scope",
+      "requests": [
+        "POST create 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "filtered enumerate refused",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "export",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "advertises what it forwards",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "revisions",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "revisions/404",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "revisions survive retirement",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "call",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "call/409",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "call unresolvable never ran",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "call/400 malformed request",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "call/410 erased operation",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "get/400 unadvertised selector refused",
+      "requests": [
+        "POST create 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "enumerate+revisions/400 invalid limit",
+      "requests": [
+        "GET enumerate 400"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "export/400 ordinal resume",
+      "requests": [
+        "GET export 400",
+        "GET export 400"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "export refuses where/select (regression guard, no new row)",
+      "requests": [
+        "GET export 400",
+        "GET export 400",
+        "GET export 400"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "a no-change write keeps the revision (obligation, no new row)",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "a bare Rev return is a self-describing object (obligation, no new row)",
+      "requests": [
+        "PUT put 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "page envelope + walk",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "capability surface shape",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "capabilities/rep",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "an intrinsic resource is not pinnable",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "emittable problem codes",
+      "requests": [],
+      "verdict": "pass",
+      "claimed": [],
+      "state": "static",
+      "witnessed": []
+    },
+    {
+      "case": "enumerate sort honored + bad-field 400",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "closed input + retired divergence",
+      "requests": [
+        "POST create 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "changes + negotiation",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "every spec-required caps field is advertised",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "import",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "import/retired-conflicted",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "discovery",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "import/400 truncated",
+      "requests": [
+        "POST import 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "import/415 media type",
+      "requests": [
+        "POST import 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "import/415 absent media type",
+      "requests": [
+        "POST import 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "import/400 history-restore",
+      "requests": [
+        "POST import 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "import unknown strategy",
+      "requests": [
+        "POST import 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "create/400 (raw)",
+      "requests": [
+        "POST create 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "put/400 (raw)",
+      "requests": [
+        "PUT put 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "patch/400 non-array body (raw)",
+      "requests": [
+        "PATCH patch 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "patch/400 out-of-vocabulary guard (raw)",
+      "requests": [
+        "PATCH patch 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "patch/415 (raw)",
+      "requests": [
+        "PATCH patch 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "patch/415 absent ctype (raw)",
+      "requests": [
+        "PATCH patch 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "patch right media type (raw)",
+      "requests": [
+        "PATCH patch 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "delete/400 non-bool dryRun flag + survival (raw)",
+      "requests": [
+        "POST create 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "delete/400 out-of-vocabulary guard (raw)",
+      "requests": [
+        "DELETE delete 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "reflect declares and serves its members",
+      "requests": [
+        "POST call 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "reflect round-trips through call",
+      "requests": [
+        "POST call 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "reflect rejects out-of-enum member type",
+      "requests": [
+        "POST call 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "call binds named arguments before dispatch",
+      "requests": [
+        "PUT put 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "reflect rejects malformed envelope",
+      "requests": [
+        "POST call 405"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    },
+    {
+      "case": "write under a reserved root is refused 400 invalid-parameter",
+      "requests": [
+        "GET capabilities 404"
+      ],
+      "verdict": "fail",
+      "gap": "assertion or transport",
+      "state": "failed",
+      "witnessed": []
+    }
+  ],
+  "denominator": [
+    {
+      "id": "op/call",
+      "cases": []
+    },
+    {
+      "id": "op/changes",
+      "cases": []
+    },
+    {
+      "id": "op/create",
+      "cases": []
+    },
+    {
+      "id": "op/delete",
+      "cases": []
+    },
+    {
+      "id": "op/enumerate",
+      "cases": []
+    },
+    {
+      "id": "op/export",
+      "cases": []
+    },
+    {
+      "id": "op/import",
+      "cases": []
+    },
+    {
+      "id": "op/patch",
+      "cases": []
+    },
+    {
+      "id": "op/put",
+      "cases": []
+    },
+    {
+      "id": "op/revisions",
+      "cases": []
+    },
+    {
+      "id": "op/show",
+      "cases": []
+    },
+    {
+      "id": "op/call/fault/400",
+      "cases": []
+    },
+    {
+      "id": "op/call/fault/404",
+      "cases": []
+    },
+    {
+      "id": "op/call/fault/406",
+      "cases": []
+    },
+    {
+      "id": "op/call/fault/409",
+      "cases": []
+    },
+    {
+      "id": "op/call/fault/410",
+      "cases": []
+    },
+    {
+      "id": "op/call/fault/415",
+      "cases": []
+    },
+    {
+      "id": "op/changes/fault/400",
+      "cases": []
+    },
+    {
+      "id": "op/changes/fault/406",
+      "cases": []
+    },
+    {
+      "id": "op/changes/fault/410",
+      "cases": []
+    },
+    {
+      "id": "op/create/fault/400",
+      "cases": []
+    },
+    {
+      "id": "op/create/fault/409",
+      "cases": []
+    },
+    {
+      "id": "op/delete/fault/400",
+      "cases": []
+    },
+    {
+      "id": "op/delete/fault/404",
+      "cases": []
+    },
+    {
+      "id": "op/delete/fault/409",
+      "cases": []
+    },
+    {
+      "id": "op/delete/fault/412",
+      "cases": []
+    },
+    {
+      "id": "op/enumerate/fault/400",
+      "cases": []
+    },
+    {
+      "id": "op/enumerate/fault/410",
+      "cases": []
+    },
+    {
+      "id": "op/export/fault/400",
+      "cases": []
+    },
+    {
+      "id": "op/import/fault/400",
+      "cases": []
+    },
+    {
+      "id": "op/import/fault/415",
+      "cases": []
+    },
+    {
+      "id": "op/patch/fault/400",
+      "cases": []
+    },
+    {
+      "id": "op/patch/fault/404",
+      "cases": []
+    },
+    {
+      "id": "op/patch/fault/410",
+      "cases": []
+    },
+    {
+      "id": "op/patch/fault/412",
+      "cases": []
+    },
+    {
+      "id": "op/patch/fault/415",
+      "cases": []
+    },
+    {
+      "id": "op/put/fault/400",
+      "cases": []
+    },
+    {
+      "id": "op/put/fault/409",
+      "cases": []
+    },
+    {
+      "id": "op/put/fault/410",
+      "cases": []
+    },
+    {
+      "id": "op/put/fault/412",
+      "cases": []
+    },
+    {
+      "id": "op/revisions/fault/400",
+      "cases": []
+    },
+    {
+      "id": "op/revisions/fault/404",
+      "cases": []
+    },
+    {
+      "id": "op/revisions/fault/410",
+      "cases": []
+    },
+    {
+      "id": "op/show/fault/400",
+      "cases": []
+    },
+    {
+      "id": "op/show/fault/404",
+      "cases": []
+    },
+    {
+      "id": "op/show/fault/410",
+      "cases": []
+    }
+  ],
+  "kits": [
+    {
+      "profile": "read-only",
+      "exit": 3,
+      "requests": [
+        "GET signpost 400",
+        "GET show 404",
+        "GET show 400",
+        "GET capabilities 406",
+        "GET capabilities 406",
+        "HEAD capabilities 405",
+        "GET capabilities 404",
+        "GET capabilities 404"
+      ],
+      "rows": [
+        {
+          "id": "core.discovery",
+          "state": "fail",
+          "required": true
+        },
+        {
+          "id": "core.read-only",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.inventory",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.representations",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.point-read",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.stability",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.absence",
+          "state": "fail",
+          "required": true
+        },
+        {
+          "id": "core.http",
+          "state": "pass",
+          "required": true
+        },
+        {
+          "id": "core.context",
+          "state": "fail",
+          "required": true
+        },
+        {
+          "id": "core.projection",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.alias.overlay",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.enumerate-filter",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.enumerate-continuation",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.enumerate-formats",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.feed",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.descriptors",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "stdlib.query",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "stdlib.query-limits",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "stdlib.query-jsonl",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "stdlib.query-rejections",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "stdlib.query-via",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "stdlib.count",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "stdlib.search",
+          "state": "not-applicable",
+          "required": false
+        },
+        {
+          "id": "stdlib.graph",
+          "state": "not-applicable",
+          "required": false
+        },
+        {
+          "id": "stdlib.duplicates",
+          "state": "not-applicable",
+          "required": false
+        },
+        {
+          "id": "stdlib.similar",
+          "state": "not-applicable",
+          "required": false
+        },
+        {
+          "id": "stdlib.lint",
+          "state": "not-applicable",
+          "required": false
+        },
+        {
+          "id": "core.sorting",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.live",
+          "state": "harness-error",
+          "required": true,
+          "diagnostic": "incomplete observation"
+        },
+        {
+          "id": "core.export",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.safe-reads",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.unoffered",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.history",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.restart",
+          "state": "not-run",
+          "required": true
+        }
+      ],
+      "eligible": false
+    },
+    {
+      "profile": "read-write",
+      "exit": 1,
+      "requests": [
+        "GET signpost 400"
+      ],
+      "rows": [
+        {
+          "id": "core.discovery",
+          "state": "fail",
+          "required": true
+        },
+        {
+          "id": "core.discovery.versioned",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.discovery.permanent",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.discovery.writes",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.discovery.call",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.projection",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.call.provenance",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.create.server-id",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.create.requested-id",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.create.closed",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.create.idempotency",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.put.replace",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.put.create",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.put.closed",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.put.round-trip",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.write.reserved-roots",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.put.exact-scalars",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.filter.eq-large-integer",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.put.no-change-json-equality",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.patch.apply",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.patch.media-type",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.patch.read-only",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.guard.if-match",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.guard.if-none-match",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.guard.precondition",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.concurrency",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.versions.mint",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.versions.history",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.versions.pinned",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.delete.tombstone",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.delete.permanent",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.delete.dry-run",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.delete.cascade",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.feed.every-write",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.feed.resume",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.alias.bind",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.alias.resolve",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.alias.unique",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.export.revisions",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.export.current",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.import.round-trip",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.import.retired-target",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.provenance",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.problems",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.import.leaves-others",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.import.chunked",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.import.tombstone",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.export.resume-keeps-selection",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.export.resume-keeps-projection",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.export.resume-keeps-revisions",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.export.resume-differing-selection",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.put.revive",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.patch.test-op",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.feed.negotiation",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.feed.jsonl",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.feed.sse",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.enumerate.json-only",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.enumerate.continuation",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.import.one-shot-window",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.put.guard-absent",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.delete.guarded-idempotent",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.alias.single-hop",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.cursor.any-id",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.reply.transaction",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.transaction.shared",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.cause",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.versions.window",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.put.created-at",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.rev.every-resource",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.rev.pinned-get",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.rev.intrinsic",
+          "state": "not-run",
+          "required": true
+        },
+        {
+          "id": "core.declared-statuses",
+          "state": "pass",
+          "required": true
+        }
+      ],
+      "eligible": false
+    }
+  ]
+}
