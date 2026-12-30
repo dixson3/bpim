@@ -26,6 +26,7 @@ async fn native_examples() {
     .unwrap();
     let server = tokio::spawn(axum::serve(listener, router(provider.clone())).into_future());
     for example in ["completion", "invocation"] {
+        let work = tempfile::tempdir().unwrap();
         let output = tokio::process::Command::new(env!("CARGO"))
             .args([
                 "run",
@@ -40,10 +41,7 @@ async fn native_examples() {
             .env("BPIM_EXAMPLE_WORKER_TOKEN", "runner")
             .env("BPIM_EXAMPLE_REVIEWER_TOKEN", "approver")
             .env("BPIM_TOKEN", "creator")
-            .env(
-                "TMPDIR",
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target"),
-            )
+            .env("TMPDIR", work.path())
             .kill_on_drop(true)
             .output()
             .await

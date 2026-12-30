@@ -4,7 +4,7 @@ The native provider supports two versioned profiles at a single sealed cut. A ca
 
 ## Install and protect the store
 
-Follow [native installation](native-provider.md#install-in-a-dedicated-database). Run `bpim install` as the installer for a new database or a native v1 or v2 registry. The v3 installer verifies previous routine bodies, role grants and table layouts before upgrading. Cases with pre-journal history receive a checkpoint listing their existing revisions on the first v3 write. The package preserves the earlier receipts without assigning artificial event times to them.
+Follow [native installation](native-provider.md#install-in-a-dedicated-database). Run `bpim install` as the installer for a new database or a native v1 through v4 registry. The v3 installer verifies previous routine bodies, role grants and table layouts before upgrading. Cases with pre-journal history receive a checkpoint listing their existing revisions on the first v3 write. The package preserves the earlier receipts without assigning artificial event times to them.
 
 Run the daemon and storage operator under the account that owns the local archive. Use a local filesystem supporting no-replace rename and directory fsync. Prepare a new, empty root and an independent, randomly generated key once. The following shell snippet assumes an existing protected parent and refuses to overwrite an existing key.
 

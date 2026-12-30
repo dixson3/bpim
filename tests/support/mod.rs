@@ -25,6 +25,10 @@ impl Drop for Cluster {
 }
 impl Cluster {
     pub async fn start() -> Self {
+        Self::with_lifetime(600).await
+    }
+
+    pub async fn with_lifetime(seconds: u32) -> Self {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::Builder::new()
             .permissions(std::fs::Permissions::from_mode(0o700))
@@ -39,6 +43,13 @@ impl Cluster {
                 .args([
                     "run",
                     "--rm",
+                    // conmon enforces a hard lifetime even if SIGKILL skips Drop.
+                    &format!("--timeout={seconds}"),
+                    "--label",
+                    &format!(
+                        "bpim.test.run={}",
+                        std::env::var("BPIM_TEST_RUN").unwrap_or_else(|_| cluster.name.clone())
+                    ),
                     "--network=none",
                     "--label",
                     &format!("bpim.test.pid={}", std::process::id()),
@@ -85,6 +96,14 @@ impl Cluster {
         .expect("PostgreSQL 16 must be ready");
 
         cluster
+    }
+    #[allow(dead_code)]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+    #[allow(dead_code)]
+    pub fn path(&self) -> &std::path::Path {
+        self.dir.path()
     }
     pub fn url(&self, user: &str) -> String {
         format!(

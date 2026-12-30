@@ -17,7 +17,11 @@ include = [
     "/src/bpim/baseline/*",
     "/LICENSE",
     "/README.md",
-    "/docs/native-provider.md",
+    "/docs/native-*.md",
+    "/scripts/check",
+    "/scripts/postgres",
+    "/docs/issue-4-retire.md",
+    "/docs/issue-4-restore.md",
     "/tests/*.rs",
     "/tests/support/*.rs",
 ]

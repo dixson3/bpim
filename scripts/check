@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Run from any cwd. Each invocation owns a separate target, install prefix and Podman label.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/.."
+root=$PWD
+work=$(mktemp -d /tmp/bpim-check-XXXXXXXX)
+export BPIM_TEST_RUN=${work##*/}
+export TMPDIR="$work/tmp" CARGO_TARGET_DIR="$work/build"
+unset BPIM_INSTALL_ROOT BPIM_EXTERNAL_CONSUMER
+owned() {
+    podman ps --all --quiet --filter "label=bpim.test.run=$BPIM_TEST_RUN"
+}
+cleanup() {
+    local rc=$? ids
+    trap - EXIT INT TERM
+    if ! ids=$(owned); then
+        rc=1
+    elif [[ -n $ids ]]; then
+        echo "Leaked test containers from $BPIM_TEST_RUN: $ids" >&2
+        # Only IDs carrying this invocation's unpredictable label are eligible.
+        podman rm -fv --ignore $ids >&2 || rc=1
+        rc=1
+    fi
+    rm -rf -- "$work" || rc=1
+    if [[ $rc == 0 ]]; then
+        echo "PASS $BPIM_TEST_RUN (containers and temporary tree removed)"
+    fi
+    exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+mkdir "$TMPDIR"
+for tool in rustc cargo git podman tar; do command -v "$tool" >/dev/null; done
+podman info >/dev/null
+[[ ! -e pyproject.toml && ! -e uv.lock ]]
+[[ -x scripts/postgres ]]
+bash -n scripts/postgres
+bash -n scripts/check
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --all-features -- --test-threads=2
+cargo build --release --workspace --locked
+cargo package --locked --allow-dirty --no-verify
+archive=("$CARGO_TARGET_DIR"/package/bpim-*.crate)
+[[ ${#archive[@]} == 1 && -s ${archive[0]} ]]
+mkdir "$work/package" "$work/consumer"
+tar xf "${archive[0]}" --strip-components=1 -C "$work/package"
+for required in LICENSE README.md Cargo.lock src/bpim/baseline/LICENSE src/bpim/baseline/core.openapi.json src/retire.sql examples/archive.rs; do
+    cmp "$required" "$work/package/$required"
+done
+for dir in src examples scripts tests docs "$work/package"; do
+    stale=$(find "$dir" \( -name '*.py' -o -name pyproject.toml -o -name uv.lock \) -print)
+    [[ -z $stale ]] || { echo "Unexpected distribution member: $stale" >&2; exit 1; }
+done
+export BPIM_INSTALL_ROOT="$work/installed"
+(
+    cd "$work"
+    cargo install --locked --offline --path package --root "$BPIM_INSTALL_ROOT" --target-dir "$CARGO_TARGET_DIR"
+    export BPIM_POSTGRES_CONTAINER="bpim-$BPIM_TEST_RUN" PATH="$BPIM_INSTALL_ROOT/bin:$PATH"
+    db=$(package/scripts/postgres start)
+    [[ $db == postgresql://bpim_app@* ]]
+    package/scripts/postgres stop
+    cd consumer
+    # Use the packaged example as an independent downstream binary. Only the
+    # public crate and these four direct dependencies are available to it.
+    mkdir src
+    cp ../package/examples/archive.rs src/main.rs
+    mkdir tests
+    cp -R ../package/tests/fixtures tests/
+    cat > Cargo.toml <<'EOF'
+[package]
+name = "archive-consumer"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+bpim = {path = "../package"}
+serde_json = "1"
+tokio = {version = "1", features = ["full"]}
+tempfile = "3"
+EOF
+    cp ../package/Cargo.lock .
+    cargo build --offline
+    cargo build --offline --locked
+)
+export BPIM_EXTERNAL_CONSUMER="$CARGO_TARGET_DIR/debug/archive-consumer"
+for round in 1 2; do
+    cargo test --locked --workspace --test distribution -- --nocapture --test-threads=1
+    ids=$(owned)
+    [[ -z $ids ]] || { echo "round $round left containers: $ids" >&2; exit 1; }
+done
+cargo fmt --all -- --check

@@ -13,7 +13,6 @@ struct Args {
 }
 #[derive(clap::Subcommand)]
 enum Command {
-    /// Check a copied inspection directory without the service or database.
     /// Query the isolated destination with the import login, before admission.
     DestinationId,
     /// Install from local media with BPIM_IMPORT_DATABASE_URL. Does not contact a source.
@@ -28,6 +27,7 @@ enum Command {
         #[arg(long)]
         request: std::path::PathBuf,
     },
+    /// Check a copied inspection directory without the service or database.
     Inspect {
         directory: std::path::PathBuf,
         #[arg(long)]
