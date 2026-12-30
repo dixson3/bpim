@@ -594,10 +594,14 @@ async fn calls(c: &Consumer, editor: &Consumer) {
     let response = document(
         c.send("POST", "faulting/-/call")
             .json(&json!({"arguments":{},"idempotencyKey":"broken"})),
-        500,
+        503,
     )
     .await;
     assert_eq!(response["outcome"]["kind"], "fault");
+    let problem = &response["outcome"]["problem"];
+    assert_eq!(problem["code"], "temporarily-unavailable");
+    assert_eq!(problem["status"], 503);
+    assert_eq!(problem["retry"], "after-delay");
 }
 async fn transfer(c: &Consumer, target: &Consumer) -> String {
     let current = c.lines("-/export").await;

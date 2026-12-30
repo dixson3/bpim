@@ -593,7 +593,7 @@ pub(super) async fn receive(
             if row.get("kind").is_none() {
                 prepare(row, &progress.source, scope, &policy)?;
             }
-            outcomes.push(json!({"kind":"deferred"}));
+            outcomes.push(json!("deferred"));
             continue;
         }
         progress.ordinal = ordinal;

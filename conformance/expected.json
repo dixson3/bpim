@@ -4480,7 +4480,7 @@
             "profile": "assertions",
             "method": "POST",
             "route": "/{id}/-/call",
-            "status": 500,
+            "status": 503,
             "media": "application/json",
             "outcome": "fault",
             "cut": 212
@@ -6013,7 +6013,4823 @@
             ]
           }
         ]
+      },
+      "Paired hidden and absent targets": {
+        "claims": [
+          "current-and-revision-pair",
+          "patch-and-delete-hidden",
+          "safe-list-and-stream-floor",
+          "same-authenticated-collision",
+          "no-hidden-overwrite",
+          "reader-no-oracle"
+        ],
+        "captures": [
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/confidential",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/confidential",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/never-provisioned",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/confidential",
+            "status": 404,
+            "media": "application/problem+json",
+            "params": [
+              "revision"
+            ],
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/never-provisioned",
+            "status": 404,
+            "media": "application/problem+json",
+            "params": [
+              "revision"
+            ],
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/confidential/-/revisions",
+            "status": 404,
+            "media": "application/problem+json",
+            "params": [
+              "limit"
+            ],
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/never-provisioned/-/revisions",
+            "status": 404,
+            "media": "application/problem+json",
+            "params": [
+              "limit"
+            ],
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/confidential",
+            "status": 404,
+            "media": "application/problem+json",
+            "params": [
+              "select"
+            ],
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/never-provisioned",
+            "status": 404,
+            "media": "application/problem+json",
+            "params": [
+              "select"
+            ],
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "PATCH",
+            "route": "/confidential",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "PATCH",
+            "route": "/never-provisioned",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "DELETE",
+            "route": "/confidential",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "DELETE",
+            "route": "/never-provisioned",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "PATCH",
+            "route": "/confidential",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "PATCH",
+            "route": "/never-provisioned",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "DELETE",
+            "route": "/confidential",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "DELETE",
+            "route": "/never-provisioned",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/visibility-key",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/visibility-key",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 409,
+            "media": "application/problem+json",
+            "problem": "identity-taken"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 409,
+            "media": "application/problem+json",
+            "problem": "identity-taken"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/visibility-key",
+            "status": 409,
+            "media": "application/problem+json",
+            "problem": "identity-taken"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/never-provisioned",
+            "status": 403,
+            "media": "application/problem+json",
+            "problem": "forbidden"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/visibility-key",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/visibility-key",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/confidential",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "restricted",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          }
+        ]
+      },
+      "Conditional selectors and complete inputs": {
+        "claims": [
+          "begin-projected-400",
+          "filtered-and-projected-400",
+          "old-head-unchanged",
+          "no-new-version-or-effect",
+          "filtered-whole-accepted",
+          "both-targets-read",
+          "neighbor-still-present"
+        ],
+        "captures": [
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/preserve-neighbor",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/preserve-neighbor",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/import",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "importId"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/transfer-second",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/transfer-extra",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/import",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "importId"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/transfer-second",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/transfer-extra",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/import",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "importId"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/transfer-extra",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/transfer-second",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/preserve-neighbor",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          }
+        ]
+      },
+      "Relationship resources at both endpoints": {
+        "claims": [
+          "edge-owns-provenance",
+          "edge-source-and-edge-target",
+          "preflight-no-transaction",
+          "both-endpoints-frozen",
+          "exact-pinned-edge-history"
+        ],
+        "captures": [
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/rel-check/a",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/rel-check/b",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/rel-check/c",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/rel-check/a",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/rel-check/b",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/rel-check/first",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/rel-check/first",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/rel-check/second",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/rel-check/second",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/rel-check/first",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/rel-check/third",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/rel-check/third",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "DELETE",
+            "route": "/rel-check/first",
+            "status": 409,
+            "media": "application/problem+json",
+            "problem": "referential-integrity"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/rel-check/first",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/rel-check/second",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "DELETE",
+            "route": "/rel-check/third",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "DELETE",
+            "route": "/rel-check/second",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "DELETE",
+            "route": "/rel-check/first",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/rel-check/a",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/rel-check/b",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/rel-check/first",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "revision"
+            ]
+          }
+        ]
+      },
+      "Every continuation control and serving order": {
+        "claims": [
+          "server-order-baseline",
+          "every-page-bound-distinct",
+          "all-revisions-not-restarted",
+          "enumeration-delta-exact",
+          "malformed-and-duplicate",
+          "before-at-cut-after",
+          "export-offset-not-reframed",
+          "no-resource-effects"
+        ],
+        "captures": [
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/read-ceiling",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/read-ceiling-b",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/read-ceiling-c",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/read-ceiling",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/read-ceiling",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/read-ceiling",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/read-ceiling",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "limit"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "limit"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "after"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "limit",
+              "limit"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "limit"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "limit"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "after"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/read-ceiling/-/revisions",
+            "status": 400,
+            "media": "application/problem+json",
+            "params": [
+              "limit",
+              "limit"
+            ],
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "after",
+              "limit"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          }
+        ]
+      },
+      "Pinned namespace and closed type paths": {
+        "claims": [
+          "six-reserved-implicit-and-pinned",
+          "two-mint-primitives",
+          "same-spelling-independent-authority",
+          "intrinsic-descriptors-only",
+          "reserved-root-and-alias-refusals",
+          "no-commits-on-refusal"
+        ],
+        "captures": [
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-0",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-0",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-reserved-0",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-1",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-1",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-reserved-1",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-2",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-2",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-reserved-2",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-3",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-3",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-reserved-3",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-4",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-4",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-reserved-4",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-5",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-reserved-5",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-reserved-5",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-foreign-0",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-foreign-0",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-foreign-1",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-foreign-1",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-foreign-2",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-foreign-2",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-foreign-3",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-foreign-3",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-foreign-4",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-foreign-4",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-foreign-5",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-foreign-5",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/review-foreign-6",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/review-foreign-6",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/review-foreign-6/-/call",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/sys/capabilities",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/sys/aliases/claimed",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/-/create",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          }
+        ]
+      },
+      "Pinned identities, reflection and ordinary mutations": {
+        "claims": [
+          "type-inventory-explicitly-empty",
+          "exact-registered-package-partitions",
+          "all-relative-discovery-sites-reviewed",
+          "inactive-supertype-descriptors",
+          "no-system-prefix-side-effect",
+          "actual-edge-body-revision",
+          "zero-endpoint-advances",
+          "historical-absolute-foreign-ref",
+          "local-authority-resolved-five-surfaces"
+        ],
+        "captures": [
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/sys/capabilities",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/audit-core-name",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/audit-core-name",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/audit-core-name",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/audit-core-name",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/audit-core-name",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/audit-core-name",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/audit-core-name",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/{id}",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/catalog-anchor",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/catalog-anchor",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/enumerate",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/catalog-anchor/-/revisions",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/identity-proof",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/other-proof",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/identity-proof",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/other-proof",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/typed-link/moving",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/typed-link/moving",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/typed-link/moving",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/typed-link/moving",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/typed-link/moving",
+            "status": 200,
+            "media": "application/json",
+            "params": [
+              "revision"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/identity-proof",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/other-proof",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/audit-core-name",
+            "status": 404,
+            "media": "application/problem+json",
+            "problem": "resource-not-found"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/export",
+            "status": 200,
+            "media": "application/jsonl",
+            "params": [
+              "revisions"
+            ]
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/owner-check",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          }
+        ]
+      },
+      "Closed upstream and terminal credential": {
+        "claims": [
+          "service-validates-bearer",
+          "transport-no-executable-endpoint",
+          "five-forwarding-attempts-refused",
+          "no-relay-listener-traffic",
+          "no-token-in-feed-or-result",
+          "safe-dispatch-no-commit",
+          "same-descriptor"
+        ],
+        "captures": [
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/sealed-credential",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/sealed-credential",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/sealed-credential",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/sealed-credential",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/sealed-credential",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/sealed-credential",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/sealed-credential",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "PUT",
+            "route": "/sealed-credential",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "validation-failed"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/sealed-credential/-/call",
+            "status": 401,
+            "media": "application/problem+json",
+            "problem": "unauthenticated"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/sealed-credential/-/call",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "malformed-request"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/sealed-credential/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/-/changes",
+            "status": 200,
+            "media": "application/jsonl"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/sealed-credential",
+            "status": 200,
+            "media": "application/json"
+          }
+        ]
+      },
+      "Public reader and reflected argument controls": {
+        "claims": [
+          "actual-credential-opaque",
+          "malformed-selector-rejected",
+          "projection-after-bound",
+          "declared-sequence-return",
+          "consume-future-basis",
+          "preserve-future-outcome-arm",
+          "malformed-known-arm-does-not-escape"
+        ],
+        "captures": [
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/{id}",
+            "status": 200,
+            "media": "application/json"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 400,
+            "media": "application/problem+json",
+            "problem": "invalid-parameter"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "POST",
+            "route": "/{id}/-/call",
+            "status": 200,
+            "media": "application/json",
+            "outcome": "success"
+          },
+          {
+            "profile": "writer",
+            "method": "GET",
+            "route": "/owner-check",
+            "status": 200,
+            "media": "application/json"
+          }
+        ]
       }
+    },
+    "structure": {
+      "register": {
+        "schema/core/AbsoluteHttpUrl": [
+          "client#1",
+          "client#14",
+          "client#27"
+        ],
+        "schema/core/ServiceLinks": [
+          "client#1",
+          "client#14",
+          "client#27"
+        ],
+        "schema/core/ServiceLinks/serviceMeta": [
+          "client#1",
+          "client#14",
+          "client#27"
+        ],
+        "schema/core/Rev": [
+          "client#1",
+          "client#2",
+          "client#4"
+        ],
+        "schema/core/AbsoluteUri": [
+          "client#1",
+          "client#13",
+          "client#14"
+        ],
+        "schema/core/BdpScope": [
+          "client#1",
+          "client#14",
+          "client#27"
+        ],
+        "schema/core/SemVer": [
+          "client#1",
+          "client#14",
+          "client#27"
+        ],
+        "schema/core/ServiceDescriptor": [
+          "client#1",
+          "client#14",
+          "client#27"
+        ],
+        "schema/core/ServiceDescriptor/version": [
+          "client#1",
+          "client#14",
+          "client#27"
+        ],
+        "schema/core/ServiceDescriptor/revision": [
+          "client#1",
+          "client#14",
+          "client#27"
+        ],
+        "schema/core/ServiceDescriptor/scope": [
+          "client#1",
+          "client#14",
+          "client#27"
+        ],
+        "schema/core/ServiceDescriptor/base": [
+          "client#1",
+          "client#14",
+          "client#27"
+        ],
+        "schema/core/ServiceDescriptor/links": [
+          "client#1",
+          "client#14",
+          "client#27"
+        ],
+        "reply/show/200": [
+          "client#2",
+          "client#5",
+          "client#6",
+          "client#7",
+          "client#8",
+          "client#9",
+          "client#10",
+          "client#11",
+          "client#12",
+          "client#15",
+          "client#18",
+          "client#19",
+          "client#20",
+          "client#21",
+          "client#22",
+          "client#23",
+          "client#24",
+          "client#25",
+          "client#28",
+          "client#31",
+          "client#32",
+          "client#33",
+          "client#36",
+          "client#39",
+          "client#40",
+          "client#41",
+          "client#42",
+          "client#43",
+          "client#44",
+          "client#45",
+          "client#46",
+          "client#48",
+          "client#55",
+          "client#66",
+          "client#67",
+          "client#69",
+          "client#87",
+          "client#90",
+          "client#92",
+          "client#98",
+          "client#99",
+          "client#101",
+          "client#117",
+          "client#122",
+          "client#143",
+          "client#148",
+          "client#176",
+          "client#193",
+          "client#200",
+          "client#203",
+          "client#206",
+          "client#207",
+          "client#224",
+          "client#225",
+          "client#227",
+          "client#232",
+          "client#233",
+          "client#234",
+          "client#235",
+          "client#238",
+          "client#239",
+          "client#240",
+          "client#241",
+          "client#242",
+          "client#246",
+          "client#248",
+          "client#255",
+          "client#258",
+          "client#259",
+          "client#261",
+          "client#263",
+          "client#265",
+          "client#266",
+          "client#267",
+          "client#285",
+          "client#286",
+          "client#287",
+          "client#288",
+          "client#289",
+          "client#290",
+          "client#291",
+          "client#292",
+          "client#294",
+          "client#302",
+          "client#310",
+          "client#319",
+          "client#320",
+          "client#333",
+          "client#344",
+          "client#347",
+          "client#348",
+          "client#354",
+          "client#355",
+          "client#357",
+          "client#359",
+          "client#360",
+          "client#362",
+          "client#363",
+          "client#370",
+          "client#372",
+          "client#375",
+          "client#376",
+          "client#378",
+          "client#379",
+          "client#380",
+          "client#384",
+          "client#390",
+          "client#394",
+          "client#404",
+          "client#406",
+          "client#409",
+          "client#412",
+          "client#414",
+          "client#415",
+          "client#418",
+          "client#419",
+          "client#420",
+          "client#422",
+          "client#430",
+          "client#431",
+          "client#432",
+          "client#433",
+          "client#438",
+          "client#456",
+          "client#466",
+          "client#469",
+          "client#476",
+          "client#478",
+          "client#481",
+          "client#482",
+          "client#504",
+          "client#511",
+          "client#513",
+          "client#516",
+          "client#517",
+          "client#523",
+          "client#528",
+          "client#531",
+          "client#532",
+          "client#533",
+          "client#534",
+          "client#538",
+          "client#539",
+          "client#541",
+          "client#543",
+          "client#544",
+          "client#546",
+          "client#550",
+          "client#551",
+          "client#555",
+          "client#556",
+          "client#557",
+          "client#677",
+          "client#711",
+          "client#713",
+          "client#715",
+          "client#717",
+          "client#719",
+          "client#721",
+          "client#723",
+          "client#732",
+          "client#738",
+          "client#757",
+          "client#764",
+          "client#765",
+          "client#767",
+          "client#769",
+          "client#770",
+          "client#771",
+          "client#772",
+          "client#776",
+          "client#780",
+          "client#794",
+          "client#795",
+          "client#797",
+          "client#802"
+        ],
+        "schema/core/Scope": [
+          "client#2",
+          "client#4",
+          "client#5"
+        ],
+        "schema/core/ResourceId__projected": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ResourceId__projected/scope": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ResourceId__projected/id": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ResourceId__projected/rev": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ResourceRef__projected": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Authority__projected": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Timestamp": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ResourceId": [
+          "client#2",
+          "client#4",
+          "client#5"
+        ],
+        "schema/core/ResourceId/id": [
+          "client#2",
+          "client#4",
+          "client#5"
+        ],
+        "schema/core/ResourceId/rev": [
+          "client#2",
+          "client#4",
+          "client#5"
+        ],
+        "schema/core/Metadata": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Provenance__projected": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Provenance__projected/principals": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Provenance__projected/inception": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Provenance__projected/committedAt": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/StorageClass": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/PathString": [
+          "client#2",
+          "client#4",
+          "client#5"
+        ],
+        "schema/core/ProjectedResource": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ProjectedResource/id": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ProjectedResource/authority": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ProjectedResource/type": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ProjectedResource/body": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ProjectedResource/metadata": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ProjectedResource/provenance": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ProjectedResource/createdAt": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ProjectedResource/storageClass": [
+          "client#2",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/CallCaps": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ChangesCaps": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ChangesCaps/sse": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/CreateCaps": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/CreateCaps/serverAllocatesId": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/CreateCaps/clientProposedId": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/CreateCaps/idempotencyKey": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/DeleteCaps": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/DeleteCaps/ifRevision": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/DeleteCaps/precondition": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/DeleteCaps/referentialIntegrity": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/DeleteCaps/cascade": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/DeleteCaps/dryRun": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/ConditionKind": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/EnumerateCaps": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/EnumerateCaps/conditions": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/EnumerateCaps/selector": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/EnumerateCaps/sort": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/EnumerateCaps/compactFilter": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/EnumerateCaps/matchModes": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/EnumerateCaps/maxLimit": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ExportCaps": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ExportCaps/revisions": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ExportCaps/selector": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ImportCaps": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/ImportCaps/historyRestore": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/ImportCaps/window": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/PatchCaps": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/PatchCaps/ifRevision": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/PatchCaps/precondition": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/PutCaps": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/PutCaps/ifRevision": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/PutCaps/ifAbsent": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/PutCaps/precondition": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/PutCaps/revive": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/RevisionsCaps": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/RevisionsCaps/selector": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ShowCaps": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ShowCaps/selector": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/CoreCapabilities": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/CoreCapabilities/show": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/CoreCapabilities/enumerate": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/CoreCapabilities/changes": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/CoreCapabilities/create": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/CoreCapabilities/put": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/CoreCapabilities/patch": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/CoreCapabilities/delete": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/CoreCapabilities/revisions": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/CoreCapabilities/export": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/CoreCapabilities/import": [
+          "client#2",
+          "client#15",
+          "client#36"
+        ],
+        "schema/core/CoreCapabilities/call": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/IdModel": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/RevisionModel": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ScopeCapabilities": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ScopeCapabilities/storageClasses": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ScopeCapabilities/revisionModel": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ScopeCapabilities/idModel": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/ScopeCapabilities/bodyFormSpill": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/Capabilities": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/Capabilities/core": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/Capabilities/scope": [
+          "client#2",
+          "client#15",
+          "client#28"
+        ],
+        "schema/core/IdempotencyKey": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "schema/core/Request": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "schema/core/Request/arguments": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "schema/core/Request/idempotencyKey": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "reply/call/200": [
+          "client#4",
+          "client#17",
+          "client#30",
+          "client#38",
+          "client#140",
+          "client#142",
+          "client#145",
+          "client#204",
+          "client#208",
+          "client#217",
+          "client#218",
+          "client#284",
+          "client#308",
+          "client#471",
+          "client#734",
+          "client#735",
+          "client#736",
+          "client#737",
+          "client#739",
+          "client#740",
+          "client#741",
+          "client#742",
+          "client#743",
+          "client#744",
+          "client#790",
+          "client#791",
+          "client#792",
+          "client#796",
+          "client#799",
+          "client#800",
+          "client#801"
+        ],
+        "schema/core/CallId": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "schema/core/Cause": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "schema/core/Result": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "schema/core/Outcome": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "schema/core/Reply": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "schema/core/Reply/outcome": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "schema/core/Reply/cause": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "schema/core/Reply/callId": [
+          "client#4",
+          "client#17",
+          "client#30"
+        ],
+        "schema/core/ResourceId/scope": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ResourceRef": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Authority": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/OutputFormat": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/BeadSchema": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ParameterDeclaration": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ParameterDeclaration/name": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ParameterDeclaration/type": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/ParameterDeclaration/required": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/JsonSchemaSource": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Signature": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Signature/parameters": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Signature/success": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Operation": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Operation/packageAuthority": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Operation/memberName": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Operation/signature": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Operation/produces": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Operation/safe": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Operation/atomic": [
+          "client#4",
+          "client#5",
+          "client#6"
+        ],
+        "schema/core/Signature/failure": [
+          "client#4",
+          "client#8",
+          "client#9"
+        ],
+        "schema/core/ProblemCode": [
+          "client#13",
+          "client#26",
+          "client#34"
+        ],
+        "schema/core/Problem": [
+          "client#13",
+          "client#26",
+          "client#34"
+        ],
+        "schema/core/Problem/type": [
+          "client#13",
+          "client#26",
+          "client#34"
+        ],
+        "schema/core/Problem/title": [
+          "client#13",
+          "client#26",
+          "client#34"
+        ],
+        "schema/core/Problem/status": [
+          "client#13",
+          "client#26",
+          "client#34"
+        ],
+        "schema/core/Problem/code": [
+          "client#13",
+          "client#26",
+          "client#34"
+        ],
+        "schema/core/Problem/retry": [
+          "client#13",
+          "client#26",
+          "client#34"
+        ],
+        "schema/core/Problem/detail": [
+          "client#13",
+          "client#26",
+          "client#34"
+        ],
+        "reply/changes/200": [
+          "client#61",
+          "client#70",
+          "client#88",
+          "client#93",
+          "client#97",
+          "client#103",
+          "client#111",
+          "client#113",
+          "client#116",
+          "client#119",
+          "client#123",
+          "client#133",
+          "client#141",
+          "client#144",
+          "client#146",
+          "client#149",
+          "client#150",
+          "client#156",
+          "client#163",
+          "client#164",
+          "client#165",
+          "client#172",
+          "client#179",
+          "client#188",
+          "client#190",
+          "client#194",
+          "client#196",
+          "client#199",
+          "client#202",
+          "client#205",
+          "client#209",
+          "client#212",
+          "client#215",
+          "client#216",
+          "client#226",
+          "client#244",
+          "client#249",
+          "client#256",
+          "client#264",
+          "client#269",
+          "client#270",
+          "client#283",
+          "client#293",
+          "client#301",
+          "client#307",
+          "client#309",
+          "client#312",
+          "client#314",
+          "client#316",
+          "client#318",
+          "client#321",
+          "client#323",
+          "client#324",
+          "client#331",
+          "client#334",
+          "client#345",
+          "client#350",
+          "client#358",
+          "client#364",
+          "client#366",
+          "client#368",
+          "client#381",
+          "client#386",
+          "client#393",
+          "client#395",
+          "client#405",
+          "client#408",
+          "client#411",
+          "client#434",
+          "client#436",
+          "client#442",
+          "client#454",
+          "client#457",
+          "client#467",
+          "client#470",
+          "client#477",
+          "client#483",
+          "client#505",
+          "client#512",
+          "client#514",
+          "client#518",
+          "client#520",
+          "client#525",
+          "client#530",
+          "client#547",
+          "client#549",
+          "client#565",
+          "client#633",
+          "client#634",
+          "client#635",
+          "client#636",
+          "client#637",
+          "client#638",
+          "client#639",
+          "client#640",
+          "client#641",
+          "client#642",
+          "client#643",
+          "client#644",
+          "client#676",
+          "client#678",
+          "client#709",
+          "client#725",
+          "client#733",
+          "client#745",
+          "client#761",
+          "client#774",
+          "client#781",
+          "client#793"
+        ],
+        "schema/core/RequestedId": [
+          "client#65",
+          "client#71"
+        ],
+        "schema/core/RequestedId/kind": [
+          "client#65",
+          "client#71"
+        ],
+        "schema/core/RequestedId/value": [
+          "client#65",
+          "client#71"
+        ],
+        "schema/core/WriteBody": [
+          "client#65",
+          "client#71",
+          "client#89"
+        ],
+        "schema/core/WriteBody/type": [
+          "client#65",
+          "client#71",
+          "client#89"
+        ],
+        "schema/core/WriteBody/body": [
+          "client#65",
+          "client#71",
+          "client#89"
+        ],
+        "schema/core/WriteBody/requestedId": [
+          "client#65",
+          "client#71"
+        ],
+        "schema/core/IdentityBasis": [
+          "client#66",
+          "client#67",
+          "client#69"
+        ],
+        "schema/core/Principal__projected": [
+          "client#66",
+          "client#67",
+          "client#69"
+        ],
+        "schema/core/Principal__projected/id": [
+          "client#66",
+          "client#67",
+          "client#69"
+        ],
+        "schema/core/Principal__projected/basis": [
+          "client#66",
+          "client#67",
+          "client#69"
+        ],
+        "schema/core/Principal__projected/authority": [
+          "client#66",
+          "client#67",
+          "client#69"
+        ],
+        "schema/core/Ordinal": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Principal": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Principal/id": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Principal/basis": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Principal/authority": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Provenance": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Provenance/principals": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Provenance/inception": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Provenance/committedAt": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/rep": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/rep/id": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/rep/type": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/rep/body": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/rep/metadata": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/rep/provenance": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/rep/createdAt": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/rep/storageClass": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Resource": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Transaction": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Created": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Created/kind": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Created/ordinal": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Created/at": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Created/transaction": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Created/cause": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Created/subject": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Created/subjectType": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/Created/representation": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "schema/core/ChangeEvent": [
+          "client#70",
+          "client#88",
+          "client#93"
+        ],
+        "reply/put/200": [
+          "client#89",
+          "client#102",
+          "client#112",
+          "client#129",
+          "client#132",
+          "client#157",
+          "client#158",
+          "client#159",
+          "client#197",
+          "client#198",
+          "client#211",
+          "client#245",
+          "client#247",
+          "client#251",
+          "client#253",
+          "client#257",
+          "client#303",
+          "client#305",
+          "client#332",
+          "client#341",
+          "client#346",
+          "client#351",
+          "client#352",
+          "client#353",
+          "client#356",
+          "client#361",
+          "client#365",
+          "client#369",
+          "client#421",
+          "client#425",
+          "client#426",
+          "client#437",
+          "client#458",
+          "client#460",
+          "client#462",
+          "client#464",
+          "client#468",
+          "client#503",
+          "client#515",
+          "client#535",
+          "client#536",
+          "client#537",
+          "client#540",
+          "client#542",
+          "client#545",
+          "client#558",
+          "client#559",
+          "client#560",
+          "client#561",
+          "client#562",
+          "client#563",
+          "client#564",
+          "client#710",
+          "client#712",
+          "client#714",
+          "client#716",
+          "client#718",
+          "client#720",
+          "client#722",
+          "client#756",
+          "client#762",
+          "client#763",
+          "client#766",
+          "client#768",
+          "client#779"
+        ],
+        "schema/core/Provenance__projected/previousRevision": [
+          "client#90",
+          "client#92",
+          "client#98"
+        ],
+        "schema/core/Provenance/previousRevision": [
+          "client#93",
+          "client#97",
+          "client#103"
+        ],
+        "schema/core/ChangeContent": [
+          "client#93",
+          "client#97",
+          "client#103"
+        ],
+        "schema/core/Updated": [
+          "client#93",
+          "client#97",
+          "client#103"
+        ],
+        "schema/core/Updated/kind": [
+          "client#93",
+          "client#97",
+          "client#103"
+        ],
+        "schema/core/Updated/ordinal": [
+          "client#93",
+          "client#97",
+          "client#103"
+        ],
+        "schema/core/Updated/at": [
+          "client#93",
+          "client#97",
+          "client#103"
+        ],
+        "schema/core/Updated/transaction": [
+          "client#93",
+          "client#97",
+          "client#103"
+        ],
+        "schema/core/Updated/cause": [
+          "client#93",
+          "client#97",
+          "client#103"
+        ],
+        "schema/core/Updated/subject": [
+          "client#93",
+          "client#97",
+          "client#103"
+        ],
+        "schema/core/Updated/subjectType": [
+          "client#93",
+          "client#97",
+          "client#103"
+        ],
+        "schema/core/Updated/content": [
+          "client#93",
+          "client#97",
+          "client#103"
+        ],
+        "reply/patch/200": [
+          "client#100"
+        ],
+        "reply/enumerate/200": [
+          "client#104",
+          "client#109",
+          "client#110",
+          "client#184",
+          "client#213",
+          "client#231",
+          "client#427",
+          "client#428",
+          "client#445",
+          "client#446",
+          "client#480",
+          "client#566",
+          "client#567",
+          "client#568",
+          "client#569",
+          "client#570",
+          "client#571",
+          "client#572",
+          "client#573",
+          "client#574",
+          "client#575",
+          "client#576",
+          "client#577",
+          "client#578",
+          "client#579",
+          "client#580",
+          "client#581",
+          "client#582",
+          "client#583",
+          "client#584",
+          "client#585",
+          "client#586",
+          "client#587",
+          "client#588",
+          "client#589",
+          "client#590",
+          "client#591",
+          "client#592",
+          "client#593",
+          "client#594",
+          "client#595",
+          "client#596",
+          "client#597",
+          "client#598",
+          "client#599",
+          "client#600",
+          "client#601",
+          "client#602",
+          "client#603",
+          "client#604",
+          "client#605",
+          "client#606",
+          "client#607",
+          "client#608",
+          "client#609",
+          "client#610",
+          "client#611",
+          "client#612",
+          "client#613",
+          "client#758"
+        ],
+        "schema/core/ResourcePage": [
+          "client#104",
+          "client#109",
+          "client#110"
+        ],
+        "schema/core/ResourcePage/items": [
+          "client#104",
+          "client#109",
+          "client#110"
+        ],
+        "schema/core/Cursor": [
+          "client#109",
+          "client#151",
+          "client#180"
+        ],
+        "schema/core/ResourcePage/cursor": [
+          "client#109",
+          "client#180",
+          "client#181"
+        ],
+        "reply/delete/200": [
+          "client#115",
+          "client#118",
+          "client#130",
+          "client#171",
+          "client#260",
+          "client#373",
+          "client#374",
+          "client#552",
+          "client#553",
+          "client#554"
+        ],
+        "schema/core/DeleteResult": [
+          "client#115",
+          "client#118",
+          "client#130"
+        ],
+        "schema/core/DeleteResult/cascaded": [
+          "client#115",
+          "client#118",
+          "client#130"
+        ],
+        "schema/core/DeleteResult/dryRun": [
+          "client#115",
+          "client#118",
+          "client#130"
+        ],
+        "schema/core/DeleteResult/rev": [
+          "client#118",
+          "client#130",
+          "client#171"
+        ],
+        "schema/core/Deleted": [
+          "client#119",
+          "client#123",
+          "client#133"
+        ],
+        "schema/core/Deleted/kind": [
+          "client#119",
+          "client#123",
+          "client#133"
+        ],
+        "schema/core/Deleted/ordinal": [
+          "client#119",
+          "client#123",
+          "client#133"
+        ],
+        "schema/core/Deleted/at": [
+          "client#119",
+          "client#123",
+          "client#133"
+        ],
+        "schema/core/Deleted/transaction": [
+          "client#119",
+          "client#123",
+          "client#133"
+        ],
+        "schema/core/Deleted/cause": [
+          "client#119",
+          "client#123",
+          "client#133"
+        ],
+        "schema/core/Deleted/subject": [
+          "client#119",
+          "client#123",
+          "client#133"
+        ],
+        "schema/core/Deleted/subjectType": [
+          "client#119",
+          "client#123",
+          "client#133"
+        ],
+        "schema/core/Deleted/provenance": [
+          "client#119",
+          "client#123",
+          "client#133"
+        ],
+        "reply/revisions/200": [
+          "client#124",
+          "client#180",
+          "client#181",
+          "client#182",
+          "client#185",
+          "client#186",
+          "client#268",
+          "client#377",
+          "client#389",
+          "client#439",
+          "client#449",
+          "client#618",
+          "client#619",
+          "client#620",
+          "client#621",
+          "client#622",
+          "client#623",
+          "client#624",
+          "client#625",
+          "client#626",
+          "client#627",
+          "client#628",
+          "client#759"
+        ],
+        "schema/core/ProjectedResource/retired": [
+          "client#124",
+          "client#261",
+          "client#267"
+        ],
+        "schema/core/Reply/transaction": [
+          "client#142",
+          "client#145",
+          "client#147"
+        ],
+        "schema/core/CallEnter": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallEnter/kind": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallEnter/ordinal": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallEnter/at": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallEnter/transaction": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallEnter/cause": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallEnter/callId": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallEnter/operation": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallLeave": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallLeave/kind": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallLeave/ordinal": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallLeave/at": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallLeave/transaction": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallLeave/cause": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallLeave/callId": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "schema/core/CallLeave/outcome": [
+          "client#144",
+          "client#146",
+          "client#149"
+        ],
+        "reply/export/200": [
+          "client#151",
+          "client#311",
+          "client#349",
+          "client#407",
+          "client#450",
+          "client#451",
+          "client#645",
+          "client#646",
+          "client#647",
+          "client#648",
+          "client#649",
+          "client#650",
+          "client#651",
+          "client#652",
+          "client#653",
+          "client#654",
+          "client#655",
+          "client#656",
+          "client#657",
+          "client#658",
+          "client#659",
+          "client#660",
+          "client#661",
+          "client#662",
+          "client#663",
+          "client#664",
+          "client#665",
+          "client#666",
+          "client#667",
+          "client#668",
+          "client#669",
+          "client#670",
+          "client#671",
+          "client#672",
+          "client#673",
+          "client#674",
+          "client#675",
+          "client#760",
+          "client#775"
+        ],
+        "schema/core/ExportBegin": [
+          "client#151",
+          "client#311",
+          "client#349"
+        ],
+        "schema/core/ExportBegin/kind": [
+          "client#151",
+          "client#311",
+          "client#349"
+        ],
+        "schema/core/ExportBegin/scope": [
+          "client#151",
+          "client#311",
+          "client#349"
+        ],
+        "schema/core/ExportBegin/cursor": [
+          "client#151",
+          "client#311",
+          "client#349"
+        ],
+        "schema/core/ExportBegin/changeOrdinal": [
+          "client#151",
+          "client#311",
+          "client#349"
+        ],
+        "schema/core/ExportRecord": [
+          "client#151",
+          "client#311",
+          "client#349"
+        ],
+        "schema/core/rep/retired": [
+          "client#151",
+          "client#311",
+          "client#349"
+        ],
+        "schema/core/ExportEnd": [
+          "client#151",
+          "client#311",
+          "client#349"
+        ],
+        "schema/core/ExportEnd/kind": [
+          "client#151",
+          "client#311",
+          "client#349"
+        ],
+        "schema/core/ExportEnd/count": [
+          "client#151",
+          "client#311",
+          "client#349"
+        ],
+        "reply/import/200": [
+          "client#189",
+          "client#192",
+          "client#195",
+          "client#317",
+          "client#322",
+          "client#410",
+          "client#416",
+          "client#529"
+        ],
+        "schema/core/ImportResult": [
+          "client#189",
+          "client#192",
+          "client#195"
+        ],
+        "schema/core/ImportReport": [
+          "client#189",
+          "client#192",
+          "client#195"
+        ],
+        "schema/core/ImportReport/imported": [
+          "client#189",
+          "client#192",
+          "client#195"
+        ],
+        "schema/core/ImportReport/skipped": [
+          "client#189",
+          "client#192",
+          "client#195"
+        ],
+        "schema/core/ImportReport/conflicts": [
+          "client#189",
+          "client#192",
+          "client#195"
+        ],
+        "schema/core/ImportAck": [
+          "client#189",
+          "client#192",
+          "client#195"
+        ],
+        "schema/core/ImportAck/acceptedThrough": [
+          "client#189",
+          "client#192",
+          "client#195"
+        ],
+        "schema/core/ImportAck/credit": [
+          "client#189",
+          "client#192",
+          "client#195"
+        ],
+        "schema/core/ImportAck/results": [
+          "client#189",
+          "client#192",
+          "client#195"
+        ],
+        "schema/core/ImportAck/tallies": [
+          "client#189",
+          "client#192",
+          "client#195"
+        ],
+        "schema/core/ImportAck/complete": [
+          "client#192",
+          "client#195",
+          "client#317"
+        ],
+        "discrepancy/query-capability-unsupported": [
+          "client#219"
+        ],
+        "discrepancy/malformed-query": [
+          "client#220"
+        ],
+        "schema/core/WriteBody/metadata": [
+          "client#245",
+          "client#247",
+          "client#251"
+        ],
+        "schema/core/WriteBody/id": [
+          "client#251",
+          "client#458"
+        ],
+        "schema/core/WriteBody/createdAt": [
+          "client#251",
+          "client#460"
+        ],
+        "schema/core/WriteBody/storageClass": [
+          "client#251",
+          "client#462"
+        ],
+        "schema/core/WriteBody/retired": [
+          "client#251"
+        ],
+        "schema/core/WriteBody/provenance": [
+          "client#253",
+          "client#464"
+        ],
+        "schema/core/WriteBody/authority": [
+          "client#332",
+          "client#346",
+          "client#421"
+        ],
+        "schema/core/Principal__projected/displayName": [
+          "client#333",
+          "client#344",
+          "client#348"
+        ],
+        "schema/core/Principal__projected/roles": [
+          "client#333",
+          "client#344",
+          "client#348"
+        ],
+        "schema/core/Provenance__projected/message": [
+          "client#333",
+          "client#344",
+          "client#348"
+        ],
+        "schema/core/Principal/displayName": [
+          "client#334",
+          "client#345",
+          "client#349"
+        ],
+        "schema/core/Principal/roles": [
+          "client#334",
+          "client#345",
+          "client#349"
+        ],
+        "schema/core/Provenance/message": [
+          "client#334",
+          "client#345",
+          "client#349"
+        ],
+        "schema/core/rep/authority": [
+          "client#334",
+          "client#345",
+          "client#349"
+        ],
+        "schema/core/Created/subjectAuthority": [
+          "client#334",
+          "client#345",
+          "client#350"
+        ],
+        "schema/core/Updated/subjectAuthority": [
+          "client#350",
+          "client#358",
+          "client#364"
+        ]
+      },
+      "media": [
+        "call",
+        "changes",
+        "create",
+        "delete",
+        "enumerate",
+        "export",
+        "import",
+        "patch",
+        "put",
+        "revisions",
+        "show"
+      ],
+      "installedKinds": [
+        "array",
+        "json-type",
+        "ref",
+        "scalar"
+      ],
+      "readerChecks": [
+        "identity-basis-extension",
+        "outcome-extension",
+        "missing-known-fields",
+        "duration-profile"
+      ]
     }
   },
   "receipts": "0c92da98d3ca0f2223af64df2bc6da09dd2b263a67ad7e338206847a2c1d07c7"

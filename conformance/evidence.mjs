@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {checkCuts} from './effects.mjs';
 import {applyFindings} from './findings.mjs';
+import {adjudicate} from './rulings.mjs';
 import {declaredStatuses,crossCuttingStatuses} from '../.h/b/scripts/v02-provider-kit/read-write/statuses.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -208,6 +209,7 @@ export function review(data){
     if(absent.has(member))set(key,'excluded','profiles/*/members','absent operation '+member+' has no active contract');
   }
   applyFindings(set,s,labels,matrix,data.tests);
+  adjudicate(s,decisions,matrix,set);
   const links=new Map();
   for(const name of ['resources','history','calls']){
     const entries=read(`conformance/${name}.tsv`).trimEnd().split('\n').slice(1);
@@ -242,5 +244,6 @@ export function review(data){
     const family=row.key.split('/')[0];
     unresolved[family]=(unresolved[family]??0)+1;
   }
-  return {counts,table,passed:outstanding.length===0,unresolved,applicability,required:required.map(row=>row.key)};
+  const conflicts=Object.keys(s.extra.structure.register).filter(k=>k.startsWith('discrepancy/'));
+  return {counts,table,passed:outstanding.length===0&&conflicts.length===0,unresolved,applicability,required:required.map(row=>row.key)};
 }

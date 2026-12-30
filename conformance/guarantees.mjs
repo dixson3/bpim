@@ -68,7 +68,7 @@ export async function operations({F,p,get,feed,pin},profiles){
   await p('POST',claim,400,'invalid-parameter',env('missing-required'));
   assert.deepEqual(await feed(),before);
   assert.deepEqual(await get('subject'),point);
-  for(const [name,implementation,code,kind] of [['refusal','always-refuses',409,'failure'],['faulty','always-faults',500,'fault']]){
+  for(const [name,implementation,code,kind] of [['refusal','always-refuses',409,'failure'],['faulty','always-faults',503,'fault']]){
     await F('PUT',name,200,{type:'operation',body:{implementation}});
     const result=await F('POST',name+'/-/call',code,env('terminal-'+name),{terminal:true});
     assert.equal(result.headers.get('content-type').split(';')[0],'application/json');
@@ -76,7 +76,7 @@ export async function operations({F,p,get,feed,pin},profiles){
     assert.equal(arm.kind,kind);
     assert(!('value' in arm));
     if(kind==='failure')assert.deepEqual(arm,{kind,error:{kind:'refused'}});
-    else {assert.equal(arm.problem.status,code);assert.equal(arm.problem.code,'internal-error');}
+    else {assert.equal(arm.problem.status,code);assert.equal(arm.problem.code,'temporarily-unavailable');assert.equal(arm.problem.retry,'after-delay');}
   }
   const records=await feed();
   const empty=await F('POST',op('stdlib/query'),200,env('query-terminal',{where:{kind:'cond',condition:{kind:'compare',field:['type'],op:'eq',value:'no-such-type'}}}),{headers:{accept:lines}});

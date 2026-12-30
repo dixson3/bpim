@@ -69,6 +69,7 @@ impl Member {
             Query => vec![
                 parameter("where", any(), true),
                 parameter("sort", array(any()), false),
+                parameter("select", any(), false),
                 parameter("limit", scalar("integer"), false),
             ],
             Ready => vec![
@@ -240,7 +241,12 @@ fn settle(mut result: Value, lines: bool) -> Checked<Response> {
     let status = match result["outcome"]["kind"].as_str() {
         Some("success") => 200,
         Some("failure") => 409,
-        _ => 500,
+        Some("fault") => result["outcome"]["problem"]["status"]
+            .as_u64()
+            .and_then(|value| u16::try_from(value).ok())
+            .filter(|value| (400..600).contains(value))
+            .ok_or(BAD)?,
+        _ => return Err(BAD),
     };
     let mut output = if lines && status == 200 {
         let mut bytes = Vec::new();
@@ -437,7 +443,7 @@ fn execute(
         Echo => success(args.clone()),
         Refuse => Ok((json!({"kind":"failure","error":{"kind":"refused"}}), vec![])),
         Broken => Ok((
-            json!({"kind":"fault","problem":{"type":"tag:bdp.dev,2026:problem/internal-error","code":"internal-error","title":"Operation failed","status":500,"retry":"never"}}),
+            json!({"kind":"fault","problem":{"type":"tag:bdp.dev,2026:problem/temporarily-unavailable","code":"temporarily-unavailable","title":"Operation unavailable","status":503,"retry":"after-delay"}}),
             vec![],
         )),
         // A nullary revision witness for the upstream bare-return fixture.
@@ -528,6 +534,16 @@ fn query(tx: &Commit<'_>, args: &Value) -> Checked<Value> {
         super::wire_history::select(&mut rows, &params).map_err(|_| PARAM)?;
     }
     rows.truncate(count);
+    if let Some(mask) = args.get("select") {
+        let params = Params::from([("select".to_owned(), mask.to_string())]);
+        let selector = Selector::from_params(&params).map_err(|_| PARAM)?;
+        if !scope.policy.selectors || selector.requires_expansion() {
+            return Err(Fault(422, "query-capability-unsupported"));
+        }
+        for row in &mut rows {
+            *row = selector.apply(row.take());
+        }
+    }
     Ok(Value::Array(rows))
 }
 pub(super) fn bound(args: &Value) -> Checked<usize> {

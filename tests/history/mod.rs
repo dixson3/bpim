@@ -605,7 +605,7 @@ async fn admission_retry_crash_and_concurrent_prefixes() {
     assert_eq!(first["acceptedThrough"], 128);
     assert_eq!(first["credit"], 128);
     assert!(first.get("complete").is_none());
-    assert_eq!(first["results"][128]["kind"], "deferred");
+    assert_eq!(first["results"][128], "deferred");
     assert_eq!(last["acceptedThrough"], 133);
     assert!(last["complete"] == true);
     assert_eq!(last["tallies"]["imported"], 131);

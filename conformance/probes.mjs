@@ -1,6 +1,9 @@
 // Extra public HTTP assertions. Each row is an executable comparison, not a
 // citation to an unrelated kit result. Keep the scope IDs and all payloads local.
 import assert from 'node:assert/strict';
+import {observe,traversal} from './traverse.mjs';
+import {catalogRules,credentials,descriptorContract} from './boundary.mjs';
+import {visibility,reserved,importProfile,limits as checkWindows,relations} from './required.mjs';
 import {sharedInputs, guarantees, operations, transfer, authorship, controlsAndLinks, branches, limits} from './guarantees.mjs';
 import {readFileSync, renameSync, writeFileSync, existsSync, unlinkSync} from 'node:fs';
 import {setTimeout as pause} from 'node:timers/promises';
@@ -75,7 +78,7 @@ function endpoint(scope,sink) {
     if(options.terminal){
       assert(!reply.headers.has('location'));
       const kind=content.outcome.kind;
-      const byKind={success:200,failure:409,fault:500};
+      const byKind={success:200,failure:409,fault:503};
       assert.equal(status,byKind[kind]);
       assert(content.callId);
       assert(!('kind' in content||'code' in content));
@@ -87,6 +90,7 @@ function endpoint(scope,sink) {
       ...(options.terminal?{outcome:content.outcome?.kind}:{}),
       ...(options.check?{check:options.check}:{})};
     if(observed)evidence.cut=await checkpoint();
+    observe(evidence,content,'client#'+(responses.length+1),scope,body);
     responses.push(evidence);sink.push(evidence);
     return {content,headers:reply.headers};
   };
@@ -379,7 +383,7 @@ export async function exercise(documents){
     const path='-/import?importId='+id;
     const start=(await F('POST',path,200,encode(records),{type:lines})).content;
     assert.equal(start.acceptedThrough,128);assert.equal(start.credit,128);
-    assert.equal(start.results[128].kind,'deferred');assert(!start.complete);
+    assert.deepEqual(start.results.slice(128),Array(5).fill('deferred'));assert(!start.complete);
     assert.equal((await feed()).length,before.length+127);
     await p('GET','chunk-130',404,'resource-not-found');
     const rest=encode(records.slice(128));
@@ -447,7 +451,7 @@ export async function exercise(documents){
     assert.deepEqual(q.content.at(-1).outcome,{kind:'success',value:null});
     await p('POST',op,422,'query-capability-unsupported',env('traverse',{where:{kind:'via',edge:'far-away'}}));
     await p('POST',op,400,'malformed-query',env('bad-term',{where:{kind:'none'}}));
-    await p('POST',op,400,'invalid-parameter',env('projection',{...search,select:{}}));
+    await p('POST',op,400,'invalid-parameter',env('projection',{...search,select:{include:1}}));
     const ordinaryScope=scope('ordinary');
     for(const name of ['sample','missing']) await ordinaryScope('GET',name+'?select=%7B%7D',400,undefined,{problem:'invalid-parameter'});
     const cap=await get('sys/capabilities');assert(cap.body.core.call);
@@ -464,5 +468,13 @@ export async function exercise(documents){
   await grant('Identity and causal boundaries on durable ordinary scopes',controlsAndLinks);
   await grant('Visibility, tombstone restoration and profile controls',branches);
   await grant('Scope-specific limits and call-site refusals',s=>limits(s,profiles));
-  return {profiles,evidence};
+  await grant('Paired hidden and absent targets',visibility);
+  await grant('Conditional selectors and complete inputs',importProfile);
+  await grant('Relationship resources at both endpoints',relations);
+  await grant('Every continuation control and serving order',checkWindows);
+  await grant('Pinned namespace and closed type paths',reserved);
+  await grant('Pinned identities, reflection and ordinary mutations',s=>catalogRules(s,profiles));
+  await grant('Closed upstream and terminal credential',credentials);
+  await grant('Public reader and reflected argument controls',s=>descriptorContract(s,profiles));
+  return {profiles,evidence,structure:traversal()};
 }

@@ -314,6 +314,10 @@ pub(super) struct Selector {
     expand: Vec<String>,
 }
 impl Selector {
+    pub fn requires_expansion(&self) -> bool {
+        !self.expand.is_empty()
+    }
+
     pub fn from_params(params: &crate::wire::Params) -> Checked<Self> {
         let list = |key: &str| {
             params

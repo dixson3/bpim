@@ -32,6 +32,12 @@ const checks={
   'lost capability callback':d=>d.subject.rows.find(r=>r.state==='unverified').requests=[],
   'missing kit obligation':d=>d.subject.kits[0].rows.pop(),
   'missing guard':d=>d.tests.pop(),
+  'removed representation':d=>delete d.subject.extra.structure.register['schema/core/Operation'],
+  'concealed package discrepancy':d=>delete d.subject.extra.structure.register['discrepancy/malformed-query'],
+  'lost reader control':d=>d.subject.extra.structure.readerChecks.pop(),
+  'lost installed guard':d=>Object.values(d.subject.extra.evidence)[24].captures.splice(9,1),
+  'lost projection refusal':d=>Object.values(d.subject.extra.evidence)[19].captures[4].status=200,
+  'lost reflection partition':d=>Object.values(d.subject.extra.evidence)[23].claims.pop(),
   'stale profile':d=>d.subject.documents.writer.body.core.import.historyRestore=false,
   'unoffered feature':d=>d.subject.documents.reader.body.core.alias={},
   'unsupported operation':d=>d.subject.extra.profiles.writer.members.push('stdlib/count'),
@@ -74,6 +80,7 @@ const archive=read('conformance/stage').match(/revision=([0-9a-f]{40})/)[1];
 assert(read('src/lib.rs').includes(`BDP_REVISION: &str = "${archive}"`));
 const inputs=['Cargo.lock','Cargo.toml','conformance/subject.json','conformance/inputs.sha256','conformance/adapter.sha256',
   'conformance/matrix.tsv','conformance/expected.json','conformance/adapt.mjs','conformance/drive.mjs',
+  'conformance/required.mjs','conformance/boundary.mjs','conformance/traverse.mjs','conformance/rulings.mjs',
   'conformance/kit.mjs','conformance/provider.mjs','conformance/guarantees.mjs','conformance/effects.mjs','conformance/findings.mjs',
   'tests/conformance/main.rs','tests/conformance/ledger.rs','conformance/required-tests.txt','conformance/probes.mjs','conformance/evidence.mjs','conformance/qualify.mjs',
   '.h/pin.tar','.h/node.tar.xz','.h/node','.h/b/conformance/Cargo.lock','.h/b/conformance/gate/tests/gate.rs'];
@@ -90,7 +97,10 @@ for(const k of subject.kits){
   for(const row of k.rows)receipts.push({id:`kit/${k.profile}/${row.id}`,observations:row.requests});
   receipts.push({id:`cleanup/${k.profile}`,observations:k.cleanup});
 }
-const summary={passed,counts,unresolved,applicability,required,total:table.length,tests:tests.length,gate:subject.rows.length,
+const structure=subject.extra.structure;
+const summary={passed,counts,structuralSites:Object.keys(structure.register).filter(k=>k.startsWith('schema/')).length,
+  packageDiscrepancies:Object.keys(structure.register).filter(k=>k.startsWith('discrepancy/')),
+  clientRequests:[...Object.values(subject.extra.profiles),...Object.values(subject.extra.evidence)].reduce((n,g)=>n+g.captures.length,0),unresolved,applicability,required,total:table.length,tests:tests.length,gate:subject.rows.length,
   effectsCompared:data.cuts.length-1,authenticatedLedgerReadback:data.probe.versionChainDurable,
   section4Outstanding:table.filter(row=>row.key.startsWith('section4/')&&row.state==='open').map(row=>row.key),
   operations:subject.denominator.length,kits:subject.kits.map(k=>({profile:k.profile,exit:k.exit,pass:k.rows.filter(r=>r.state==='pass').length,excluded:k.rows.filter(r=>r.state==='not-applicable').length})),
