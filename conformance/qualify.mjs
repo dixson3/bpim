@@ -27,13 +27,38 @@ const data={subject,probe:json('.h/process.json'),cuts:json('.h/cuts.json'),test
 const {counts,table,passed,unresolved,applicability,required}=review(data);
 const checks={
   'missing case':d=>d.subject.rows.pop(),
+  'missing explicit DAG fixture':d=>Object.values(d.subject.extra.evidence)[32].captures.pop(),
+  'changed sibling contrast':d=>Object.values(d.subject.extra.evidence)[32].captures.find(r=>r.status===409).status=200,
+  'missing modifier declaration witness':d=>Object.values(d.subject.extra.evidence)[27].claims.splice(0,1),
+  'lost natural identity refusal':d=>Object.values(d.subject.extra.evidence)[27].captures[13].status=200,
+  'dropped semantic owner':d=>Object.values(d.subject.extra.evidence)[27].captures[26].status=200,
+  'lost alias refusal':d=>Object.values(d.subject.extra.evidence)[22].captures.pop(),
+  'inverted phase floor':d=>d.subject.documents.ordinary.body.core.show.selector=true,
+  'lost authority normalization':d=>Object.values(d.subject.extra.evidence)[31].captures.at(-3).status=200,
+  'wrong profile owner':d=>Object.values(d.subject.extra.evidence)[28].captures[1].profile='writer',
+  'undeclared private reader method':d=>d.subject.extra.profiles.reader.members.push('issue/claim'),
+  'removed conditional operation fixture':d=>d.subject.extra.profiles.writer.members.splice(0,1),
+  'false conditional collapse':d=>d.subject.documents.ordinary.body.core.import.historyRestore=true,
+  'missing six producer values':d=>Object.values(d.subject.extra.evidence)[26].captures.splice(0,12),
+  'missing envelope field':d=>delete d.subject.extra.structure.register['schema/core/Signature/success'],
+  'unsupported graph evidence':d=>Object.values(d.subject.extra.evidence)[27].captures.splice(15,2),
+  'dropped projection order':d=>Object.values(d.subject.extra.evidence)[28].captures.pop(),
+  'changed query status':d=>Object.values(d.subject.extra.evidence)[28].captures[1].status=422,
+  'lost ready contrast':d=>Object.values(d.subject.extra.evidence)[29].captures.splice(30,1),
+  'missing number preservation':d=>Object.values(d.subject.extra.evidence)[30].claims.shift(),
   'unexecuted check':d=>d.subject.rows[0].requests=[],
   'duplicate kit':d=>d.subject.kits[1]=d.subject.kits[0],
   'lost capability callback':d=>d.subject.rows.find(r=>r.state==='unverified').requests=[],
   'missing kit obligation':d=>d.subject.kits[0].rows.pop(),
   'missing guard':d=>d.tests.pop(),
   'removed representation':d=>delete d.subject.extra.structure.register['schema/core/Operation'],
-  'concealed package discrepancy':d=>delete d.subject.extra.structure.register['discrepancy/malformed-query'],
+  'missing package code':d=>delete d.subject.extra.structure.register['extension/stdlib/malformed-query'],
+  'substituted owner':d=>d.subject.extra.structure.register['extension/stdlib/unknown']=['client#219'],
+  'missing typed wait':d=>delete d.subject.extra.structure.register['schema/core/Duration'],
+  'altered duration refusal':d=>Object.values(d.subject.extra.evidence)[26].captures[13].status=200,
+  'missing inherited relationship':d=>Object.values(d.subject.extra.evidence)[27].captures.splice(13,1),
+  'omitted inherited effect':d=>Object.values(d.subject.extra.evidence)[27].claims.pop(),
+  'cycle accepted':d=>Object.values(d.subject.extra.evidence)[27].captures[16].status=200,
   'lost reader control':d=>d.subject.extra.structure.readerChecks.pop(),
   'lost installed guard':d=>Object.values(d.subject.extra.evidence)[24].captures.splice(9,1),
   'lost projection refusal':d=>Object.values(d.subject.extra.evidence)[19].captures[4].status=200,
@@ -80,7 +105,7 @@ const archive=read('conformance/stage').match(/revision=([0-9a-f]{40})/)[1];
 assert(read('src/lib.rs').includes(`BDP_REVISION: &str = "${archive}"`));
 const inputs=['Cargo.lock','Cargo.toml','conformance/subject.json','conformance/inputs.sha256','conformance/adapter.sha256',
   'conformance/matrix.tsv','conformance/expected.json','conformance/adapt.mjs','conformance/drive.mjs',
-  'conformance/required.mjs','conformance/boundary.mjs','conformance/traverse.mjs','conformance/rulings.mjs',
+  'conformance/contracts.mjs','conformance/lineage.mjs','conformance/predicates.mjs','conformance/required.mjs','conformance/boundary.mjs','conformance/traverse.mjs','conformance/rulings.mjs',
   'conformance/kit.mjs','conformance/provider.mjs','conformance/guarantees.mjs','conformance/effects.mjs','conformance/findings.mjs',
   'tests/conformance/main.rs','tests/conformance/ledger.rs','conformance/required-tests.txt','conformance/probes.mjs','conformance/evidence.mjs','conformance/qualify.mjs',
   '.h/pin.tar','.h/node.tar.xz','.h/node','.h/b/conformance/Cargo.lock','.h/b/conformance/gate/tests/gate.rs'];
@@ -98,8 +123,19 @@ for(const k of subject.kits){
   receipts.push({id:`cleanup/${k.profile}`,observations:k.cleanup});
 }
 const structure=subject.extra.structure;
+const reconcileCounts={'covered':491,fragment:1019,excluded:303,'binding-note':79,metadata:1388,harness:72,supplement:18,static:1};
+assert.equal(Object.values(counts).reduce((a,b)=>a+b,0),3371);
+assert.equal(new Set(table.map(row=>row.key)).size,3371);
+if(passed){
+  assert.deepEqual(counts,reconcileCounts);
+  assert.equal(required.length,0);
+  assert.equal(Object.keys(unresolved).length,0);
+  for(const entry of table){
+    assert(entry.proof&&entry.proof!=='none'&&!entry.reason.includes('outstanding'),entry.key);
+  }
+}
 const summary={passed,counts,structuralSites:Object.keys(structure.register).filter(k=>k.startsWith('schema/')).length,
-  packageDiscrepancies:Object.keys(structure.register).filter(k=>k.startsWith('discrepancy/')),
+  packageProblems:Object.keys(structure.register).filter(k=>k.startsWith('extension/')),
   clientRequests:[...Object.values(subject.extra.profiles),...Object.values(subject.extra.evidence)].reduce((n,g)=>n+g.captures.length,0),unresolved,applicability,required,total:table.length,tests:tests.length,gate:subject.rows.length,
   effectsCompared:data.cuts.length-1,authenticatedLedgerReadback:data.probe.versionChainDurable,
   section4Outstanding:table.filter(row=>row.key.startsWith('section4/')&&row.state==='open').map(row=>row.key),

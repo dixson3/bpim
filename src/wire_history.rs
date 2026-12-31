@@ -153,13 +153,13 @@ fn order(left: &Option<Value>, right: &Option<Value>) -> Ordering {
         _ => Ordering::Equal,
     })
 }
-pub(super) fn select(rows: &mut Vec<Value>, params: &Params) -> Checked<()> {
+pub(super) fn select(scope: &Scope, rows: &mut Vec<Value>, params: &Params) -> Checked<()> {
     if let Some(raw) = params.get("where") {
         let filter = parse(raw.as_bytes()).map_err(|_| INVALID)?;
-        satisfies(&Value::Null, &filter).map_err(|_| INVALID)?;
+        satisfies(scope, &Value::Null, &filter).map_err(|_| INVALID)?;
         let mut kept = Vec::new();
         for row in rows.drain(..) {
-            if satisfies(&row, &filter)? {
+            if satisfies(scope, &row, &filter)? {
                 kept.push(row);
             }
         }
@@ -409,7 +409,7 @@ pub(super) async fn read(
     if !history {
         rows.retain(|v| v["retired"] != true);
     }
-    select(&mut rows, &bound)?;
+    select(scope, &mut rows, &bound)?;
     if offset > rows.len() {
         return Err(INVALID);
     }

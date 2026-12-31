@@ -197,7 +197,7 @@ export async function relations({scope}){
   for(const name of [a,b,c])await put(name,item(name));
   const target='rel-check/first';
   const second='rel-check/second';
-  const edge=(s,t)=>({type:'dependency/ready-affecting/hard-blocking/blocks',body:{source:{id:s},target:{id:t}}});
+  const edge=(s,t)=>({type:'rel/cascade/ordinary',body:{source:{id:s},target:{id:t}}});
   const oldA=await show(a),oldB=await show(b);
   const created=await put(target,edge(a,b));
   const first=await show(target);

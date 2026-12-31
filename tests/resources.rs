@@ -706,12 +706,26 @@ async fn relationships_plan_atomically_and_preserve_lineage() {
         s.request("PUT", id)
             .json(&json!({"type":kind,"body":{"source":{"id":"parent"},"target":reference}}))
     };
-    let link = "dependency/ready-affecting/hard-blocking/blocks";
+    let blocks = "dependency/ready-affecting/hard-blocking/blocks";
+    let baseline = s.counts().await;
+    problem(
+        add("cycle", blocks, json!({"id":"parent"})),
+        400,
+        "validation-failed",
+    )
+    .await;
+    assert_eq!(s.counts().await, baseline);
+    // This fixture requires a loop and a relationship-valued endpoint. Keep
+    // cascade behavior independent of the acyclic Issue subtype.
+    let link = "rel/cascade/resource";
     success(add("link", link, json!({"id":"parent"})), 200).await;
     success(add("other", link, json!({"id":"link"})), 200).await;
     success(s.request("PUT","pin").json(&json!({"type":link,"body":{"source":{"id":"parent","rev":head},"target":{"id":"parent","scope":s.other.address}}})),200).await;
     success(
-        add("soft", "dependency/authored-by", json!({"id":"parent"})),
+        s.request("PUT", "soft").json(&json!({
+            "type":"dependency/authored-by",
+            "body":{"source":{"id":"note-author"},"target":{"id":"parent"}}
+        })),
         200,
     )
     .await;

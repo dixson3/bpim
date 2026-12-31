@@ -47,14 +47,14 @@ export function adjudicate(subject,decisions,matrix,set){
     bind('core/'+id+'/3',origin,'Pinned generated reader accepts the extension on the live envelope mutation with known-arm refusals.');
   }
   // Preserve open predicates for checks without a provider-side trigger.
-  function gap(key,proof,text){
-    assert(rows.has(key),key);set(key,'open',proof,text);
-  }
-  gap('core/duration-iso8601','conformance/traverse.mjs traversal / readerChecks','Reader controls exercise accepted uppercase and malformed durations. No installed typed duration exchanged. Reader-only checks cannot establish provider serialization.');
+  assert.deepEqual(hits['schema/core/Duration'].length,3);
+  core('type-ref-filter-served-form',[31,23],'Compare local omitted and served absolute authority matches on enumeration and transfer. Contrast a case-sensitive remote URI. Accept the local guard, reject the foreign one, and prove the untyped body and feed invariant.');
+  core('duration-iso8601',[26],'Gate.timeout declared by the pinned Issue package. Compare six distinct HTTP heads, their change values and historical pins. Refuse bad units, lowercase, invalid ordering, empty designators, nonstrings and invalid patch without a head or event.');
   assert(!hits['schema/core/TypeRef']);
   core('type-ref-served-absolute',[23,22,12],'Exercise actual relative authority on input. Require absolute address, exact name and pin on returned resource, listing, history, export and both change fields. Foreign URI served unchanged. Read each reflected signature recursively and check no named destination or installed type member. Nested descriptor inheritance is inactive on these profiles.');
   core('type-ref-served-absolute/8',[23,22],'Same local authority resolves on all five surfaces. Foreign authority read, event and export retain the independent URI.');
-  gap('core/relationship-type-inherited-modifiers',group(20)+' + '+group(23),'Real relationships participate in graph integrity. No reflected relationship type with inherited modifiers, refinement or lineage to contrast.');
+  core('relationship-type-inherited-modifiers',[27,20,23,32],'Read pinned declarations from Dependency through ReadyAffecting and HardBlocking. Force inherited pair uniqueness across siblings and across scopes, transitive cycle rejection and self-edge rejection. WaitsFor inherits cascade, Related retains dangle. No installed writable descriptor refinement.');
+  core('rel-unique-natural-key',[27,15],'Two generated ids from different concrete subtypes on an identical ordered pair agree across scopes. Reject duplicate natural keys under three spellings, preserve both endpoints. Two ordinary non-unique records coexist over the same pair.');
   const members=new Set();
   for(const [name,profile] of Object.entries(profiles)){
     assert.deepEqual(profile.members,subject.extra.profiles[name].members);
@@ -168,10 +168,5 @@ export function adjudicate(subject,decisions,matrix,set){
       assert.equal(decisions.get('call/'+operation)?.[0],'excluded');
       absent(id,'Declaration belongs to '+operation+', absent from each registry and the fixture manifest.');
     }
-  }
-  for(const [id,sites] of Object.entries(hits)){
-    if(!id.startsWith('schema/')||decisions.has(id))continue;
-    assert(sites.length&&rows.has(id));
-    set(id,'open',anchors(id),'Live structural traversal only. Semantic proof for this exact key remains outstanding.');
   }
 }

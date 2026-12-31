@@ -140,10 +140,41 @@ pub(super) fn field<'a>(resource: &'a Value, path: &Value) -> Checked<Option<&'a
     }
     Ok(cursor)
 }
-pub(super) fn satisfies(rep: &Value, filter: &Value) -> Checked<bool> {
+// Resolve only typed filter operands. An object at body.authority is ordinary data.
+fn normalize_condition(scope: &super::wire_data::Scope, expr: &mut Value) -> Checked<()> {
+    match expr["kind"].as_str() {
+        Some("not") => normalize_condition(scope, &mut expr["condition"])?,
+        Some("is-type") => {
+            if let Some(authority) = expr.get_mut("type").and_then(|v| v.get_mut("authority")) {
+                super::wire_ops::absolute(scope, authority)?;
+            }
+        }
+        Some("compare") if expr["field"] == json!(["authority"]) => {
+            let op = expr["op"].as_str() == Some("in");
+            let operand = expr.get_mut("value").ok_or(INVALID)?;
+            let vals = if op {
+                operand.as_array_mut().ok_or(INVALID)?.as_mut_slice()
+            } else {
+                std::slice::from_mut(operand)
+            };
+            for v in vals.iter_mut().filter(|v| v.is_object()) {
+                super::wire_ops::absolute(scope, v)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+pub(super) fn satisfies(
+    scope: &super::wire_data::Scope,
+    rep: &Value,
+    filter: &Value,
+) -> Checked<bool> {
     let mut accepted = true;
     for c in filter.as_array().ok_or(INVALID)? {
-        accepted &= condition(rep, c)?;
+        let mut condition_input = c.clone();
+        normalize_condition(scope, &mut condition_input)?;
+        accepted &= condition(rep, &condition_input)?;
     }
     Ok(accepted)
 }

@@ -6,6 +6,24 @@ const load=path=>JSON.parse(readFileSync(path,'utf8'));
 const root='.h/b/specs/generated/';
 const api=load(root+'openapi/core.openapi.json');
 const schema=load(root+'schema/core.schema.json').$defs;
+// Core.md:1441 delegates only the code slot to its owning extension.
+const coreText=readFileSync(root+'core.md','utf8');
+const stdlib=readFileSync('.h/b/specs/src/packages/stdlib/stdlib.lumen.md','utf8');
+const kit=readFileSync('.h/b/scripts/v02-provider-kit/runner.mjs','utf8');
+export function faultOwners(sources){
+  assert(sources.core.split('\n')[1440].includes('whichever register owns its code'));
+  const codes=new Map([['malformed-query',400],['query-capability-unsupported',422]]);
+  for(const [name,status] of codes){
+    assert(sources.package.includes('`'+name+'`'),name);
+    assert(sources.kit.includes('['+status+'], "'+name+'"'),name);
+    assert(!walk(schema.ProblemCode,name,new Set()));
+  }
+  assert(sources.package.includes('faults `malformed-query`'));
+  assert(sources.package.includes('| `query-capability-unsupported` |'));
+  return codes;
+}
+const issueSchema=load(root+'schema/issue.schema.json').$defs;
+assert.equal(issueSchema.Gate.properties.timeout.$ref,'core.schema.json#/$defs/Duration');
 const methods=new Map();
 for(const [template,group] of Object.entries(api.paths)){
   for(const [verb,operation] of Object.entries(group)){
@@ -101,6 +119,9 @@ function representation(rep,label,base){
   const name={operation:'Operation',capabilities:'Capabilities'}[rep.type];
   // Core tag spelling alone cannot attach the generated schema to foreign data.
   if(name&&rep.storageClass==='intrinsic')check(name,rep.body,label,base);
+  if(rep.type==='issue/gate'&&!rep.authority&&rep.body?.timeout!==undefined){
+    check('Duration',rep.body.timeout,label,base);
+  }
 }
 function primitive(req){
   if(req.route==='/')return 'signpost';
@@ -108,6 +129,7 @@ function primitive(req){
   if(req.route.includes('/-/')&&methods.has(op))return op;
   return {GET:'show',PUT:'put',DELETE:'delete',PATCH:'patch'}[req.method];
 }
+const owners=faultOwners({core:coreText,package:stdlib,kit});
 export function observe(receipt,data,site,base,request){
   const key=primitive(receipt);
   if(receipt.status===304)return;
@@ -117,17 +139,18 @@ export function observe(receipt,data,site,base,request){
   assert(slot&&slot.verb===receipt.method,site);
   if(receipt.status<300&&['put','create','call'].includes(key)){
     const declared=slot.operation.requestBody.content['application/json'].schema;
-    check(refOf(declared.$ref),request,site,null);
+    check(refOf(declared.$ref),typeof request==='string'?JSON.parse(request):request,site,null);
   }
   if(receipt.problem){
-    if(['malformed-query','query-capability-unsupported'].includes(data.code)){
-      // Package-specific registration at the pin. Keep the Core enum mismatch
-      // in the result; never substitute a Core code for an observed fault.
+    if(owners.has(data.code)){
       assert.equal(key,'call');
-      assert.equal(receipt.status,data.code==='malformed-query'?400:422);
-      assert(!walk(schema.Problem,data,new Set()));
-      assert(!walk(schema.ProblemCode,data.code,new Set()));
-      (record['discrepancy/'+data.code]??=[]).push(site);
+      assert.equal(receipt.route,'/{id}/-/call');
+      assert(base&&receipt.media==='application/problem+json');
+      assert.equal(receipt.status,owners.get(data.code));
+      assert.equal(data.status,receipt.status);
+      const definition={...schema.Problem,properties:{...schema.Problem.properties,code:{const:data.code}}};
+      assert(walk(definition,data,new Set()),site+' package problem envelope');
+      (record['extension/stdlib/'+data.code]??=[]).push(site);
       return;
     }
     check('Problem',data,site,base);return;
@@ -239,7 +262,16 @@ export function traversal(){
   assert.deepEqual(readOutcome(JSON.stringify(future)),{kind:'unrecognized',input:future});
   for(const t of ['PT5M','P3W','P9Y','P3DT2H','PT1S'])accept('Duration',t);
   for(const t of ['30D','pt3m','PT','P','P3DT','P1S'])negative('Duration',t);
+  for(const code of owners.keys())assert(record['extension/stdlib/'+code]?.length>=5,code);
+  const ownerSources={core:coreText,package:stdlib,kit};
+  for(const [name,files] of [
+    ['missing package register',{package:stdlib.replaceAll('query-capability-unsupported','unregistered')}],
+    ['wrong extension status',{kit:kit.replace('[400], "malformed-query"','[403], "malformed-query"')}],
+    ['missing ownership',{core:coreText.replace('whichever register owns its code','unknown')}],
+  ])assert.throws(()=>faultOwners({...ownerSources,...files}),{name:'AssertionError'},name);
+  assert.equal(issueSchema.Gate.properties.timeout.$ref,'core.schema.json#/$defs/Duration');
+  assert(record['schema/core/Duration']?.length,'missing typed gate response');
   const known=new Map(readFileSync('conformance/matrix.tsv','utf8').split('\n').slice(1).map(l=>[l.split('\t')[0],l]));
-  for(const key of Object.keys(record))if(!key.startsWith('discrepancy/'))assert(known.has(key),key);
+  for(const key of Object.keys(record))if(!key.startsWith('extension/stdlib/'))assert(known.has(key),key);
   return {register:record,media:[...transmitted].sort(),installedKinds:[...installedKinds].sort(),readerChecks:['identity-basis-extension','outcome-extension','missing-known-fields','duration-profile']};
 }

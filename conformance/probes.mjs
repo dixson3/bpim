@@ -2,6 +2,8 @@
 // citation to an unrelated kit result. Keep the scope IDs and all payloads local.
 import assert from 'node:assert/strict';
 import {observe,traversal} from './traverse.mjs';
+import {timeoutProfile,inherited,refinements} from './lineage.mjs';
+import {queries,lifecycle,fieldPolicy,selection} from './contracts.mjs';
 import {catalogRules,credentials,descriptorContract} from './boundary.mjs';
 import {visibility,reserved,importProfile,limits as checkWindows,relations} from './required.mjs';
 import {sharedInputs, guarantees, operations, transfer, authorship, controlsAndLinks, branches, limits} from './guarantees.mjs';
@@ -90,9 +92,13 @@ function endpoint(scope,sink) {
       ...(options.terminal?{outcome:content.outcome?.kind}:{}),
       ...(options.check?{check:options.check}:{})};
     if(observed)evidence.cut=await checkpoint();
+    if(['malformed-query','query-capability-unsupported'].includes(evidence.problem)){
+      assert.equal(path,'sys/packages/stdlib/query/-/call');
+      assert(Object.hasOwn(body.arguments,'where'));
+    }
     observe(evidence,content,'client#'+(responses.length+1),scope,body);
     responses.push(evidence);sink.push(evidence);
-    return {content,headers:reply.headers};
+    return {content,headers:reply.headers,raw:text};
   };
 }
 async function profile(scope,name,descriptor){
@@ -476,5 +482,12 @@ export async function exercise(documents){
   await grant('Pinned identities, reflection and ordinary mutations',s=>catalogRules(s,profiles));
   await grant('Closed upstream and terminal credential',credentials);
   await grant('Public reader and reflected argument controls',s=>descriptorContract(s,profiles));
+  await grant('Typed gate wait with a durable revision',timeoutProfile);
+  await grant('Inherited declaration, acyclic closure and deletion contrast',inherited);
+  await grant('Pinned predicates and value ordering',queries);
+  await grant('Installed issue contract contrasts',s=>lifecycle(s,profiles));
+  await grant('Envelope fidelity and guard order',fieldPolicy);
+  await grant('Every discovered condition and shape contrast',selection);
+  await grant('Pinned graph sibling and authority contrasts',refinements);
   return {profiles,evidence,structure:traversal()};
 }

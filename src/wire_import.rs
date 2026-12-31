@@ -419,7 +419,7 @@ async fn apply(
         Some("revision chain")
     } else if !policy.restore && !policy.stale && prior.is_some_and(|p| p["id"]["rev"] != *rev) {
         Some("revision mismatch")
-    } else if validate_edges(tx.scope, &tx.heads, &state).is_err() {
+    } else if validate_edges(tx.scope, &tx.heads, &id, &state).is_err() {
         Some("invalid relationship")
     } else {
         None

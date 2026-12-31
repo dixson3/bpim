@@ -192,7 +192,7 @@ export async function controlsAndLinks({F,p,feed,get,scope,pin}){
   const start=await feed();
   for(const id of three)await F('PUT',id,200,item(id));
   const left=await get(a), right=await get(b);
-  const link=(s,t)=>({type:'dependency/ready-affecting/hard-blocking/blocks',body:{source:{id:s},target:{id:t}}});
+  const link=(s,t)=>({type:'rel/cascade/parallel',body:{source:{id:s},target:{id:t}}});
   const linkName='anchor/path/blocked';
   const born=await F('PUT',linkName,200,link(a,b),{headers:{'bdp-cause':cause}});
   assert.equal(born.headers.get('bdp-cause'),cause);

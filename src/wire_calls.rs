@@ -475,11 +475,11 @@ fn execute(
     }
 }
 
-fn predicate(row: &Value, expr: &Value) -> Checked<bool> {
+fn predicate(scope: &Scope, row: &Value, expr: &Value) -> Checked<bool> {
     match expr["kind"].as_str() {
         Some("cond") => {
             fields(expr, &["kind", "condition"])?;
-            satisfies(row, &json!([expr["condition"]]))
+            satisfies(scope, row, &json!([expr["condition"]]))
         }
         Some("all" | "any") => {
             fields(expr, &["kind", "of"])?;
@@ -487,7 +487,7 @@ fn predicate(row: &Value, expr: &Value) -> Checked<bool> {
             let mut matched = all;
             for child in expr["of"].as_array().ok_or(QUERY)? {
                 // Check all children, even those beyond a true disjunction.
-                if predicate(row, child)? != all {
+                if predicate(scope, row, child)? != all {
                     matched = !all
                 }
             }
@@ -495,7 +495,7 @@ fn predicate(row: &Value, expr: &Value) -> Checked<bool> {
         }
         Some("not") => {
             fields(expr, &["kind", "expr"])?;
-            Ok(!predicate(row, &expr["expr"])?)
+            Ok(!predicate(scope, row, &expr["expr"])?)
         }
         Some("via") => {
             fields(expr, &["kind", "edge", "direction", "where"])?;
@@ -523,7 +523,7 @@ fn query(tx: &Commit<'_>, args: &Value) -> Checked<Value> {
         .chain([capabilities(&scope.address, Some(scope))])
         .chain(catalog(scope));
     for row in inventory {
-        if predicate(&row, &args["where"]).map_err(|f| if f.0 == 422 { f } else { QUERY })? {
+        if predicate(scope, &row, &args["where"]).map_err(|f| if f.0 == 422 { f } else { QUERY })? {
             rows.push(row)
         }
     }
@@ -531,7 +531,7 @@ fn query(tx: &Commit<'_>, args: &Value) -> Checked<Value> {
     if let Some(keys) = args.get("sort") {
         let mut params = Params::new();
         params.insert("sort".into(), keys.to_string());
-        super::wire_history::select(&mut rows, &params).map_err(|_| PARAM)?;
+        super::wire_history::select(scope, &mut rows, &params).map_err(|_| PARAM)?;
     }
     rows.truncate(count);
     if let Some(mask) = args.get("select") {

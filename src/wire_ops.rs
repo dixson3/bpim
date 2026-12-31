@@ -26,7 +26,7 @@ fn url_name(value: &str) -> Checked<String> {
 fn proposed_id(input: &Value) -> Checked<String> {
     let random = Uuid::new_v4().to_string();
     let Some(proposal) = input.get("requestedId") else {
-        return Ok(random);
+        return Ok(natural_id(input)?.unwrap_or(random));
     };
     fields(proposal, &["kind", "value"])?;
     let name = string(&proposal["value"])?;
@@ -119,7 +119,57 @@ pub(super) fn validate_type(rep: &Value) -> Checked<()> {
     if rep.get("metadata").is_some_and(|m| !m.is_object()) {
         return Err(INVALID);
     }
+    if rep["type"] == "issue/gate"
+        && rep.get("authority").is_none()
+        && let Some(duration) = rep["body"].get("timeout")
+        && !duration.as_str().is_some_and(valid_duration)
+    {
+        return Err(INVALID_STATE);
+    }
     Ok(())
+}
+
+// Appendix A has two branches. Each accepts only a contiguous chain of units.
+fn valid_duration(value: &str) -> bool {
+    static PROFILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(concat!(
+            r"^P(?:[0-9]+W|(?:[0-9]+Y(?:[0-9]+M(?:[0-9]+D)?)?|[0-9]+M(?:[0-9]+D)?|[0-9]+D)",
+            r"(?:T(?:[0-9]+H(?:[0-9]+M(?:[0-9]+S)?)?|[0-9]+M(?:[0-9]+S)?|[0-9]+S))?",
+            r"|T(?:[0-9]+H(?:[0-9]+M(?:[0-9]+S)?)?|[0-9]+M(?:[0-9]+S)?|[0-9]+S))$"
+        ))
+        .expect("duration grammar")
+    });
+    PROFILE.is_match(value)
+}
+
+const READY_TREE: &str = "dependency/ready-affecting/";
+fn dependency(rep: &Value) -> bool {
+    rep.get("authority").is_none()
+        && rep["type"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("dependency/"))
+}
+fn natural_id(rep: &Value) -> Checked<Option<String>> {
+    if !dependency(rep) {
+        return Ok(None);
+    }
+    let pair = dependency_pair(rep)?;
+    Ok(Some(format!(
+        "dependency-{}",
+        fingerprint(&json!(["dependency", pair]))
+    )))
+}
+fn dependency_pair(rep: &Value) -> Checked<[Value; 2]> {
+    let mut ends = [rep["body"]["source"].clone(), rep["body"]["target"].clone()];
+    for value in &mut ends {
+        if value.is_string() {
+            *value = json!({"id":value.take()});
+        }
+        if !value["id"].is_string() {
+            return Err(INVALID_STATE);
+        }
+    }
+    Ok(ends)
 }
 fn edge_type(rep: &Value) -> bool {
     rep["type"].as_str().is_some_and(|kind| {
@@ -129,7 +179,7 @@ fn edge_type(rep: &Value) -> bool {
 fn cascading(rep: &Value) -> bool {
     edge_type(rep)
         && rep["type"].as_str().is_some_and(|s| {
-            s == "dependency/ready-affecting/hard-blocking/blocks" || s.starts_with("rel/cascade/")
+            (dependency(rep) && s.starts_with(READY_TREE)) || s.starts_with("rel/cascade/")
         })
 }
 pub(super) fn local_endpoint<'a>(scope: &Scope, reference: &'a Value) -> Checked<Option<&'a str>> {
@@ -147,7 +197,63 @@ pub(super) fn local_endpoint<'a>(scope: &Scope, reference: &'a Value) -> Checked
     validate_name(name)?;
     Ok(Some(name))
 }
-pub(super) fn validate_edges(scope: &Scope, heads: &Heads, rep: &Value) -> Checked<()> {
+fn dependency_key(scope: &Scope, rep: &Value) -> Checked<[Value; 2]> {
+    let mut ends = dependency_pair(rep)?;
+    for value in &mut ends {
+        if let Some(key) = local_endpoint(scope, value)? {
+            *value = json!({"id":key});
+        }
+    }
+    Ok(ends)
+}
+fn check_graph(scope: &Scope, heads: &Heads, id: &str, rep: &Value) -> Checked<()> {
+    let kind = string(&rep["type"])?;
+    let pair = dependency_key(scope, rep)?;
+    if pair[0] == pair[1] {
+        return Err(INVALID_STATE);
+    }
+    let mut neighbors = BTreeMap::<String, Vec<String>>::new();
+    for (name, edge) in heads {
+        if name == id || !dependency(edge) || !edge_type(edge) {
+            continue;
+        }
+        let existing = dependency_key(scope, edge)?;
+        if existing == pair {
+            return Err(Fault(409, "identity-taken"));
+        }
+        if edge["type"] == kind {
+            neighbors
+                .entry(existing[0].to_string())
+                .or_default()
+                .push(existing[1].to_string());
+        }
+    }
+    if matches!(
+        kind,
+        "dependency/ready-affecting/hard-blocking/blocks"
+            | "dependency/ready-affecting/hard-blocking/conditional-blocks"
+            | "dependency/ready-affecting/parent-child"
+    ) {
+        let source = pair[0].to_string();
+        let mut todo = vec![pair[1].to_string()];
+        let mut visited = BTreeSet::new();
+        while let Some(key) = todo.pop() {
+            if key == source {
+                return Err(INVALID_STATE);
+            }
+            if visited.insert(key.clone())
+                && let Some(next) = neighbors.get(&key)
+            {
+                todo.extend(next.iter().cloned());
+            }
+        }
+    }
+    Ok(())
+}
+pub(super) fn validate_edges(scope: &Scope, heads: &Heads, id: &str, rep: &Value) -> Checked<()> {
+    if edge_type(rep) && dependency(rep) {
+        check_graph(scope, heads, id, rep)?;
+    }
     if edge_type(rep) {
         for endpoint in ["source", "target"] {
             let key = local_endpoint(scope, &rep["body"][endpoint])?;
@@ -392,7 +498,7 @@ impl Request<'_> {
         }
         Ok(())
     }
-    fn guards(&self, previous: Option<&Value>) -> Checked<()> {
+    fn guards(&self, scope: &Scope, previous: Option<&Value>) -> Checked<()> {
         if self.headers.contains_key("if-none-match") && previous.is_some() {
             return Err(TAKEN);
         }
@@ -404,7 +510,7 @@ impl Request<'_> {
         }
         if let Some(filter) = self.query.get("precondition") {
             let conditions = parse(filter.as_bytes()).map_err(|_| INVALID)?;
-            let fits = satisfies(previous.unwrap_or(&Value::Null), &conditions)?;
+            let fits = satisfies(scope, previous.unwrap_or(&Value::Null), &conditions)?;
             if previous.is_none() || !fits {
                 return Err(UNMET);
             }
@@ -451,7 +557,7 @@ fn resolve_guard<'a>(
     {
         return Err(GONE);
     }
-    request.guards(existing)?;
+    request.guards(tx.scope, existing)?;
     Ok(existing)
 }
 fn plan_write(
@@ -474,7 +580,7 @@ fn plan_write(
         absolute(tx.scope, authority)?;
     }
     validate_type(&state)?;
-    validate_edges(tx.scope, &tx.heads, &state)?;
+    validate_edges(tx.scope, &tx.heads, id, &state)?;
     if let Some(old) = previous {
         if same_state(old, &state) {
             return Ok((vec![], old["id"].clone()));

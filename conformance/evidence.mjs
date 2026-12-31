@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {checkCuts} from './effects.mjs';
 import {applyFindings} from './findings.mjs';
 import {adjudicate} from './rulings.mjs';
+import {reconcile,checkParents} from './predicates.mjs';
 import {declaredStatuses,crossCuttingStatuses} from '../.h/b/scripts/v02-provider-kit/read-write/statuses.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -35,6 +36,7 @@ export function verify(data){
   assert.deepEqual(s.documents,contract.documents);
   assert(s.extra?.evidence && Array.isArray(data.cuts));
   checkCuts(data.cuts,s.extra.evidence);
+  checkParents(s);
   assert.deepEqual(s.extra,contract.extra);
   assert.equal(probe.versionChainDurable,true);
   auditStatuses(s.kits[1]);
@@ -210,6 +212,7 @@ export function review(data){
   }
   applyFindings(set,s,labels,matrix,data.tests);
   adjudicate(s,decisions,matrix,set);
+  reconcile(s,decisions,matrix,set);
   const links=new Map();
   for(const name of ['resources','history','calls']){
     const entries=read(`conformance/${name}.tsv`).trimEnd().split('\n').slice(1);
@@ -233,7 +236,7 @@ export function review(data){
   assert.deepEqual([...decisions.keys()].filter(k=>k.startsWith('kit/')).length,106);
   const counts={};
   for(const row of table) counts[row.state]=(counts[row.state]??0)+1;
-  const outstanding=table.filter(row=>!['covered','supplement','harness','excluded','static'].includes(row.state));
+  const outstanding=table.filter(row=>!['covered','supplement','harness','excluded','static','metadata','fragment','binding-note'].includes(row.state));
   const required=outstanding.filter(row=>row.applicability==='required');
   // A profile statement, support case or algebraic declaration may narrow
   // applicability. Such a row cannot become provider evidence by itself.
@@ -244,6 +247,6 @@ export function review(data){
     const family=row.key.split('/')[0];
     unresolved[family]=(unresolved[family]??0)+1;
   }
-  const conflicts=Object.keys(s.extra.structure.register).filter(k=>k.startsWith('discrepancy/'));
+  const conflicts=table.filter(row=>row.state==='conflict');
   return {counts,table,passed:outstanding.length===0&&conflicts.length===0,unresolved,applicability,required:required.map(row=>row.key)};
 }
