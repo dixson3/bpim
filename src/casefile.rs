@@ -56,6 +56,8 @@ pub(crate) const MEMBERS: &[&str] = &[
     "seal",
     "export",
     "status",
+    "restore-status",
+    "activate",
     "verify",
     "recover-start",
     "definition-profile",
@@ -193,6 +195,12 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
             args = json!({"case":case,"reference":pin});
             resource
         }
+        "restore-status" => {
+            args = json!({"case":case});
+            json!({"type":"object","additionalProperties":false,"required":["state","cut"],"properties":{
+                "state":{"enum":["restore-verified","integrity-verified","not-verified","retiring","retired","active","replay-only","closed","sealed"]},
+                "case_id":uuid,"scope_id":uuid,"generation":{"type":"integer"},"source_generation":{"type":"integer"},"cut":{"type":"integer"},"source_address":text,"address":text,"private_digest":text,"destination":{"type":["string","null"]},"cleanup_completed":{"type":"boolean"}}})
+        }
         "status" => {
             args = json!({"case":case,"cut":{"type":"integer","minimum":1}});
             json!({"type":"object","additionalProperties":true,"required":["state","cut"],"properties":{"state":text,"cut":{}}})
@@ -211,6 +219,9 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
         }
         name if WRITES.contains(&name) => {
             let fields = match name {
+                "activate" => {
+                    json!({"cut":{"type":"integer","minimum":1},"private_digest":{"type":"string","pattern":"^[0-9a-f]{64}$"},"permit":{"type":"string","pattern":"^[0-9a-f]{64}$"}})
+                }
                 "close" => json!({"decision":{"type":"string","minLength":1,"maxLength":1000}}),
                 "seal" => json!({}),
                 "tombstone" => json!({"id":text,"expected_head":uuid}),
@@ -274,6 +285,17 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                 "tombstone" => record(
                     json!({"id":text,"rev":uuid,"body":{"type":"object"}}),
                     &["id", "rev", "body"],
+                ),
+                "activate" => record(
+                    json!({"case_id":uuid,"scope_id":uuid,"generation":{"type":"integer","minimum":2},"address":text,"state":{"const":"active"},"previous_cut":{"type":"integer","minimum":1}}),
+                    &[
+                        "case_id",
+                        "scope_id",
+                        "generation",
+                        "address",
+                        "state",
+                        "previous_cut",
+                    ],
                 ),
                 "register-blob" => record(
                     json!({"$blob":record(json!({"digest":text,"length":{"type":"integer","minimum":0}}),&["digest","length"])}),
@@ -346,6 +368,14 @@ fn example(name: &str) -> Value {
         "submission-context" => (
             json!({"case":case,"attempt":pin,"head":pin}),
             json!({"attempt":pin,"head":pin,"occurrence":pin,"generation":1,"worker":"worker","submitter":"submitter","run":pin,"deadline":"2027-01-01T00:00:00Z"}),
+        ),
+        "restore-status" => (
+            json!({"case":case}),
+            json!({"state":"replay-only","generation":1,"cut":5,"case_id":case["id"]}),
+        ),
+        "activate" => (
+            json!({"case":case,"input":{"cut":5,"private_digest":"b".repeat(64),"permit":"c".repeat(64)},"expected":{}}),
+            json!({"case_id":case["id"],"scope_id":"00000000-0000-4000-8000-000000000002","generation":2,"address":case["address"],"state":"active","previous_cut":5}),
         ),
         "status" => (
             json!({"case":case,"cut":5}),
@@ -562,6 +592,8 @@ pub(crate) fn catalog_body() -> Value {
                 op if generations::WRITES.contains(&op)=>(if generations::HUMAN.contains(&op){"answering human"}else{"owner"},"active case, exact subject and plan","generations"),
                 "evidence-authority"|"case-evidence"=>("owner","exact generation under locked journal cut","generations"),
                 "owner-status"=>("owner or named human","observed generation","generations"),
+                "restore-status"=>("owner","current address and generation","restore"),
+                "activate"=>("owner","verified destination, sealed sequence and signed verifier authorization","restore"),
                 "status"=>("owner","generation and sealed sequence, physical read on published cuts","archive"),
                 op if crate::archive::ARCHIVE_WRITES.contains(&op)=>("owner","exact generation, head for retirement, sealed sequence for publication","archive"),
                 "case-recovery"=>("owner or participating worker","exact case generation","bindings"),
@@ -708,6 +740,21 @@ async fn dispatch(actor: &Session, name: &str, args: &Value, key: &str) -> Resul
                 .await?
         }
         "process-checkpoint" => actor.process_checkpoint(&decode(&args["case"])?).await?,
+        "restore-status" => {
+            let case: Case = decode(&args["case"])?;
+            let mut tx = actor.locked(&case.id).await?;
+            let (live, scope, owner, _) = actor.descriptor(&mut tx, &case.id).await?;
+            if !owner {
+                return Err(Error::Refused("owner-required"));
+            }
+            let (managed, _) = actor.fence(&mut tx, &case, name, "status").await?;
+            if !managed || case.address != live.address || case.generation != live.generation {
+                return Err(Error::Guard("stale-generation"));
+            }
+            actor
+                .restore_action(tx, &case, name, "status", json!({"scope_id":scope}))
+                .await?
+        }
         "status" => {
             let case: Case = decode(&args["case"])?;
             let tx = actor.locked(&case.id).await?;

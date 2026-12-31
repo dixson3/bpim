@@ -14,6 +14,8 @@ use std::{
 };
 mod closure;
 mod managed;
+// Validate managed links independently from the portable profile index.
+mod admission;
 pub(crate) use managed::{ARCHIVE_WRITES, validate_operation};
 mod files;
 mod projection;

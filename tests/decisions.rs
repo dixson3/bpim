@@ -20,6 +20,8 @@ mod generations;
 mod orders;
 #[path = "support/processes.rs"]
 mod processes;
+#[path = "support/restored.rs"]
+mod restored;
 #[path = "support/sealing.rs"]
 mod sealing;
 #[path = "support/settlement.rs"]

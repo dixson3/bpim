@@ -359,7 +359,11 @@ impl Work<'_> {
                 prior = pin(&row);
                 if matches!(row.body["state"].as_str(), Some("held" | "reserved")) {
                     require(
-                        lease.as_ref().is_some_and(|l| l.deadline <= self.now),
+                        row.body["generation"]
+                            .as_i64()
+                            .is_some_and(|generation| generation < i64::from(self.case.generation))
+                            && lease.is_none()
+                            || lease.as_ref().is_some_and(|l| l.deadline <= self.now),
                         "not-ready",
                     )?;
                     prior = self.end_event(&prior, "expired", name);

@@ -33,7 +33,7 @@ async fn registry() {
             .await
             .is_err()
     );
-    assert_eq!(client.reflect().await.unwrap().len(), 62);
+    assert_eq!(client.reflect().await.unwrap().len(), 64);
     let request = Provision {
         key: "registry-test".into(),
         title: "Registry".into(),
@@ -454,6 +454,7 @@ async fn validate_contract(user: &Public, catalog: &Value) {
     assert_eq!(
         inventory.into_iter().collect::<Vec<_>>(),
         [
+            "activate",
             "add-dependency",
             "answer-request",
             "audit",
@@ -504,6 +505,7 @@ async fn validate_contract(user: &Public, catalog: &Value) {
             "release",
             "reopen-occurrence",
             "resolve-pin",
+            "restore-status",
             "revoke-run",
             "seal",
             "seal-guard",

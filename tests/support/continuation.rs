@@ -3,7 +3,7 @@ use super::*;
 use delivery::Delivery;
 use settlement::{phase, test_child};
 
-fn decision(case: &Case, row: &Value, verdict: &str) -> GuardedCommand {
+pub(super) fn decision(case: &Case, row: &Value, verdict: &str) -> GuardedCommand {
     let subject = row["continuation"]["request"]["body"]["subject"]
         .as_str()
         .unwrap();

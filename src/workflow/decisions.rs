@@ -261,6 +261,7 @@ impl Work<'_> {
             let pending = self.pinned(&a["proposal"], "proposal")?;
             require(
                 self.active().is_some_and(|r| pin(r) == a["base"])
+                    && pending.body["generation"] == self.case.generation
                     && pending.body["base"] == a["base"],
                 "stale-base",
             )?;

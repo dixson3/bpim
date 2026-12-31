@@ -113,15 +113,13 @@ pub(super) fn validate(history: &Value) -> Result<()> {
                 )?;
                 if !reply["submission"].is_null() {
                     let body = revision(&index, &reply["submission"], "submission")?;
-                    guard(
-                        body["submission"] == *submission
-                            && body["actor"] == actor
-                            && body["attempt"] == **attempt
-                            && outcome["submission"] == reply["submission"]
-                            && data["submission"] == reply["submission"]
-                            && body["digest"] == outcome["digest"]
-                            && body["digest"] == digest(submission.to_string().as_bytes()),
-                    )?;
+                    guard(body["submission"] == *submission)?;
+                    guard(body["actor"] == actor)?;
+                    guard(body["acquisition"] == **attempt)?;
+                    guard(outcome["submission"] == reply["submission"])?;
+                    guard(data["submission"] == reply["submission"])?;
+                    guard(body["digest"] == outcome["digest"])?;
+                    guard(body["digest"] == digest(submission.to_string().as_bytes()))?;
                 }
                 if !reply["receipt"].is_null() {
                     let observation = revision(&index, &reply["receipt"], "evidence")?;

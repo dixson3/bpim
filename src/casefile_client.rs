@@ -758,6 +758,40 @@ impl CasefileClient<'_> {
         }
         Ok(committed)
     }
+    pub async fn restore_status(&self, case: &Case) -> Result<Value> {
+        self.verify_case(case)?;
+        let result: Value = self
+            .invoke("restore-status", json!({"case":case}), None)
+            .await?;
+        if result.get("case_id").is_some() {
+            check(
+                result["case_id"] == json!(case.id)
+                    && result["address"] == case.address
+                    && result["generation"] == case.generation
+                    && result["source_generation"] == 1,
+            )?;
+        }
+        Ok(result)
+    }
+    /// Use the restricted verifier's post-commit report and the original replay-only case.
+    pub async fn activate(&self, case: &Case, key: &str, report: &Value) -> Result<CommittedCall> {
+        check(
+            report["state"] == "restore-verified"
+                && report["case_id"] == json!(case.id)
+                && case.generation == 1
+                && case.state == "replay-only",
+        )?;
+        let response=self.guarded("activate",key,&GuardedCommand{case:case.clone(),expected:json!({}),input:json!({"cut":report["cut"],"private_digest":report["private_digest"],"permit":report["activation_permit"]})}).await?;
+        check(
+            response.value["case_id"] == json!(case.id)
+                && response.value["scope_id"] == report["scope_id"]
+                && response.value["previous_cut"] == report["cut"]
+                && response.value["generation"] == case.generation + 1
+                && response.value["address"] == case.address,
+        )?;
+        Ok(response)
+    }
+
     pub async fn archive_status(&self, case: &Case, cut: i64) -> Result<Value> {
         self.verify_case(case)?;
         self.invoke("status", json!({"case":case,"cut":cut}), None)

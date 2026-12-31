@@ -102,6 +102,13 @@ impl Setup {
         self.server =
             tokio::spawn(axum::serve(listener, router(self.provider.clone())).into_future());
     }
+    /// Shut down all public source traffic while retaining the operator's isolated
+    /// SQL cluster for later source-first verification.
+    #[allow(dead_code)]
+    pub async fn take_offline(&mut self) {
+        self.server.abort();
+        self.provider.close().await;
+    }
     pub async fn stop(self) {
         // Keep the server and all client handles alive until shutdown begins.
         drop((self.http, self.human, self.agent, self.base, self.app));

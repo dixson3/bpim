@@ -332,7 +332,11 @@ impl Work<'_> {
         let head = self.head(&ownership::slot_id(id), "ownership")?;
         let mut current = head.body.clone();
         let lease = self.leases.get(id);
-        let status = if start["generation"] != self.case.generation {
+        let status = if self.case.state == "replay-only"
+            && matches!(head.body["state"].as_str(), Some("held" | "reserved"))
+        {
+            "inert"
+        } else if start["generation"] != self.case.generation {
             "prior-generation"
         } else if head.body["state"] != "held" {
             string(&head.body["state"])?
@@ -442,6 +446,9 @@ impl Session {
         let mut results = Vec::new();
         for row in work.heads.values().filter(|r| r.kind == "bpim/child-start") {
             let original = row.body["actor"] == self.principal;
+            if private && row.body["generation"] != case.generation {
+                continue;
+            }
             if !original && (private || !work.owner) {
                 continue;
             }

@@ -4,6 +4,7 @@ use super::*;
 
 pub(crate) const WRITES: &[&str] = &[
     "publish-definition",
+    "activate",
     "start-child",
     "tombstone",
     "register-blob",
@@ -38,10 +39,13 @@ pub(crate) const WRITES: &[&str] = &[
     "cancel-handoff",
     "expire",
 ];
-pub(crate) const READS: &[&str] = &["guard-state", "history", "status"];
+pub(crate) const READS: &[&str] = &["guard-state", "history", "status", "restore-status"];
 
 /// The negotiated contract describes the same condition checked by normalize and compare.
 pub(crate) fn description(name: &str) -> Value {
+    if name == "activate" {
+        return json!({"role":"installed case owner","expected":"empty map, exact replay generation, destination, cut and private digest, post-commit verifier permit","receipt":"single installation transition and immutable principal-bound acknowledgment"});
+    }
     if crate::archive::ARCHIVE_WRITES.contains(&name) {
         return json!({"role":"case owner","expected":"exact case generation; tombstone guards the current input revision, other commands use an empty map; publish by sealed sequence","receipt":"private owner identity, exact operation, key, arguments and context; publication replay reopens both profiles"});
     }
@@ -129,6 +133,19 @@ impl GuardedCommand {
     pub(crate) fn normalize(&self, name: &str) -> Result<Value> {
         flag(self.case.generation > 0 && WRITES.contains(&name))?;
         commands::clean(&self.expected)?;
+        if name == "activate" {
+            exact_keys(
+                &self.input,
+                &BTreeSet::from(["cut".into(), "private_digest".into(), "permit".into()]),
+            )?;
+            flag(
+                self.expected == json!({})
+                    && self.input["cut"].as_i64().is_some_and(|v| v > 0)
+                    && string(&self.input["private_digest"])?.len() == 64
+                    && string(&self.input["permit"])?.len() == 64,
+            )?;
+            return Ok(self.input.clone());
+        }
         if crate::archive::ARCHIVE_WRITES.contains(&name) {
             return crate::archive::validate_operation(name, self);
         }
@@ -376,6 +393,11 @@ impl Session {
         command: &GuardedCommand,
         context: Value,
     ) -> Result<CommittedCall> {
+        if name == "activate" {
+            commands::validate_key(key)?;
+            let tx = self.locked(&command.case.id).await?;
+            return self.managed_activation(tx, command, key, context).await;
+        }
         if crate::archive::ARCHIVE_WRITES.contains(&name) {
             commands::validate_key(key)?;
             let tx = self.locked(&command.case.id).await?;
@@ -433,6 +455,15 @@ impl Session {
             return Err(Error::Conflict);
         }
         let identity = json!({"id":id,"generation":case.generation,"scope":case.address,"actor":self.principal,"operation":name,"key":key,"expected":command.expected,"context":context});
+        // A historical key can only describe its original operation. In
+        // particular, it cannot authorize the next installation generation.
+        let source = self
+            .provider
+            .0
+            .provenance
+            .as_ref()
+            .map(|v| &v.ticket)
+            .filter(|t| t.case_id == case.id.0);
         let prior: Option<(Value, Value)> =
             sqlx::query_as("SELECT args,result FROM bpim.receipt($1,$2,$3,$4,$5,$6)")
                 .bind(&id)
@@ -449,6 +480,11 @@ impl Session {
                 .and_then(|m| m.remove("_casefile"))
                 .ok_or(Error::Conflict)?;
             let mut replay = identity.clone();
+            if let Some(ticket) = source
+                .filter(|t| t.generation == case.generation && work.case.state == "replay-only")
+            {
+                replay["scope"] = json!(ticket.address(&ticket.origin));
+            }
             if name == "complete" {
                 replay["key"] = metadata["identity"]["key"].clone();
             }
@@ -541,6 +577,18 @@ impl Session {
         op: &str,
         key: &str,
     ) -> Result<(bool, bool)> {
+        if WRITES.contains(&op)
+            && let Some(origin) = self
+                .provider
+                .0
+                .provenance
+                .as_ref()
+                .map(|p| &p.ticket)
+                .filter(|t| t.case_id == case.id.0 && t.generation < case.generation)
+        {
+            let saved:bool=sqlx::query_scalar("SELECT occupied OR EXISTS(SELECT FROM bpim.receipt($1,$2,$3,$4,$5,NULL)) OR EXISTS(SELECT FROM bpim.restored WHERE case_id=$1 AND activation->>'key'=$5) FROM bpim.case_guard($1,$2,$3,$4,$5)").bind(case.id.0.to_string()).bind(origin.generation).bind(&self.principal).bind(op).bind(key).fetch_one(&mut **tx).await?;
+            require(!saved, "stale-generation")?;
+        }
         Ok(
             sqlx::query_as("SELECT managed,occupied FROM bpim.case_guard($1,$2,$3,$4,$5)")
                 .bind(case.id.0.to_string())
