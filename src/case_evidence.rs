@@ -140,9 +140,37 @@ impl Reader {
             let payload = decode(&item["bytes"])?;
             valid_data(item["sha256"] == sha(&payload) && item["length"] == payload.len())?;
         }
-        Ok(Self {
+        let view = Self {
             document: doc.clone(),
-        })
+        };
+        // Check each cycle at its last guard revision in the cut. Intermediate
+        // observer grants are historical, not the authority for the final run.
+        for (id, trail) in history
+            .iter()
+            .filter(|(id, _)| id.starts_with("workflow/guard/"))
+        {
+            let mut cycles = std::collections::BTreeSet::new();
+            for key in trail.as_array().ok_or(Error::Invalid)?.iter().rev() {
+                let row = view
+                    .resolve(&serde_json::from_value(key.clone()).map_err(|_| Error::Invalid)?)?;
+                if row.body.get("consumer_subject").is_none() {
+                    continue;
+                }
+                valid_data(row.id.id == *id && row.kind == "bpim/owner-guard")?;
+                if cycles.insert(row.body["cycle"].as_u64().ok_or(Error::Invalid)?) {
+                    for hook in ["review", "approval"] {
+                        let run = view
+                            .current(row.body[hook]["run"]["id"].as_str().ok_or(Error::Invalid)?)?;
+                        workflow::generations::proof::verify(&row.body, hook, &run, |p| {
+                            view.resolve(
+                                &serde_json::from_value(p.clone()).map_err(|_| Error::Invalid)?,
+                            )
+                        })?;
+                    }
+                }
+            }
+        }
+        Ok(view)
     }
     pub fn document(&self) -> &Value {
         &self.document

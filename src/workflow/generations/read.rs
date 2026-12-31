@@ -67,7 +67,7 @@ impl Session {
             row,
             work.active().map(pin).as_ref(),
             |id| work.heads.get(id).cloned().ok_or(Error::Missing),
-            |p| Ok(work.pinned(p, "human-answer")?.clone()),
+            |p| work.evidence_at(p),
         )?;
         tx.commit().await?;
         Ok(result)
@@ -94,11 +94,16 @@ pub(crate) fn status(
     if g["state"] != "enabled" {
         if g["decision"].is_null() {
             blockers.push("answer");
-        } else if exact(&g["decision"])?.body["choice"] != "approve" {
-            blockers.push("rejected");
+        } else {
+            let decision = exact(&g["decision"])?;
+            require(decision.kind == "bpim/human-answer", "approval-required")?;
+            if decision.body["choice"] != "approve" {
+                blockers.push("rejected");
+            }
         }
         for role in ["approval", "review"] {
             let run = head(string(&g[role]["run"]["id"])?)?;
+            proof::verify(g, role, &run, &exact)?;
             let state = &run.body["state"];
             current[role] = state.clone();
             if *state != "completed" {

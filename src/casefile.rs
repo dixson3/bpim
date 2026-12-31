@@ -378,6 +378,13 @@ fn example(name: &str) -> Value {
 
 /// Validate the closed subset of JSON Schema emitted by this profile.
 pub(crate) fn conforms(schema: &Value, v: &Value) -> bool {
+    if let Some(choices) = schema["oneOf"].as_array() {
+        return choices
+            .iter()
+            .filter(|candidate| conforms(candidate, v))
+            .count()
+            == 1;
+    }
     if let Some(c) = schema.get("const") {
         return c == v;
     }

@@ -45,7 +45,7 @@ impl Work<'_> {
         Ok(())
     }
 
-    fn check_casefile_plan(&self, plan_body: &Value) -> Result<()> {
+    pub(super) fn check_casefile_plan(&self, plan_body: &Value) -> Result<()> {
         let mount = &plan_body["mounted_plan"];
         let plan = self.pinned(&plan_body["plan_pin"], "workflow-definition")?;
         let edge = &plan.body["graph"]["dependency"];

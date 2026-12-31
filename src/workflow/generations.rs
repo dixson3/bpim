@@ -1,6 +1,7 @@
 //! A closure cycle belongs to one occurrence, independently of installation generations.
 //! The case transaction serializes plan approval, hook settlement, answers and closure.
 use super::*;
+pub(crate) mod proof;
 pub(crate) mod read;
 pub(crate) const WRITES: &[&str] = &[
     "enable-guard",
@@ -29,7 +30,12 @@ pub(crate) fn parameters(name: &str, pin: &Value) -> Value {
         "claim-observer" => fields["decision"] = pin.clone(),
         "submit-observer" => {
             fields["grant"] = pin.clone();
-            fields["result"] = json!({"type":"object","required":["context","decision","actor","outputs","grant","digest"],"additionalProperties":false,"properties":{"context":{"type":"object"},"decision":pin,"actor":{"type":"string"},"outputs":{"type":"object","properties":{"choice":{"enum":["approve","reject"]}},"required":["choice"],"additionalProperties":false},"grant":pin,"digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}});
+            let choice = json!({"enum":["approve","reject"]});
+            let outputs = json!({"oneOf":[
+                {"type":"object","required":["choice"],"properties":{"choice":choice},"additionalProperties":false},
+                {"type":"object","required":["choice","actor","request","subject"],"properties":{"choice":choice,"actor":{"type":"string"},"subject":{"type":"string","pattern":"^[0-9a-f]{64}$"},"request":{"type":"string"}},"additionalProperties":false}
+            ]});
+            fields["result"] = json!({"type":"object","required":["context","decision","actor","outputs","grant","digest"],"additionalProperties":false,"properties":{"context":{"type":"object"},"decision":pin,"actor":{"type":"string"},"outputs":outputs,"grant":pin,"digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}});
         }
         _ => {}
     }
@@ -265,46 +271,100 @@ impl Work<'_> {
             .checked_add(1)
             .ok_or(Error::Invalid)?;
         let mut g = json!({"owner":previous["owner"],"dependent":previous["dependent"],"state":"sealed","plan":plan,"active":pin(live),"cycle":cycle,"generation":self.case.generation,"reviewer":reviewer,"choices":["approve","reject"],"sealed_by":self.session.principal});
-        let binding = json!({"case":self.case.id,"generation":self.case.generation,"cycle":cycle,"owner":previous["owner"]["id"],"dependent":previous["dependent"]["id"],"plan":plan,"active":pin(live),"policy":policy,"digest":hash(&revision.body.to_string())});
+        let shared =
+            revision.body["mounted_plan"]["format"] == definitions::portable::CASEFILE_PLAN;
+        let mut binding = json!({"case":self.case.id,"generation":self.case.generation,"cycle":cycle,"owner":previous["owner"]["id"],"dependent":previous["dependent"]["id"],"plan":plan,"active":pin(live),"policy":policy,"digest":hash(&revision.body.to_string())});
+        if shared {
+            self.check_casefile_plan(&revision.body)?;
+            let source = self.pinned(&revision.body["plan_pin"], "workflow-definition")?;
+            let link = &source.body["graph"]["dependency"];
+            require(
+                link["owner"] == binding["owner"]
+                    && link["dependent"] == binding["dependent"]
+                    && policy["review"] == policy["approval"],
+                "guard-conflict",
+            )?;
+            binding["plan_pin"] = revision.body["plan_pin"].clone();
+            binding["consumer_subject"] = source.body["digest"].clone();
+            binding["hook_bindings"] = revision.body["hook_bindings"].clone();
+            g["consumer_subject"] = source.body["digest"].clone();
+        } else {
+            require(policy["review"] != policy["approval"], "guard-conflict")?;
+        }
         g["binding"] = binding.clone();
         g["subject"] = json!(hash(&binding.to_string()));
         if reopen {
             self.move_subjects(&mut g, false)?;
         }
-        require(policy["review"] != policy["approval"], "guard-conflict")?;
         for label in ["review", "approval"] {
             let definition = &policy[label];
             let edition = self.pinned(definition, "workflow-definition")?;
-            require(
-                edition.body["profile"] == definitions::portable::PROFILE,
-                "guard-conflict",
-            )?;
-            let graph = &edition.body["graph"];
-            let first = string(&graph["steps"][0]["id"])?;
-            if label == "approval" {
-                let node = &graph["provenance"]["nodes"][first];
-                let outputs =
-                    &graph["provenance"]["nodes"][string(&graph["provenance"]["end"])?]["outputs"];
+            if shared {
+                let binding = &binding["hook_bindings"][label];
+                require(binding["definition"] == *definition, "guard-conflict")?;
+                let selected = definitions::portable::select_process(
+                    &edition.body,
+                    string(&binding["selector"])?,
+                )?;
+                let provenance = &selected["provenance"];
+                let task = &provenance["nodes"][string(&selected["steps"][0]["id"])?];
+                let outputs = &provenance["nodes"][string(&provenance["end"])?]["outputs"];
                 require(
-                    array(&graph["steps"])?.len() == 1
-                        && node["accepts"]["choice"]["type"] == "string"
-                        && outputs["choice"]["from"] == first
-                        && outputs.as_object().is_some_and(|m| m.len() == 1),
+                    selected["parameters"]["subject"]["required"] == true,
                     "guard-conflict",
                 )?;
-                definitions::portable::project(node, outputs, &json!({"choice":"approve"}))?;
+                if label == "approval" {
+                    let fields = json!({"actor":reviewer,"request":"request","subject":g["consumer_subject"],"choice":"approve"});
+                    require(
+                        definitions::portable::project(task, outputs, &fields)? == fields,
+                        "guard-conflict",
+                    )?;
+                } else {
+                    require(
+                        outputs.as_object().is_some_and(|m| !m.is_empty()),
+                        "guard-conflict",
+                    )?;
+                }
+            } else {
+                require(
+                    edition.body["profile"] == definitions::portable::PROFILE,
+                    "guard-conflict",
+                )?;
+                let graph = &edition.body["graph"];
+                let first = string(&graph["steps"][0]["id"])?;
+                if label == "approval" {
+                    let node = &graph["provenance"]["nodes"][first];
+                    let outputs = &graph["provenance"]["nodes"]
+                        [string(&graph["provenance"]["end"])?]["outputs"];
+                    require(
+                        array(&graph["steps"])?.len() == 1
+                            && node["accepts"]["choice"]["type"] == "string"
+                            && outputs["choice"]["from"] == first
+                            && outputs.as_object().is_some_and(|m| m.len() == 1),
+                        "guard-conflict",
+                    )?;
+                    definitions::portable::project(node, outputs, &json!({"choice":"approve"}))?;
+                }
             }
-            let args = json!({"definition":definition,"target":"process","plan":plan,"bindings":{},"_guard":{"subject":g["subject"],"cycle":cycle,"owner":g["owner"]["id"],"hook":label,"reviewer":reviewer}});
+            let mut args = json!({"definition":definition,"target":"process","plan":plan,"bindings":{},"_guard":{"subject":g["subject"],"cycle":cycle,"owner":g["owner"]["id"],"hook":label,"reviewer":reviewer}});
+            if shared {
+                args["_guard"]["consumer_subject"] = g["consumer_subject"].clone();
+                args["_guard"]["selector"] = binding["hook_bindings"][label]["selector"].clone();
+            }
             let invocation = self.invoke(&args, true)?;
             g[label] = invocation;
         }
-        let question = json!({"binding":binding,"subject":g["subject"],"cycle":cycle,"generation":self.case.generation,"plan":plan,"reviewer":reviewer,"choices":g["choices"],"hook":g["approval"]["invocation"],"run":g["approval"]["run"],"raised_by":self.session.principal});
+        let mut question = json!({"binding":binding,"subject":g["subject"],"cycle":cycle,"generation":self.case.generation,"plan":plan,"reviewer":reviewer,"choices":g["choices"],"hook":g["approval"]["invocation"],"run":g["approval"]["run"],"raised_by":self.session.principal});
+        if shared {
+            question["consumer_subject"] = g["consumer_subject"].clone();
+        }
         g["request"] = self.write(&fresh("request"), "human-request", question);
         Ok(g)
     }
     fn observer_context(&self, g: &Value) -> Result<Value> {
         let item = self.pinned(&g["request"], "human-request")?;
         let run = self.head(string(&item.body["run"]["id"])?, "process-run")?;
+        proof::verify(g, "approval", run, |p| self.evidence_at(p))?;
         require(
             pin(run) == item.body["run"]
                 && item.body["binding"] == g["binding"]
@@ -324,9 +384,50 @@ impl Work<'_> {
                 && row.body["dispatch"]["guard"]["hook"] == "approval",
             "stale-subject",
         )?;
-        Ok(
-            json!({"request":g["request"],"cycle":g["cycle"],"subject":g["subject"],"reviewer":g["reviewer"],"producer":row.body["dispatch"],"occurrence":task,"run":pin(run),"plan":g["plan"],"generation":self.case.generation}),
-        )
+        Ok({
+            let mut snapshot = json!({"request":g["request"],"cycle":g["cycle"],"subject":g["subject"],"reviewer":g["reviewer"],"producer":row.body["dispatch"],"occurrence":task,"run":pin(run),"plan":g["plan"],"generation":self.case.generation});
+            if let Some(subject) = g.get("consumer_subject") {
+                snapshot["consumer_subject"] = subject.clone();
+                snapshot["binding"] = g["binding"].clone();
+            }
+            snapshot
+        })
+    }
+    /// The claim and close paths consume the same fields of the committed answer.
+    /// The consumer digest identifies source bytes; the guard subject also binds
+    /// the active approval, case generation and cycle.
+    fn observer_fields(&self, g: &Value, decision: &Resource) -> Result<Value> {
+        let question = self.pinned(&g["request"], "human-request")?;
+        require(
+            pin(decision) == g["decision"]
+                && decision.body["request"] == g["request"]
+                && decision.body["actor"] == question.body["reviewer"]
+                && question.body["reviewer"] == g["reviewer"]
+                && question.body["binding"] == g["binding"]
+                && question.body["subject"] == g["subject"]
+                && decision.body["subject"] == g["subject"]
+                && question.body["plan"] == g["plan"]
+                && decision.body["plan"] == g["plan"]
+                && question.body["cycle"] == g["cycle"]
+                && decision.body["cycle"] == g["cycle"]
+                && question.body["generation"] == self.case.generation
+                && array(&question.body["choices"])?.contains(&decision.body["choice"]),
+            "approval-required",
+        )?;
+        let values = if let Some(subject) = g.get("consumer_subject") {
+            require(
+                question.body["consumer_subject"] == *subject
+                    && decision.body["consumer_subject"] == *subject
+                    && decision.body["generation"] == self.case.generation
+                    && question.body["hook"] == g["approval"]["invocation"]
+                    && question.body["run"] == g["approval"]["run"],
+                "stale-subject",
+            )?;
+            json!({"choice":decision.body["choice"],"request":question.id.id,"subject":subject,"actor":decision.body["actor"]})
+        } else {
+            json!({"choice":decision.body["choice"]})
+        };
+        Ok(values)
     }
     fn observe_answer(&mut self, g: &mut Value, name: &str, a: &Value) -> Result<()> {
         let context = self.observer_context(g)?;
@@ -335,7 +436,11 @@ impl Work<'_> {
                 g["decision"].is_null() && array(&g["choices"])?.contains(&a["choice"]),
                 "request-resolved",
             )?;
-            let decision = json!({"context":context,"request":g["request"],"subject":g["subject"],"actor":self.session.principal,"choice":a["choice"],"cycle":g["cycle"],"plan":g["plan"],"at":self.now});
+            let mut decision = json!({"context":context,"request":g["request"],"subject":g["subject"],"actor":self.session.principal,"choice":a["choice"],"cycle":g["cycle"],"plan":g["plan"],"at":self.now});
+            if let Some(subject) = g.get("consumer_subject") {
+                decision["consumer_subject"] = subject.clone();
+                decision["generation"] = g["generation"].clone();
+            }
             g["decision"] = self.write(&fresh("answer"), "human-answer", decision);
             return Ok(());
         }
@@ -348,7 +453,7 @@ impl Work<'_> {
             answer.body["context"] == context && answer.body["actor"] == self.session.principal,
             "observer-required",
         )?;
-        let mut projection = json!({"context":context,"decision":g["decision"],"actor":answer.body["actor"],"outputs":{"choice":answer.body["choice"]}});
+        let mut projection = json!({"context":context,"decision":g["decision"],"actor":answer.body["actor"],"outputs":self.observer_fields(g,answer)?});
         if name == "claim-observer" {
             require(a["decision"] == g["decision"], "stale-subject")?;
             let grant = self.write(
@@ -388,7 +493,9 @@ impl Work<'_> {
         step["outcome"] = outcome.clone();
         step["attempts"] = json!([{"attempt":a["grant"],"submission":record,"outcome":outcome,"verdict":"passed","digest":digest}]);
         run["state"] = json!("completed");
-        run["outputs"]["choice"] = json!({"value":projection["outputs"]["choice"],"producer":context["producer"],"submission":record,"attempt":a["grant"],"digest":digest});
+        for (field, value) in projection["outputs"].as_object().ok_or(Error::Invalid)? {
+            run["outputs"][field] = json!({"value":value,"producer":context["producer"],"submission":record,"attempt":a["grant"],"digest":digest});
+        }
         g["observation"] = record;
         g["observed_run"] = self.write(run_id, "process-run", run);
         Ok(())
@@ -402,6 +509,28 @@ impl Work<'_> {
         packet["grant"] = g["grant"].clone();
         let digest = hash(&packet.to_string());
         packet["digest"] = json!(digest);
+        let outputs = self.observer_fields(g, answer)?;
+        require(
+            packet["outputs"] == outputs
+                && receipt.body["projected"] == outputs
+                && receipt.body["digest"] == digest
+                && receipt.body["dispatch"] == packet["context"]["producer"]
+                && run.body["outputs"]
+                    .as_object()
+                    .is_some_and(|m| m.len() == outputs.as_object().map_or(0, |m| m.len())),
+            "approval-required",
+        )?;
+        for (key, value) in outputs.as_object().ok_or(Error::Invalid)? {
+            let projection = &run.body["outputs"][key];
+            require(
+                projection["value"] == *value
+                    && projection["attempt"] == g["grant"]
+                    && projection["producer"] == packet["context"]["producer"]
+                    && projection["submission"] == g["observation"]
+                    && projection["digest"] == digest,
+                "approval-required",
+            )?;
+        }
         let final_value = &run.body["outputs"]["choice"];
         require(
             pin(run) == g["observed_run"]
@@ -419,6 +548,11 @@ impl Work<'_> {
                 && final_value["digest"] == digest,
             "approval-required",
         )
+    }
+    pub(super) fn evidence_at(&self, p: &Value) -> Result<Resource> {
+        let head = self.heads.get(string(&p["id"])?).ok_or(Error::Missing)?;
+        let kind = head.kind.strip_prefix("bpim/").ok_or(Error::Invalid)?;
+        Ok(self.pinned(p, kind)?.clone())
     }
     pub(super) fn owner_guard(&mut self, name: &str, a: &Value) -> Result<Value> {
         let key = if name == "enable-guard" {
@@ -472,12 +606,17 @@ impl Work<'_> {
                                 && run.body["invocation"] == body[role]["invocation"]["id"],
                             "hook-incomplete",
                         )?;
+                        proof::verify(&body, role, run, |p| self.evidence_at(p))?;
                         if role == "approval" {
                             self.verify_observation(&body, run, answer)?;
                         }
                         outcomes[role] = pin(run);
                     }
-                    let closure = json!({"guard":a["guard"],"subject":body["subject"],"actor":self.session.principal,"cycle":body["cycle"],"plan":body["plan"],"request":body["request"],"decision":body["decision"],"observation":body["observation"],"runs":outcomes});
+                    let mut closure = json!({"guard":a["guard"],"subject":body["subject"],"actor":self.session.principal,"cycle":body["cycle"],"plan":body["plan"],"request":body["request"],"decision":body["decision"],"observation":body["observation"],"runs":outcomes});
+                    if let Some(subject) = body.get("consumer_subject") {
+                        closure["consumer_subject"] = subject.clone();
+                        closure["binding"] = body["binding"].clone();
+                    }
                     body["closure"] = self.write(&fresh("closure"), "closure", closure);
                     body["state"] = json!("closed");
                     self.move_subjects(&mut body, true)?;

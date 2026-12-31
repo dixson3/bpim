@@ -93,6 +93,7 @@ impl Work<'_> {
         let dispatch = &body["dispatch"].clone();
         let mut projection = Value::Null;
         let mut mounted = false;
+        let mut allow_retry = true;
         if !dispatch["definition"].is_null() {
             let definition = self.pinned(&dispatch["definition"], "workflow-definition")?;
             if matches!(
@@ -112,6 +113,18 @@ impl Work<'_> {
                     };
                 let graph = &selected["provenance"];
                 let node = &graph["nodes"][string(&dispatch["step"])?];
+                if definition.body["profile"] == definitions::portable::CASEFILE_PROFILE {
+                    allow_retry = node["policy"]["max_cycles"] != 0;
+                    if dispatch["guard"]["hook"] == "review" {
+                        require(
+                            node["policy"]["required"] == true
+                                && !allow_retry
+                                && dispatch["guard"]["consumer_subject"]
+                                    == dispatch["consumer_subject"],
+                            "stale-dispatch",
+                        )?;
+                    }
+                }
                 let result = &submission["evidence"]["result"];
                 if passed || !result.is_null() {
                     require(
@@ -126,11 +139,29 @@ impl Work<'_> {
                         &graph["nodes"][string(&graph["end"])?]["outputs"],
                         &result["outputs"],
                     )?;
+                    if dispatch["guard"]["hook"] == "review"
+                        && dispatch.get("consumer_subject").is_some()
+                        && passed
+                    {
+                        // Require evidence declared by this edition; the producer chooses the field names.
+                        require(
+                            projection.as_object().is_some_and(|values| {
+                                !values.is_empty()
+                                    && values.values().all(|v| {
+                                        v.as_str().is_none_or(|text| !text.trim().is_empty())
+                                    })
+                            }),
+                            "invalid-outcome",
+                        )?;
+                    }
                 }
             }
         }
         let active = self.active().map(pin);
         let amendment = &submission["amendment"];
+        if mounted && !allow_retry && !passed {
+            require(amendment.is_null(), "invalid-outcome")?;
+        }
         if !amendment.is_null() {
             require(
                 active.is_some() && active.as_ref() == attempt.body.get("active"),
@@ -177,8 +208,11 @@ impl Work<'_> {
         body["outcome"] = outcome.clone();
         // A retry advances the task revision. The failed acquisition and its
         // accepted submission stay immutable, with their own replay key.
-        let retry =
-            mounted && !passed && amendment.is_null() && body.get("prior_failure").is_none();
+        let retry = mounted
+            && allow_retry
+            && !passed
+            && amendment.is_null()
+            && body.get("prior_failure").is_none();
         if retry {
             body["prior_failure"] = body
                 .as_object_mut()

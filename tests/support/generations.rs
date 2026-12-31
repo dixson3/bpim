@@ -1,6 +1,9 @@
 use super::*;
 use definitions::{Definition, portable};
 
+#[path = "casefile_cycles.rs"]
+mod shared;
+
 async fn call(s: &Setup, key: &str, name: &str, expected: Value, input: Value) -> Value {
     s.http
         .casefile()
@@ -344,10 +347,32 @@ async fn rejection_is_an_observed_answer_but_keeps_the_gate_closed() {
 }
 #[tokio::test]
 async fn only_the_answering_human_can_project_the_decision() {
+    observer_authority(false).await;
+}
+
+#[tokio::test]
+async fn shared_edition_actor_and_proof_are_checked_after_restart() {
+    observer_authority(true).await;
+}
+
+async fn observer_authority(shared_source: bool) {
+    let (owner_id, dependent_id, observer_step, agent_step) = if shared_source {
+        ("ticket", "publish", "decide", "audit")
+    } else {
+        ("parent", "child", "observe", "do")
+    };
     let mut s = Setup::start().await;
-    let (first_plan, policy, initial) = prepare(&s).await;
+    let (first_plan, policy, initial) = if shared_source {
+        shared::shared(&s).await
+    } else {
+        prepare(&s).await
+    };
     let first_ack = human_answer(&s, &initial, "approve", "prior").await;
-    settle_review(&s, &first_plan, &initial, "passed").await;
+    if shared_source {
+        shared::review_result(&s, &first_plan, &initial, "passed").await;
+    } else {
+        settle_review(&s, &first_plan, &initial, "passed").await;
+    }
     let client = s.http.casefile().await.unwrap();
     let closed = client
         .guarded(
@@ -358,7 +383,11 @@ async fn only_the_answering_human_can_project_the_decision() {
         .await
         .unwrap()
         .value;
-    let installed = policy_revision(&s, &first_plan, "edition-B", &policy).await;
+    let installed = if shared_source {
+        shared::install(&s, &first_plan, "edition-B", policy).await
+    } else {
+        policy_revision(&s, &first_plan, "edition-B", &policy).await
+    };
     let start = begin(
         &client,
         &s.case,
@@ -376,7 +405,7 @@ async fn only_the_answering_human_can_project_the_decision() {
     let second = stranger.casefile().await.unwrap();
     let request = &start["state"]["request"];
     assert_eq!(
-        human.owner_status(c, "parent").await.unwrap()["state"]["request"],
+        human.owner_status(c, owner_id).await.unwrap()["state"]["request"],
         *request
     );
     let before = observe(&mut s.admin, c).await;
@@ -400,7 +429,7 @@ async fn only_the_answering_human_can_project_the_decision() {
             .is_err()
     );
     let mut false_submission = gate(c, &start, json!({"request":request,"grant":request}));
-    false_submission.input["result"] = json!({"context":{"occurrence":start["state"]["approval"]["steps"]["observe"]["occurrence"],"run":start["state"]["approval"]["run"]}});
+    false_submission.input["result"] = json!({"context":{"occurrence":start["state"]["approval"]["steps"][observer_step]["occurrence"],"run":start["state"]["approval"]["run"]}});
     assert!(
         human
             .guarded("submit-observer", "early-result", &false_submission)
@@ -428,7 +457,7 @@ async fn only_the_answering_human_can_project_the_decision() {
         .unwrap();
     let mut restored = proof.body["submission"].clone();
     restored["context"]["occurrence"] =
-        start["state"]["approval"]["steps"]["observe"]["occurrence"].clone();
+        start["state"]["approval"]["steps"][observer_step]["occurrence"].clone();
     restored["context"]["run"] = start["state"]["approval"]["run"].clone();
     assert!(
         human
@@ -517,6 +546,39 @@ async fn only_the_answering_human_can_project_the_decision() {
         )
     };
     let valid = packet(&held_again);
+    if shared_source {
+        let decided = owner
+            .show(c, chosen["state"]["decision"]["id"].as_str().unwrap(), None)
+            .await
+            .unwrap();
+        let subject = &start["state"]["consumer_subject"];
+        let expected = json!({"choice":decided.body["choice"],"subject":subject,"request":request["id"],"actor":decided.body["actor"]});
+        assert_eq!(held_again["result"]["outputs"], expected);
+        let before = observe(&mut s.admin, c).await;
+        for (field, replacement) in [
+            ("choice", json!("reject")),
+            ("actor", json!("someone-else")),
+            ("request", initial["state"]["request"]["id"].clone()),
+            ("subject", initial["state"]["consumer_subject"].clone()),
+        ] {
+            let mut altered = valid.clone();
+            let result = &mut altered.input["result"];
+            result["outputs"][field] = replacement;
+            result.as_object_mut().unwrap().remove("digest");
+            result["digest"] = json!(format!(
+                "{:x}",
+                <sha2::Sha256 as sha2::Digest>::digest(result.to_string().as_bytes())
+            ));
+            assert!(
+                human
+                    .guarded("submit-observer", &format!("substitute-{field}"), &altered)
+                    .await
+                    .is_err(),
+                "{field}"
+            );
+            assert_eq!(before, observe(&mut s.admin, c).await);
+        }
+    }
     let after = observe(&mut s.admin, c).await;
     assert!(
         human
@@ -551,13 +613,13 @@ async fn only_the_answering_human_can_project_the_decision() {
         );
     }
     assert_eq!(after, observe(&mut s.admin, c).await);
-    let row = &start["state"]["review"]["steps"]["do"]["occurrence"];
+    let row = &start["state"]["review"]["steps"][agent_step]["occurrence"];
     let assignment = Assignment::allow(&owner, c, row, "worker", "outsider").await;
     let claim = assignment.cmd(None, json!({"duration_seconds":120}));
     assert!(human.guarded("claim", "ordinary", &claim).await.is_err());
     let mut bypass = claim.clone();
     bypass.input["occurrence"] =
-        start["state"]["approval"]["steps"]["observe"]["occurrence"].clone();
+        start["state"]["approval"]["steps"][observer_step]["occurrence"].clone();
     assert!(human.guarded("claim", "bypass", &bypass).await.is_err());
     let lease = s
         .agent
@@ -615,9 +677,12 @@ async fn only_the_answering_human_can_project_the_decision() {
         .guarded("complete", "failed-check", &finish_request)
         .await
         .unwrap();
-    let state = own.owner_status(&s.case, "parent").await.unwrap();
+    let state = own.owner_status(&s.case, owner_id).await.unwrap();
     assert_eq!(state["state"]["state"], "sealed");
     assert_eq!(state["blockers"], json!(["review"]));
+    if shared_source {
+        assert_eq!(state["states"]["review"], "exhausted");
+    }
     assert!(
         own.guarded(
             "close-occurrence",
@@ -637,11 +702,11 @@ async fn only_the_answering_human_can_project_the_decision() {
             .unwrap()
             .ready
             .iter()
-            .all(|task| task.id != "child")
+            .all(|task| task.id != dependent_id)
     );
     let score = own.case_evidence(&s.case).await.unwrap();
     let public = score.view();
-    assert_eq!(public.owner_status("parent").unwrap(), state);
+    assert_eq!(public.owner_status(owner_id).unwrap(), state);
     assert_eq!(
         public
             .resolve(&serde_json::from_value(closed["state"]["owner"].clone()).unwrap())
@@ -650,12 +715,12 @@ async fn only_the_answering_human_can_project_the_decision() {
         closed["state"]["closure"]
     );
     assert_eq!(
-        public.history("parent").unwrap(),
-        own.history(&s.case, "parent").await.unwrap()
+        public.history(owner_id).unwrap(),
+        own.history(&s.case, owner_id).await.unwrap()
     );
     assert_eq!(
-        public.history("child").unwrap(),
-        own.history(&s.case, "child").await.unwrap()
+        public.history(dependent_id).unwrap(),
+        own.history(&s.case, dependent_id).await.unwrap()
     );
     assert_eq!(
         own.process_checkpoint(&s.case).await.unwrap()["cursor"],
@@ -741,10 +806,14 @@ async fn only_the_answering_human_can_project_the_decision() {
         schema["claim-observer"]["parameters"],
         schema["submit-observer"]["parameters"]
     );
-    assert_eq!(copy.owner_status("parent").unwrap(), state);
+    assert_eq!(copy.owner_status(owner_id).unwrap(), state);
     assert_eq!(
         copy.artifact(&path).unwrap(),
-        include_bytes!("../fixtures/definitions/approval.edn")
+        if shared_source {
+            crate::processes::casefile_mounts::REVIEW.as_bytes()
+        } else {
+            include_bytes!("../fixtures/definitions/approval.edn").as_slice()
+        }
     );
     assert_eq!(std::fs::read(&relocated).unwrap(), score.bytes());
 }
