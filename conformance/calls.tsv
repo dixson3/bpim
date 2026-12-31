@@ -1,0 +1,42 @@
+matrix_key	evidence_class	locus	observation
+op/call	native-http	tests/calls/client.rs discovery + stored_contract	installed bodies, direct invocation and typed persisted binding
+route/call	native-http	tests/calls/client.rs discovery + stored_contract	installed bodies, direct invocation and typed persisted binding
+input/call/body	native-http	tests/calls/client.rs discovery + stored_contract	installed bodies, direct invocation and typed persisted binding
+core/call-addressed-by-path	native-http	tests/calls/client.rs discovery + stored_contract	installed bodies, direct invocation and typed persisted binding
+core/operation-is-resource	native-http	tests/calls/client.rs discovery + stored_contract	installed bodies, direct invocation and typed persisted binding
+core/call-named-arguments	native-http	tests/calls/client.rs rejection + stored_contract	bare refusals and unchanged feed
+op/call/fault/400	native-http	tests/calls/client.rs rejection + stored_contract	bare refusals and unchanged feed
+op/call/fault/404	native-http	tests/calls/client.rs rejection + stored_contract	bare refusals and unchanged feed
+op/call/fault/406	native-http	tests/calls/client.rs rejection + stored_contract	bare refusals and unchanged feed
+op/call/fault/415	native-http	tests/calls/client.rs rejection + stored_contract	bare refusals and unchanged feed
+op/call/fault/410	native-http	tests/calls/client.rs stored_contract	erasure after operation creation
+op/call/fault/409	native-http	tests/calls/client.rs calls + issue_transitions	fault and domain arms, simultaneous actors and rollback
+core/call-dispatch-rule	native-http	tests/calls/client.rs calls + issue_transitions	fault and domain arms, simultaneous actors and rollback
+core/call-success-always-200	native-http	tests/calls/client.rs calls + issue_transitions	fault and domain arms, simultaneous actors and rollback
+core/call-format-selection	native-http	tests/calls/client.rs streaming	weighted formats, length, unterminated reply and exact sequence
+core/call-stream-settlement	native-http	tests/calls/client.rs streaming	weighted formats, length, unterminated reply and exact sequence
+core/call-sequence-signature	native-http	tests/calls/client.rs streaming	weighted formats, length, unterminated reply and exact sequence
+core/change-event-call-frames-unsafe-only	native-http	tests/calls/client.rs calls + stored_contract + streaming	changes compare, transaction and principal attribution
+schema/core/CallLeave/outcome	native-http	tests/calls/client.rs calls + stored_contract + streaming	changes compare, transaction and principal attribution
+core/call-credential-terminates	native-http	tests/calls/client.rs stored_contract and tests/calls/protected.rs matrix	principal downgrade, fixed assignment, custom operation and foreign target refusals
+gate/call	protocol-fixture	src/wire_calls.rs stored + .h/results.json registration	actual gate run, fixtures excluded from issue semantics
+gate/call/409	protocol-fixture	src/wire_calls.rs stored + .h/results.json registration	actual gate run, fixtures excluded from issue semantics
+gate/call unresolvable never ran	protocol-fixture	src/wire_calls.rs stored + .h/results.json registration	actual gate run, fixtures excluded from issue semantics
+gate/call/400 malformed request	protocol-fixture	src/wire_calls.rs stored + .h/results.json registration	actual gate run, fixtures excluded from issue semantics
+gate/call/410 erased operation	protocol-fixture	src/wire_calls.rs stored + .h/results.json registration	actual gate run, fixtures excluded from issue semantics
+gate/a bare Rev return is a self-describing object (obligation, no new row)	protocol-fixture	src/wire_calls.rs stored + .h/results.json registration	actual gate run, fixtures excluded from issue semantics
+gate/call binds named arguments before dispatch	protocol-fixture	src/wire_calls.rs stored + .h/results.json registration	actual gate run, fixtures excluded from issue semantics
+gate/changes + negotiation	live-gate	.h/results.json registration	provider events for full inventory run, candidate status only
+gate/reflect declares and serves its members	live-gate	.h/results.json registration	provider events for full inventory run, candidate status only
+gate/reflect round-trips through call	live-gate	.h/results.json registration	provider events for full inventory run, candidate status only
+gate/reflect rejects out-of-enum member type	live-gate	.h/results.json registration	provider events for full inventory run, candidate status only
+gate/reflect rejects malformed envelope	live-gate	.h/results.json registration	provider events for full inventory run, candidate status only
+kit/read-only/core.descriptors	live-kit	.h/results.json read-only	raw pass, profile uncredited
+kit/read-only/stdlib.query	live-kit	.h/results.json read-only	raw pass, profile uncredited
+kit/read-only/stdlib.query-limits	live-kit	.h/results.json read-only	raw pass, profile uncredited
+kit/read-only/stdlib.query-jsonl	live-kit	.h/results.json read-only	raw pass, profile uncredited
+kit/read-only/stdlib.query-rejections	live-kit	.h/results.json read-only	raw pass, profile uncredited
+kit/read-only/stdlib.query-via	live-kit	.h/results.json read-only	raw pass, profile uncredited
+kit/read-only/core.sorting	live-kit	.h/results.json read-only	raw pass, profile uncredited
+kit/read-write/core.rev.intrinsic	live-kit	.h/results.json read-write	intrinsic validators and explicit revision refusal
+kit/read-only/core.restart	release-observation	.h/results.json read-only	not-run until an actual kit restart witness is provisioned

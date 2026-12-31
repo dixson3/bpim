@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+mkdir -p .h/tmp
+unset NODE_PATH NODE_OPTIONS
+export TMPDIR="$PWD/.h/tmp" CARGO_TARGET_DIR="$PWD/.h/t"
+exec 9>.h/run.lock
+flock -n 9 || { echo 'A conformance run already owns .h' >&2; exit 1; }
+BPIM_TEST_RUN="gate-$(< /proc/sys/kernel/random/uuid)"
+export BPIM_TEST_RUN
+unset GATE_CASE
+case ${1:-} in
+    --case) export GATE_CASE=${2:?provide a registered case label} ;;
+    ''|--baseline|--controls) ;;
+    *) echo 'usage: conformance/run [--baseline|--controls|--case LABEL]' >&2; exit 2 ;;
+esac
+rm -f .h/results.json .h/focused.json .h/{surface,matrix.tsv,states.tsv}
+cleanup() {
+    rm -f .h/observations
+    local ids
+    ids=$(podman ps -aq --filter "label=bpim.test.run=$BPIM_TEST_RUN")
+    if [[ -n $ids ]]; then
+        while IFS= read -r id; do podman rm -fv --ignore "$id" >/dev/null; done <<<"$ids"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+bash conformance/stage
+{
+    git rev-parse HEAD
+    git ls-files -s -- src Cargo.lock Cargo.toml tests/conformance/main.rs conformance
+    git diff --stat HEAD -- src Cargo.lock Cargo.toml tests/conformance/main.rs conformance
+    rustc --version
+    cargo --version
+    .h/node --version
+    podman --version
+} >.h/environment
+cargo test --locked --test conformance -- --ignored --nocapture
+if [[ -n ${GATE_CASE:-} ]]; then
+    .h/node -e 'const report=require("./.h/focused.json"); console.log(report.rows);process.exitCode=Number(report.rows[0].state!=="candidate")'
+    exit 0
+fi
+.h/node conformance/inventory.mjs
+cmp conformance/matrix.tsv .h/matrix.tsv
+case ${1:-} in
+    --baseline)
+        cmp conformance/baseline/results.json .h/results.json
+        cmp conformance/baseline/states.tsv .h/states.tsv
+        echo 'Reproduced the failing provider baseline. No provider credit.' ;;
+    --controls) .h/node conformance/controls.mjs ;;
+    *) .h/node conformance/verdict.mjs ;;
+esac

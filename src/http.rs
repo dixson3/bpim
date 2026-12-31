@@ -78,11 +78,14 @@ async fn context(request: axum::extract::Request, next: axum::middleware::Next) 
     headers.insert("cache-control", "no-store".parse().unwrap());
     if scoped {
         headers.insert("bdp-revision", BDP_REVISION.parse().unwrap());
-        headers.insert(
-            "bdp-cause",
-            cause.unwrap_or_else(|| Uuid::new_v4().to_string().parse().unwrap()),
-        );
-        headers.insert("vary", "Accept, Authorization".parse().unwrap());
+        headers.entry("bdp-cause").or_insert_with(|| {
+            cause.unwrap_or_else(|| Uuid::new_v4().to_string().parse().unwrap())
+        });
+        // Preserve route-specific negotiation (especially the finite feed).
+        // Private point reads also depend on the presented bearer.
+        headers
+            .entry("vary")
+            .or_insert_with(|| "Accept, Authorization".parse().unwrap());
     }
     response
 }
@@ -120,11 +123,19 @@ async fn handle(
     OriginalUri(uri): OriginalUri,
     method: Method,
     headers: HeaderMap,
-    body: Bytes,
+    body: std::result::Result<Bytes, axum::extract::rejection::BytesRejection>,
 ) -> Result<Response> {
     let path = uri.path();
+    let body = match body {
+        Ok(data) => data,
+        Err(e) if path.starts_with("/scopes/") => return Ok(crate::wire::body_error(e.status())),
+        Err(e) => return Ok(e.into_response()),
+    };
     if path == "/health" && method == Method::GET {
         return Ok(Json(json!({"ready":true})).into_response());
+    }
+    if let Some(target) = path.strip_prefix("/scopes/") {
+        return Ok(crate::wire::serve(&provider, target, method, &uri, &headers, &body).await);
     }
     let token = single(&headers, "authorization")
         .and_then(|v| v.split_once(' '))
@@ -132,6 +143,21 @@ async fn handle(
         .ok_or(Error::Unauthorized)?
         .1;
     let session = provider.authenticate(token)?;
+    if path == "/bpim/v1/scopes" && method == Method::POST {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Allocate {
+            key: String,
+            policy: ScopePolicy,
+        }
+        let request: Allocate = serde_json::from_slice(&body).map_err(|_| Error::Invalid)?;
+        return Ok(Json(
+            session
+                .provision_scope(&request.key, request.policy)
+                .await?,
+        )
+        .into_response());
+    }
     if path == "/bpim/v1/candidates" && method == Method::GET {
         return Ok(Json(session.candidates().await?).into_response());
     }
@@ -281,6 +307,14 @@ impl Client {
             token,
             http,
         })
+    }
+    pub async fn provision_scope(&self, key: &str, policy: ScopePolicy) -> Result<OrdinaryScope> {
+        self.send(
+            self.http
+                .post(format!("{}/bpim/v1/scopes", self.origin))
+                .json(&json!({"key":key,"policy":policy})),
+        )
+        .await
     }
     pub async fn candidates(&self) -> Result<Vec<Discovery>> {
         self.send(self.http.get(format!("{}/bpim/v1/candidates", self.origin)))

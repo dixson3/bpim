@@ -1,0 +1,71 @@
+{
+  "passed": false,
+  "counts": {
+    "open": 2938,
+    "covered": 238,
+    "excluded": 104,
+    "harness": 72,
+    "supplement": 7,
+    "static": 1,
+    "shared": 11
+  },
+  "total": 3371,
+  "tests": 30,
+  "gate": 78,
+  "operations": 46,
+  "kits": [
+    {
+      "profile": "read-only",
+      "exit": 0,
+      "pass": 26,
+      "excluded": 8
+    },
+    {
+      "profile": "read-write",
+      "exit": 0,
+      "pass": 65,
+      "excluded": 7
+    }
+  ],
+  "controls": [
+    "missing case",
+    "unexecuted check",
+    "duplicate kit",
+    "lost capability callback",
+    "missing kit obligation",
+    "missing guard",
+    "stale profile",
+    "unoffered feature",
+    "unsupported operation",
+    "missing fault",
+    "failed assertion",
+    "missing effects",
+    "missing invocation",
+    "mutated status",
+    "wrong status association",
+    "missing query proof",
+    "failed provision",
+    "failed cleanup",
+    "restart skipped",
+    "listener survived",
+    "wrong executable",
+    "missing database",
+    "lost commit",
+    "process leaked",
+    "wrong service credited",
+    "old run"
+  ],
+  "prerequisites": [
+    "fmt",
+    "locked Clippy",
+    "workspace tests",
+    "release",
+    "package",
+    "clean install",
+    "PostgreSQL script",
+    "external consumer",
+    "distribution twice",
+    "inventory comparison",
+    "live controls"
+  ]
+}

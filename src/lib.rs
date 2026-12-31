@@ -3,6 +3,17 @@
 pub mod archive;
 pub mod definitions;
 mod http;
+mod wire;
+// Closed dispatch is available only on ordinary scopes.
+mod wire_calls;
+mod wire_data;
+// Shared ordinary scope history and transfer primitives.
+mod wire_history;
+mod wire_import;
+mod wire_issue;
+mod wire_ops;
+mod wire_values;
+pub use wire_data::{OrdinaryScope, ScopePolicy};
 mod workflow;
 pub use http::{Client, router};
 use serde::{Deserialize, Serialize};
@@ -252,6 +263,15 @@ pub async fn install(url: &str) -> Result<()> {
             .await?;
     }
     verify_schema(&mut tx, 5).await?;
+    if !sqlx::query_scalar::<_, bool>("SELECT to_regnamespace('bpim_wire') IS NOT NULL")
+        .fetch_one(&mut *tx)
+        .await?
+    {
+        sqlx::raw_sql(include_str!("wire.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    wire_data::verify(&mut tx, None).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -373,6 +393,7 @@ impl Provider {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
             verify_schema(&mut db, 5).await?;
+            wire_data::verify(&mut db, Some(&origin)).await?;
             provenance =
                 archive::restore::reopen(&mut db, &origin, &credentials, &config.humans).await?;
             let mismatched = sqlx::query_scalar::<_, bool>(

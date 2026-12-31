@@ -23,6 +23,8 @@ include = [
     "/docs/issue-4-retire.md",
     "/docs/issue-4-restore.md",
     "/tests/*.rs",
+    "/tests/history/*.rs",
+    "/tests/calls/*.rs",
     "/tests/support/*.rs",
 ]
 authors = ["James Dixson <dixson3@gmail.com>"]
@@ -42,10 +44,14 @@ chrono = {version="0.4",default-features=false,features=["std","serde"]}
 rand = "0.8"
 base64 = "0.22"
 regex = "1"
+percent-encoding = "2"
+json-patch = { version="5",default-features=false }
+num-bigint = "0.4"
+url = "2"
 clap={version="4",features=["derive"]}
 axum = "0.8"
 tokio = { version = "1", features = ["full"] }
-sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-native-roots", "json"] }
+sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-native-roots", "json", "uuid"] }
 serde = {version="1", features=["derive"]}
 serde_json = {version="1",features=["arbitrary_precision"]}
 subtle = "2"

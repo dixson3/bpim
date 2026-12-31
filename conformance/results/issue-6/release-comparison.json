@@ -1,0 +1,52 @@
+{
+  "source": "321c67d4309268e6850eb9e241d8229771f8529f",
+  "tree": "f624cf23bdd5bbb527daac970812b7877192c038",
+  "command": "scripts/check --qualification",
+  "release": false,
+  "filesDiffering": [
+    "identity.json"
+  ],
+  "binaryHashesDiffering": [
+    "client"
+  ],
+  "assessments": [
+    {
+      "key": "one",
+      "start": "2026-12-30T23:56:54Z",
+      "end": "2026-12-31T00:00:46Z",
+      "status": 1,
+      "payload": {
+        "checksums.json": "8662f57612ba4954dbc4b4dd9851b661c335953edf328d5d47b3e9eb20b5e80c",
+        "identity.json": "fea0b615153233ca777d68134794c26da9298661e294ca9dcdaf1865b48147a6",
+        "process.json": "8899695d87c85d687ec84254ab86ac426e36f77dc6316c0f946ceaa5b6922534",
+        "receipts.json": "3efbfd24bab37774e41d1fbc7f2954f235176023d86bf127c006182871f5e217",
+        "results.json": "b7447fdca334b5f60af29cda3d297b6612910f7263dde15f4119e15feae7ada0",
+        "review.tsv": "9a4356d7fa99cb5f0d476defc39242b60ad8bb67b9137b817be7bb4557bc8433",
+        "states.tsv": "ccc7590987b356ea850f089bdd0d70a7c77e14da999b1dc088c5ce5e14c36623",
+        "summary.json": "4611e8e0dc9dad93f945c8288831ccf2b00b32f1eac8ccbc023f3d4f587fccf4",
+        "tests.txt": "e36a5de2eac218c55eb0615a4d47a42aaf904d2804753991458031b0fb705607"
+      },
+      "cleanup": "private build removed; command withheld",
+      "verdict": "withheld"
+    },
+    {
+      "key": "two",
+      "start": "2026-12-31T00:00:46Z",
+      "end": "2026-12-31T00:04:39Z",
+      "status": 1,
+      "payload": {
+        "checksums.json": "8662f57612ba4954dbc4b4dd9851b661c335953edf328d5d47b3e9eb20b5e80c",
+        "identity.json": "8c6de2508edad018d98dc09b4bd854f2d417307fe9de63bc2b4c9aeecb9780ae",
+        "process.json": "8899695d87c85d687ec84254ab86ac426e36f77dc6316c0f946ceaa5b6922534",
+        "receipts.json": "3efbfd24bab37774e41d1fbc7f2954f235176023d86bf127c006182871f5e217",
+        "results.json": "b7447fdca334b5f60af29cda3d297b6612910f7263dde15f4119e15feae7ada0",
+        "review.tsv": "9a4356d7fa99cb5f0d476defc39242b60ad8bb67b9137b817be7bb4557bc8433",
+        "states.tsv": "ccc7590987b356ea850f089bdd0d70a7c77e14da999b1dc088c5ce5e14c36623",
+        "summary.json": "4611e8e0dc9dad93f945c8288831ccf2b00b32f1eac8ccbc023f3d4f587fccf4",
+        "tests.txt": "e36a5de2eac218c55eb0615a4d47a42aaf904d2804753991458031b0fb705607"
+      },
+      "cleanup": "private build removed; command withheld",
+      "verdict": "withheld"
+    }
+  ]
+}

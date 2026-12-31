@@ -1,0 +1,2343 @@
+[
+  {
+    "id": "gate/capability duals (restricted subject)",
+    "observations": [
+      "POST create 400",
+      "PUT put 200",
+      "PUT put 400",
+      "PATCH patch 400",
+      "PATCH patch 400"
+    ]
+  },
+  {
+    "id": "gate/create+get",
+    "observations": [
+      "GET capabilities 200",
+      "POST create 201",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/get/404",
+    "observations": [
+      "GET capabilities 200",
+      "GET show 404"
+    ]
+  },
+  {
+    "id": "gate/create/409",
+    "observations": [
+      "GET capabilities 200",
+      "POST create 201",
+      "POST create 409"
+    ]
+  },
+  {
+    "id": "gate/delete+erased",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 410"
+    ]
+  },
+  {
+    "id": "gate/patch/410",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "DELETE delete 200",
+      "PATCH patch 410"
+    ]
+  },
+  {
+    "id": "gate/put",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200"
+    ]
+  },
+  {
+    "id": "gate/put/412",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "GET show 200",
+      "PUT put 412",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/put/409",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "PUT put 409"
+    ]
+  },
+  {
+    "id": "gate/put/410",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "DELETE delete 200",
+      "PUT put 410",
+      "GET show 410"
+    ]
+  },
+  {
+    "id": "gate/put unguarded updates",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "PUT put 200"
+    ]
+  },
+  {
+    "id": "gate/patch",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "PATCH patch 200"
+    ]
+  },
+  {
+    "id": "gate/patch/404",
+    "observations": [
+      "GET capabilities 200",
+      "PATCH patch 404"
+    ]
+  },
+  {
+    "id": "gate/patch/412",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "PATCH patch 412"
+    ]
+  },
+  {
+    "id": "gate/delete/412",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "DELETE delete 412"
+    ]
+  },
+  {
+    "id": "gate/delete/404",
+    "observations": [
+      "GET capabilities 200",
+      "DELETE delete 404",
+      "POST create 201"
+    ]
+  },
+  {
+    "id": "gate/delete idempotent",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "DELETE delete 200",
+      "DELETE delete 200"
+    ]
+  },
+  {
+    "id": "gate/delete/409 restrict",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "POST create 201",
+      "DELETE delete 409",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/delete cascade reaps",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "POST create 201",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 410"
+    ]
+  },
+  {
+    "id": "gate/delete dryRun preview",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "POST create 201",
+      "DELETE delete 200",
+      "GET show 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/delete/dangle no-restrict",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "POST create 201",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/enumerate",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "PUT put 200",
+      "GET enumerate 200"
+    ]
+  },
+  {
+    "id": "gate/reads/shape",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "GET enumerate 200",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "gate/rep/type",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "GET show 200",
+      "GET enumerate 200"
+    ]
+  },
+  {
+    "id": "gate/reads/page-schema",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "PUT put 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "gate/schema/get",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/create/conformant-type",
+    "observations": [
+      "POST create 201",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/create/authority",
+    "observations": [
+      "POST create 201",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/reads/scope-round-trip",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "POST create 201",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/create/malformed-scope",
+    "observations": [
+      "POST create 400"
+    ]
+  },
+  {
+    "id": "gate/filtered enumerate refused",
+    "observations": [
+      "GET capabilities 200"
+    ]
+  },
+  {
+    "id": "gate/export",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "GET export 200",
+      "GET changes 200",
+      "PUT put 200",
+      "GET changes 200"
+    ]
+  },
+  {
+    "id": "gate/advertises what it forwards",
+    "observations": [
+      "GET capabilities 200"
+    ]
+  },
+  {
+    "id": "gate/revisions",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "PUT put 200",
+      "PUT put 200",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "gate/revisions/404",
+    "observations": [
+      "GET capabilities 200",
+      "GET revisions 404"
+    ]
+  },
+  {
+    "id": "gate/revisions survive retirement",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "gate/call",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "POST call 200"
+    ]
+  },
+  {
+    "id": "gate/call/409",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "POST call 409"
+    ]
+  },
+  {
+    "id": "gate/call unresolvable never ran",
+    "observations": [
+      "GET capabilities 200",
+      "POST call 404"
+    ]
+  },
+  {
+    "id": "gate/call/400 malformed request",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "POST call 400"
+    ]
+  },
+  {
+    "id": "gate/call/410 erased operation",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "DELETE delete 200",
+      "POST call 410"
+    ]
+  },
+  {
+    "id": "gate/get/400 unadvertised selector refused",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "GET show 400",
+      "GET show 400",
+      "GET show 400",
+      "GET show 400"
+    ]
+  },
+  {
+    "id": "gate/enumerate+revisions/400 invalid limit",
+    "observations": [
+      "GET enumerate 400",
+      "GET enumerate 400",
+      "GET enumerate 400",
+      "GET revisions 400",
+      "GET revisions 400",
+      "GET revisions 400",
+      "GET enumerate 200",
+      "GET revisions 404",
+      "GET enumerate 200",
+      "GET export 200"
+    ]
+  },
+  {
+    "id": "gate/export/400 ordinal resume",
+    "observations": [
+      "GET export 400",
+      "GET export 200",
+      "GET export 200",
+      "GET export 200",
+      "GET export 200",
+      "GET export 400"
+    ]
+  },
+  {
+    "id": "gate/export refuses where/select (regression guard, no new row)",
+    "observations": [
+      "GET export 400",
+      "GET export 400",
+      "GET export 200",
+      "GET export 200"
+    ]
+  },
+  {
+    "id": "gate/a no-change write keeps the revision (obligation, no new row)",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "GET show 200",
+      "GET revisions 200",
+      "PUT put 200",
+      "GET show 200",
+      "GET revisions 200",
+      "PUT put 200",
+      "GET show 200",
+      "GET revisions 200",
+      "PATCH patch 200",
+      "GET show 200",
+      "GET revisions 200",
+      "PATCH patch 200",
+      "GET show 200",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "gate/a bare Rev return is a self-describing object (obligation, no new row)",
+    "observations": [
+      "PUT put 200",
+      "POST call 200"
+    ]
+  },
+  {
+    "id": "gate/page envelope + walk",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "PUT put 200",
+      "PUT put 200",
+      "PUT put 200",
+      "GET revisions 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "PUT put 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "PUT put 200",
+      "GET revisions 200",
+      "GET revisions 200",
+      "PUT put 200",
+      "GET revisions 200",
+      "GET enumerate 200",
+      "GET revisions 400",
+      "GET revisions 400",
+      "GET enumerate 400",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 410",
+      "GET revisions 410"
+    ]
+  },
+  {
+    "id": "gate/capability surface shape",
+    "observations": [
+      "GET capabilities 200"
+    ]
+  },
+  {
+    "id": "gate/capabilities/rep",
+    "observations": [
+      "GET capabilities 200"
+    ]
+  },
+  {
+    "id": "gate/an intrinsic resource is not pinnable",
+    "observations": [
+      "GET capabilities 200",
+      "GET capabilities 400",
+      "GET capabilities 400",
+      "GET revisions 400",
+      "GET capabilities 304",
+      "GET capabilities 200"
+    ]
+  },
+  {
+    "id": "gate/emittable problem codes",
+    "observations": []
+  },
+  {
+    "id": "gate/enumerate sort honored + bad-field 400",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "PUT put 200",
+      "PUT put 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 400"
+    ]
+  },
+  {
+    "id": "gate/closed input + retired divergence",
+    "observations": [
+      "POST create 201",
+      "POST create 400",
+      "POST create 400",
+      "POST create 400",
+      "POST create 400",
+      "POST create 400",
+      "POST create 400",
+      "POST create 400",
+      "POST create 400",
+      "POST create 201",
+      "POST create 400",
+      "PUT put 400",
+      "PUT put 200",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/changes + negotiation",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "PUT put 200",
+      "PUT put 200",
+      "GET changes 200",
+      "GET changes 200",
+      "GET changes 400",
+      "GET changes 410",
+      "GET changes 406",
+      "POST call 406",
+      "POST call 415",
+      "GET changes 406",
+      "GET changes 200"
+    ]
+  },
+  {
+    "id": "gate/every spec-required caps field is advertised",
+    "observations": [
+      "GET capabilities 200"
+    ]
+  },
+  {
+    "id": "gate/import",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "GET export 200",
+      "POST import 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/import/retired-conflicted",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 200",
+      "PUT put 200",
+      "GET export 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "POST import 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/import/400 truncated",
+    "observations": [
+      "POST import 400"
+    ]
+  },
+  {
+    "id": "gate/import/415 media type",
+    "observations": [
+      "POST import 415"
+    ]
+  },
+  {
+    "id": "gate/import/415 absent media type",
+    "observations": [
+      "POST import 415"
+    ]
+  },
+  {
+    "id": "gate/import/400 history-restore",
+    "observations": [
+      "POST import 400"
+    ]
+  },
+  {
+    "id": "gate/import unknown strategy",
+    "observations": [
+      "POST import 400"
+    ]
+  },
+  {
+    "id": "gate/create/400 (raw)",
+    "observations": [
+      "POST create 400"
+    ]
+  },
+  {
+    "id": "gate/put/400 (raw)",
+    "observations": [
+      "PUT put 400"
+    ]
+  },
+  {
+    "id": "gate/patch/400 non-array body (raw)",
+    "observations": [
+      "PATCH patch 400"
+    ]
+  },
+  {
+    "id": "gate/patch/400 out-of-vocabulary guard (raw)",
+    "observations": [
+      "PATCH patch 400"
+    ]
+  },
+  {
+    "id": "gate/patch/415 (raw)",
+    "observations": [
+      "PATCH patch 415"
+    ]
+  },
+  {
+    "id": "gate/patch/415 absent ctype (raw)",
+    "observations": [
+      "PATCH patch 415"
+    ]
+  },
+  {
+    "id": "gate/patch right media type (raw)",
+    "observations": [
+      "PATCH patch 200"
+    ]
+  },
+  {
+    "id": "gate/delete/400 non-bool dryRun flag + survival (raw)",
+    "observations": [
+      "POST create 201",
+      "DELETE delete 400",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "gate/delete/400 out-of-vocabulary guard (raw)",
+    "observations": [
+      "DELETE delete 400"
+    ]
+  },
+  {
+    "id": "gate/reflect declares and serves its members",
+    "observations": [
+      "POST call 200",
+      "POST call 200",
+      "POST call 200",
+      "POST call 200",
+      "POST call 200"
+    ]
+  },
+  {
+    "id": "gate/reflect round-trips through call",
+    "observations": [
+      "POST call 200",
+      "POST call 200"
+    ]
+  },
+  {
+    "id": "gate/reflect rejects out-of-enum member type",
+    "observations": [
+      "POST call 400"
+    ]
+  },
+  {
+    "id": "gate/call binds named arguments before dispatch",
+    "observations": [
+      "PUT put 200",
+      "POST call 200",
+      "POST call 200",
+      "POST call 200",
+      "POST call 200",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400"
+    ]
+  },
+  {
+    "id": "gate/reflect rejects malformed envelope",
+    "observations": [
+      "POST call 400"
+    ]
+  },
+  {
+    "id": "gate/write under a reserved root is refused 400 invalid-parameter",
+    "observations": [
+      "GET capabilities 200",
+      "PUT put 400",
+      "PUT put 400",
+      "PUT put 400",
+      "PUT put 400",
+      "PATCH patch 400",
+      "PATCH patch 400",
+      "DELETE delete 400",
+      "POST create 400",
+      "POST create 400",
+      "POST create 400"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.discovery",
+    "observations": [
+      "GET signpost 200",
+      "GET capabilities 200",
+      "GET show 200",
+      "GET show 404",
+      "GET show 404",
+      "GET show 404",
+      "GET show 404",
+      "GET show 404",
+      "GET show 404"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.read-only",
+    "observations": []
+  },
+  {
+    "id": "kit/read-only/core.inventory",
+    "observations": [
+      "GET enumerate 200"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.representations",
+    "observations": []
+  },
+  {
+    "id": "kit/read-only/core.point-read",
+    "observations": [
+      "GET capabilities 200",
+      "GET capabilities 400",
+      "GET show 200",
+      "GET show 400"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.stability",
+    "observations": [
+      "GET capabilities 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.absence",
+    "observations": [
+      "GET show 404",
+      "GET show 404"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.http",
+    "observations": [
+      "GET capabilities 406",
+      "GET capabilities 406",
+      "HEAD capabilities 405",
+      "GET capabilities 200",
+      "GET capabilities 304"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.context",
+    "observations": [
+      "GET capabilities 200",
+      "GET capabilities 200"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.projection",
+    "observations": [
+      "GET capabilities 200",
+      "GET capabilities 200",
+      "GET capabilities 200",
+      "GET capabilities 200",
+      "GET capabilities 200",
+      "GET capabilities 200",
+      "GET capabilities 200",
+      "GET capabilities 200"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.alias.overlay",
+    "observations": []
+  },
+  {
+    "id": "kit/read-only/core.enumerate-filter",
+    "observations": [
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 400"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.enumerate-continuation",
+    "observations": [
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 400",
+      "GET enumerate 400",
+      "GET enumerate 400",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.enumerate-formats",
+    "observations": [
+      "GET enumerate 200",
+      "GET enumerate 200"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.feed",
+    "observations": [
+      "GET changes 200",
+      "GET changes 200",
+      "GET changes 200",
+      "GET changes 400",
+      "GET changes 400",
+      "GET changes 406",
+      "GET changes 406"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.descriptors",
+    "observations": []
+  },
+  {
+    "id": "kit/read-only/stdlib.query",
+    "observations": [
+      "POST call 400",
+      "POST call 400",
+      "POST call 200",
+      "POST call 200",
+      "POST call 200",
+      "POST call 200"
+    ]
+  },
+  {
+    "id": "kit/read-only/stdlib.query-limits",
+    "observations": [
+      "POST call 200",
+      "POST call 400",
+      "POST call 400"
+    ]
+  },
+  {
+    "id": "kit/read-only/stdlib.query-jsonl",
+    "observations": [
+      "GET show 200",
+      "POST call 200"
+    ]
+  },
+  {
+    "id": "kit/read-only/stdlib.query-rejections",
+    "observations": [
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400"
+    ]
+  },
+  {
+    "id": "kit/read-only/stdlib.query-via",
+    "observations": [
+      "POST call 422"
+    ]
+  },
+  {
+    "id": "kit/read-only/stdlib.count",
+    "observations": []
+  },
+  {
+    "id": "kit/read-only/stdlib.search",
+    "observations": []
+  },
+  {
+    "id": "kit/read-only/stdlib.graph",
+    "observations": []
+  },
+  {
+    "id": "kit/read-only/stdlib.duplicates",
+    "observations": []
+  },
+  {
+    "id": "kit/read-only/stdlib.similar",
+    "observations": []
+  },
+  {
+    "id": "kit/read-only/stdlib.lint",
+    "observations": []
+  },
+  {
+    "id": "kit/read-only/core.sorting",
+    "observations": [
+      "POST call 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 400",
+      "GET enumerate 400"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.live",
+    "observations": []
+  },
+  {
+    "id": "kit/read-only/core.export",
+    "observations": [
+      "GET export 200",
+      "GET changes 200",
+      "GET export 200",
+      "GET changes 200"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.safe-reads",
+    "observations": [
+      "GET changes 200"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.unoffered",
+    "observations": [
+      "PUT put 405",
+      "PATCH patch 405",
+      "DELETE delete 405",
+      "POST unmatched 405"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.history",
+    "observations": [
+      "GET revisions 400"
+    ]
+  },
+  {
+    "id": "kit/read-only/core.restart",
+    "observations": [
+      "GET show 200",
+      "GET signpost 200",
+      "GET show 200",
+      "GET capabilities 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "cleanup/read-only",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.discovery",
+    "observations": [
+      "GET signpost 200",
+      "GET capabilities 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.discovery.versioned",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.discovery.permanent",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.discovery.writes",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.discovery.call",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.projection",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.call.provenance",
+    "observations": [
+      "POST call 200",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400",
+      "POST call 400"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.create.server-id",
+    "observations": [
+      "POST create 201",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.create.requested-id",
+    "observations": [
+      "POST create 201",
+      "POST create 409",
+      "GET show 200",
+      "POST create 400"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.create.closed",
+    "observations": [
+      "POST create 400",
+      "POST create 400",
+      "POST create 400",
+      "POST create 400",
+      "POST create 400",
+      "POST create 400",
+      "GET enumerate 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.create.idempotency",
+    "observations": [
+      "POST create 201",
+      "POST create 201",
+      "GET enumerate 200",
+      "POST create 201",
+      "GET enumerate 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.put.replace",
+    "observations": [
+      "POST create 201",
+      "PUT put 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.put.create",
+    "observations": [
+      "PUT put 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.put.closed",
+    "observations": [
+      "POST create 201",
+      "PUT put 400",
+      "GET show 200",
+      "PUT put 400",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.put.round-trip",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.write.reserved-roots",
+    "observations": [
+      "PUT put 400",
+      "PUT put 400",
+      "PUT put 400",
+      "PATCH patch 400",
+      "DELETE delete 400",
+      "POST create 400",
+      "POST create 400"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.put.exact-scalars",
+    "observations": [
+      "POST create 201",
+      "PUT put 200",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.filter.eq-large-integer",
+    "observations": [
+      "POST create 201",
+      "PUT put 200",
+      "POST create 201",
+      "PUT put 200",
+      "GET enumerate 200",
+      "GET enumerate 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.put.no-change-json-equality",
+    "observations": [
+      "POST create 201",
+      "PUT put 200",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.patch.apply",
+    "observations": [
+      "POST create 201",
+      "PATCH patch 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.patch.media-type",
+    "observations": [
+      "POST create 201",
+      "PATCH patch 415",
+      "GET show 200",
+      "PATCH patch 415",
+      "GET show 200",
+      "PATCH patch 415",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.patch.read-only",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "PATCH patch 400",
+      "GET show 200",
+      "PATCH patch 400",
+      "GET show 200",
+      "PATCH patch 400",
+      "GET show 200",
+      "PATCH patch 400",
+      "GET show 200",
+      "PATCH patch 400",
+      "GET show 200",
+      "PATCH patch 400",
+      "GET show 200",
+      "PATCH patch 400",
+      "GET show 200",
+      "PATCH patch 400",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.guard.if-match",
+    "observations": [
+      "POST create 201",
+      "PUT put 200",
+      "GET show 200",
+      "PUT put 412",
+      "GET show 200",
+      "PUT put 200",
+      "POST create 201",
+      "PUT put 200",
+      "GET show 200",
+      "PATCH patch 412",
+      "GET show 200",
+      "PATCH patch 200",
+      "POST create 201",
+      "PUT put 200",
+      "GET show 200",
+      "DELETE delete 412",
+      "GET show 200",
+      "DELETE delete 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.guard.if-none-match",
+    "observations": [
+      "POST create 201",
+      "PUT put 409",
+      "GET show 200",
+      "PUT put 200",
+      "PATCH patch 400",
+      "GET show 200",
+      "DELETE delete 400",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.guard.precondition",
+    "observations": [
+      "POST create 201",
+      "PUT put 412",
+      "GET show 200",
+      "PUT put 400",
+      "GET show 200",
+      "PUT put 200",
+      "POST create 201",
+      "PATCH patch 412",
+      "GET show 200",
+      "PATCH patch 400",
+      "GET show 200",
+      "PATCH patch 200",
+      "POST create 201",
+      "DELETE delete 412",
+      "GET show 200",
+      "DELETE delete 400",
+      "GET show 200",
+      "DELETE delete 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.concurrency",
+    "observations": [
+      "POST create 201",
+      "PATCH patch 200",
+      "PATCH patch 412",
+      "PATCH patch 412",
+      "PATCH patch 412",
+      "PATCH patch 412",
+      "PATCH patch 412",
+      "PATCH patch 412",
+      "PATCH patch 412",
+      "GET show 200",
+      "GET revisions 200",
+      "PUT put 200",
+      "PUT put 409",
+      "PUT put 409",
+      "PUT put 409",
+      "PUT put 409",
+      "PUT put 409",
+      "PUT put 409",
+      "PUT put 409",
+      "GET show 200",
+      "POST create 201",
+      "POST create 409",
+      "POST create 409",
+      "POST create 409",
+      "POST create 409",
+      "POST create 409",
+      "POST create 409",
+      "POST create 409"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.versions.mint",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200",
+      "PATCH patch 200",
+      "GET show 200",
+      "DELETE delete 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.versions.history",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200",
+      "PATCH patch 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET revisions 200",
+      "GET revisions 200",
+      "GET revisions 200",
+      "GET revisions 200",
+      "GET revisions 200",
+      "GET revisions 404"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.versions.pinned",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200",
+      "PATCH patch 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "GET show 200",
+      "GET show 200",
+      "GET show 200",
+      "GET show 404"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.delete.tombstone",
+    "observations": [
+      "POST create 201",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 200",
+      "DELETE delete 200",
+      "DELETE delete 404",
+      "PUT put 410",
+      "PATCH patch 410",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.delete.permanent",
+    "observations": [
+      "POST create 201",
+      "DELETE delete 200",
+      "POST create 409",
+      "PUT put 409",
+      "GET show 410",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.delete.dry-run",
+    "observations": [
+      "POST create 201",
+      "DELETE delete 200",
+      "GET show 200",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.delete.cascade",
+    "observations": [
+      "POST create 201",
+      "DELETE delete 200",
+      "GET show 410"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.feed.every-write",
+    "observations": [
+      "GET changes 200",
+      "POST create 201",
+      "PUT put 200",
+      "PATCH patch 200",
+      "PUT put 412",
+      "GET show 200",
+      "PUT put 200",
+      "DELETE delete 200",
+      "DELETE delete 200",
+      "GET changes 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.feed.resume",
+    "observations": [
+      "GET changes 200",
+      "POST create 201",
+      "PUT put 200",
+      "PATCH patch 200",
+      "GET changes 200",
+      "GET changes 200",
+      "GET changes 200",
+      "GET changes 200",
+      "GET changes 200",
+      "GET changes 400"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.alias.bind",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.alias.resolve",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.alias.unique",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.export.revisions",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200",
+      "PATCH patch 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET export 200",
+      "GET export 400",
+      "GET export 400"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.export.current",
+    "observations": [
+      "POST create 201",
+      "PUT put 200",
+      "GET export 200",
+      "GET export 200",
+      "POST create 201",
+      "GET changes 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.import.round-trip",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "PUT put 200",
+      "GET show 200",
+      "PATCH patch 200",
+      "GET show 200",
+      "GET export 200",
+      "POST import 200",
+      "GET show 200",
+      "GET revisions 200",
+      "POST import 400",
+      "GET show 404",
+      "POST import 400",
+      "GET show 404",
+      "POST import 400",
+      "GET show 404"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.import.retired-target",
+    "observations": [
+      "POST create 201",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET changes 200",
+      "POST import 200",
+      "GET show 410",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.provenance",
+    "observations": [
+      "POST create 201",
+      "PATCH patch 400",
+      "PATCH patch 200",
+      "DELETE delete 200",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.problems",
+    "observations": [
+      "POST create 400",
+      "GET show 404",
+      "POST create 201",
+      "GET show 404",
+      "PUT put 409",
+      "PUT put 200",
+      "PUT put 412",
+      "PATCH patch 415",
+      "DELETE delete 200",
+      "GET show 410"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.import.leaves-others",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "GET changes 200",
+      "POST import 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.import.chunked",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.import.tombstone",
+    "observations": [
+      "POST create 201",
+      "DELETE delete 200",
+      "GET export 200",
+      "POST import 200",
+      "GET show 410",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.export.resume-keeps-selection",
+    "observations": [
+      "POST create 201",
+      "POST create 201",
+      "POST create 201",
+      "GET export 200",
+      "GET export 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.export.resume-keeps-projection",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.export.resume-keeps-revisions",
+    "observations": [
+      "POST create 201",
+      "PUT put 200",
+      "GET export 200",
+      "GET export 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.export.resume-differing-selection",
+    "observations": [
+      "POST create 201",
+      "POST create 201",
+      "GET export 200",
+      "GET export 200",
+      "GET export 400",
+      "GET export 400"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.put.revive",
+    "observations": [
+      "POST create 201",
+      "DELETE delete 200",
+      "PUT put 400"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.patch.test-op",
+    "observations": [
+      "POST create 201",
+      "PATCH patch 412",
+      "GET show 200",
+      "PATCH patch 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.feed.negotiation",
+    "observations": [
+      "GET changes 200",
+      "GET changes 406",
+      "GET changes 400"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.feed.jsonl",
+    "observations": [
+      "GET changes 200",
+      "POST create 201",
+      "GET changes 200",
+      "GET changes 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.feed.sse",
+    "observations": [
+      "GET changes 406"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.enumerate.json-only",
+    "observations": [
+      "POST create 201",
+      "GET enumerate 200",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.enumerate.continuation",
+    "observations": [
+      "POST create 201",
+      "POST create 201",
+      "POST create 201",
+      "GET enumerate 200",
+      "POST create 201",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 200",
+      "GET enumerate 400",
+      "GET enumerate 400",
+      "GET enumerate 400"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.import.one-shot-window",
+    "observations": [
+      "GET changes 200",
+      "GET changes 200",
+      "POST import 200",
+      "GET show 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.put.guard-absent",
+    "observations": [
+      "PUT put 412",
+      "GET show 404",
+      "PUT put 412",
+      "GET show 404",
+      "PUT put 412",
+      "GET show 404"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.delete.guarded-idempotent",
+    "observations": [
+      "POST create 201",
+      "DELETE delete 200",
+      "DELETE delete 200",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.alias.single-hop",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.cursor.any-id",
+    "observations": [
+      "PUT put 200",
+      "PUT put 200",
+      "PUT put 200",
+      "GET revisions 200",
+      "GET revisions 200",
+      "GET revisions 200",
+      "PUT put 200",
+      "GET export 200",
+      "GET export 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.reply.transaction",
+    "observations": [
+      "POST create 201",
+      "GET changes 200",
+      "PUT put 200",
+      "GET changes 200",
+      "PUT put 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.transaction.shared",
+    "observations": []
+  },
+  {
+    "id": "kit/read-write/core.cause",
+    "observations": [
+      "POST create 201",
+      "GET signpost 200",
+      "GET show 200",
+      "GET show 404",
+      "GET changes 200",
+      "PUT put 200",
+      "GET changes 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.versions.window",
+    "observations": [
+      "POST create 201",
+      "PUT put 200",
+      "PUT put 200",
+      "GET revisions 200",
+      "GET revisions 200",
+      "GET revisions 200",
+      "GET revisions 200",
+      "PUT put 200",
+      "GET revisions 200",
+      "POST create 201",
+      "GET revisions 400",
+      "GET revisions 400"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.put.created-at",
+    "observations": [
+      "POST create 201",
+      "GET show 200",
+      "PUT put 200",
+      "PATCH patch 200",
+      "GET revisions 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.rev.every-resource",
+    "observations": [
+      "POST create 201",
+      "GET enumerate 200",
+      "GET capabilities 200",
+      "GET show 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.rev.pinned-get",
+    "observations": [
+      "GET capabilities 200",
+      "GET show 200",
+      "GET show 200",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.rev.intrinsic",
+    "observations": [
+      "GET capabilities 200",
+      "GET capabilities 400",
+      "GET capabilities 400",
+      "GET revisions 400",
+      "GET capabilities 304",
+      "GET capabilities 200",
+      "GET show 200",
+      "GET show 200",
+      "GET show 400",
+      "GET show 400",
+      "GET revisions 400",
+      "GET show 304",
+      "GET show 200"
+    ]
+  },
+  {
+    "id": "kit/read-write/core.declared-statuses",
+    "observations": []
+  },
+  {
+    "id": "cleanup/read-write",
+    "observations": [
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 410",
+      "GET show 410",
+      "GET show 410",
+      "GET show 410",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 410",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 410",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 410",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200",
+      "GET show 200",
+      "DELETE delete 200"
+    ]
+  }
+]

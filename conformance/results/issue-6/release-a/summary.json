@@ -1,0 +1,122 @@
+{
+  "passed": false,
+  "counts": {
+    "covered": 398,
+    "open": 2630,
+    "excluded": 252,
+    "harness": 72,
+    "supplement": 18,
+    "static": 1
+  },
+  "structuralSites": 267,
+  "packageDiscrepancies": [
+    "discrepancy/query-capability-unsupported",
+    "discrepancy/malformed-query"
+  ],
+  "clientRequests": 802,
+  "unresolved": {
+    "core": 1003,
+    "binding": 94,
+    "input": 48,
+    "reply": 11,
+    "problem": 2,
+    "legacy": 6,
+    "schema": 1098,
+    "issue": 24,
+    "declaration": 210,
+    "argument": 15,
+    "return": 6,
+    "call": 6,
+    "stdlib": 107
+  },
+  "applicability": {
+    "conditional": 2528,
+    "required": 2,
+    "binding": 94,
+    "historical": 6
+  },
+  "required": [
+    "core/duration-iso8601",
+    "core/relationship-type-inherited-modifiers"
+  ],
+  "total": 3371,
+  "tests": 30,
+  "gate": 78,
+  "effectsCompared": 288,
+  "authenticatedLedgerReadback": true,
+  "section4Outstanding": [],
+  "operations": 46,
+  "kits": [
+    {
+      "profile": "read-only",
+      "exit": 0,
+      "pass": 26,
+      "excluded": 8
+    },
+    {
+      "profile": "read-write",
+      "exit": 0,
+      "pass": 65,
+      "excluded": 7
+    }
+  ],
+  "controls": [
+    "missing case",
+    "unexecuted check",
+    "duplicate kit",
+    "lost capability callback",
+    "missing kit obligation",
+    "missing guard",
+    "removed representation",
+    "concealed package discrepancy",
+    "lost reader control",
+    "lost installed guard",
+    "lost projection refusal",
+    "lost reflection partition",
+    "stale profile",
+    "unoffered feature",
+    "unsupported operation",
+    "missing fault",
+    "failed assertion",
+    "missing effects",
+    "missing invocation",
+    "mutated status",
+    "wrong status association",
+    "missing query proof",
+    "failed provision",
+    "failed cleanup",
+    "restart skipped",
+    "listener survived",
+    "wrong executable",
+    "missing database",
+    "lost commit",
+    "process leaked",
+    "wrong service credited",
+    "old run",
+    "missing immutable-version proof",
+    "unreconciled error register",
+    "discarded history toggle",
+    "false alias overlay",
+    "missing application-role snapshot",
+    "counterfeit rollback",
+    "effect after refusal",
+    "same count but mutated ledger",
+    "head without durable effect",
+    "moved probe receipt",
+    "incomplete shared predicate",
+    "missing restored history"
+  ],
+  "prerequisites": [
+    "fmt",
+    "locked Clippy",
+    "workspace tests",
+    "release",
+    "package",
+    "clean install",
+    "PostgreSQL script",
+    "external consumer",
+    "distribution twice",
+    "inventory comparison",
+    "live controls"
+  ]
+}

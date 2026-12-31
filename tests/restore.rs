@@ -24,6 +24,9 @@ use std::{
     path::{Path, PathBuf},
 };
 use support::Cluster;
+
+#[path = "calls/protected.rs"]
+mod protected;
 use tempfile::TempDir;
 
 fn directory() -> TempDir {

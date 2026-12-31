@@ -1,0 +1,9 @@
+{
+  "type": "Issue",
+  "body": { "title": "Conformance issue", "description": "Owned probe", "status": "open", "priority": 2 },
+  "textField": "title",
+  "optionalField": "description",
+  "integerField": "effort",
+  "call": {"operation": "sys/packages/stdlib/reflect", "arguments": {}},
+  "idPrefix": "provider-kit/"
+}

@@ -1,5 +1,6 @@
 /.pi/subagent-schedules/
 /target/
+/.h/
 /tests/fixtures/definitions/.clj-kondo/
 /tests/fixtures/definitions/.lsp/
 /.momotron/**/run/
