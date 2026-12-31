@@ -100,7 +100,13 @@ pub(super) fn validate(history: &Value) -> Result<()> {
                     outcome["attempt"] == **attempt
                         && data["attempt"] == **attempt
                         && outcome["evidence"] == reply["evidence"]
-                        && head["outcome"] == reply["outcome"]
+                        && (head["outcome"] == reply["outcome"]
+                            || (head["state"] == "open"
+                                && head["outcome"].is_null()
+                                && outcome["verdict"] == "failed"
+                                && head["prior_failure"] == reply["outcome"]
+                                && head["dispatch"]["ordinal"] == 2
+                                && !reply["submission"].is_null()))
                         && reply["occurrence"]["id"] == args["occurrence_id"],
                 )?;
                 guard(

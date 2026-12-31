@@ -2,6 +2,168 @@
 use super::*;
 #[path = "restored_live.rs"]
 mod live;
+
+#[tokio::test]
+async fn restored_retry() {
+    let mut s = processes::retry_history().await;
+    let root = ArchiveRoot::new();
+    root.install(&s);
+    let api = s.http.casefile().await.unwrap();
+    let cut = api.process_checkpoint(&s.case).await.unwrap();
+    let mut histories = Vec::new();
+    for pin in cut["heads"].as_array().unwrap() {
+        let id = pin["id"].as_str().unwrap();
+        let rows = api.history(&s.case, id).await.unwrap();
+        histories.push((id, rows));
+    }
+    let (_, issued) = sealing::published(&s, &root).await;
+    let dest = Receiver::new(&root, &issued).await;
+    disconnect(&mut s).await;
+    dest.install(&dest.request).await.unwrap();
+    let (provider, server) = dest.serve().await;
+    let http = dest.client("owner-key");
+    let owner = http.casefile().await.unwrap();
+    let restored = owner.open(&s.case.id).await.unwrap();
+    let observed = owner.process_checkpoint(&restored).await.unwrap();
+    assert_eq!(observed["cursor"], cut["cursor"].as_i64().unwrap() + 2);
+    assert_eq!(observed["heads"], cut["heads"]);
+    for (id, rows) in histories {
+        assert!(
+            owner.history(&restored, id).await.unwrap() == rows,
+            "historical revision changed"
+        );
+    }
+    reconnect(&mut s).await;
+    server.abort();
+    let _ = server.await;
+    provider.close().await;
+    dest.db.close().await.unwrap();
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn pending_continuation() {
+    let mut s = Setup::start().await;
+    let root = ArchiveRoot::new();
+    root.install(&s);
+    let d = continuation::held(&s, 300).await;
+    let prior = s
+        .agent
+        .casefile()
+        .await
+        .unwrap()
+        .recover_case(&s.case.id)
+        .await
+        .unwrap();
+    let (_, issued) = sealing::published(&s, &root).await;
+    let dest = Receiver::new(&root, &issued).await;
+    disconnect(&mut s).await;
+    dest.install(&dest.request).await.unwrap();
+    let (provider, server) = dest.serve().await;
+    let http = dest.client("owner-key");
+    let owner = http.casefile().await.unwrap();
+    let reviewer = dest.client("human-key");
+    let human = reviewer.casefile().await.unwrap();
+    let actor = dest.client("worker-key");
+    let worker = actor.casefile().await.unwrap();
+    let cut = owner.open(&s.case.id).await.unwrap();
+    let view = worker.recover_case(&cut.id).await.unwrap();
+    let mut archived = prior["bindings"].clone();
+    let ownership = &mut archived[0]["ownership"]["current"];
+    ownership["effective"] = json!("inert");
+    ownership["deadline"] = Value::Null;
+    ownership["original_active"] = json!(false);
+    assert!(view["bindings"] == archived, "pending binding differs");
+    let mut vote = continuation::decision(&cut, &view["bindings"][0], "approve");
+    assert!(
+        human
+            .guarded("decide-plan", "authorize", &vote)
+            .await
+            .is_err()
+    );
+    reconnect(&mut s).await;
+    let proof = dest.verify(&s, &root).await.unwrap();
+    owner.activate(&cut, "next", &proof).await.unwrap();
+    let live = owner.open(&s.case.id).await.unwrap();
+    let before = worker.recover_case(&live.id).await.unwrap();
+    vote.case = live.clone();
+    assert!(
+        human
+            .guarded("decide-plan", "authorize", &vote)
+            .await
+            .is_err()
+    );
+    let mut cmd = d.command.clone();
+    cmd.case = live.clone();
+    for key in ["original", "different"] {
+        assert!(worker.start_child(key, &cmd).await.is_err());
+    }
+    let after = worker.recover_case(&live.id).await.unwrap();
+    assert_eq!(before["cursor"], after["cursor"]);
+    assert!(
+        before["bindings"] == after["bindings"],
+        "stale authority changed pending history"
+    );
+    server.abort();
+    let _ = server.await;
+    provider.close().await;
+    dest.db.close().await.unwrap();
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn restored_observations() {
+    let (mut s, commands) = generations::observed_history(true, true).await.unwrap();
+    let root = ArchiveRoot::new();
+    root.install(&s);
+    let api = s.http.casefile().await.unwrap();
+    let status = api.owner_status(&s.case, "ticket").await.unwrap();
+    let outputs = &status["runs"]["approval"]["body"]["outputs"];
+    assert_eq!(outputs.as_object().unwrap().len(), 4);
+    let mut histories = Vec::new();
+    for id in ["ticket", "publish"] {
+        histories.push((id, api.history(&s.case, id).await.unwrap()));
+    }
+    let (_, issued) = sealing::published(&s, &root).await;
+    let dest = Receiver::new(&root, &issued).await;
+    disconnect(&mut s).await;
+    dest.install(&dest.request).await.unwrap();
+    let (provider, server) = dest.serve().await;
+    let http = dest.client("owner-key");
+    let owner = http.casefile().await.unwrap();
+    let human = dest.client("human-key");
+    let observer = human.casefile().await.unwrap();
+    let cut = owner.open(&s.case.id).await.unwrap();
+    assert_eq!(owner.owner_status(&cut, "ticket").await.unwrap(), status);
+    for (id, expected) in histories {
+        assert_eq!(owner.history(&cut, id).await.unwrap(), expected);
+    }
+    reconnect(&mut s).await;
+    let permit = dest.verify(&s, &root).await.unwrap();
+    owner
+        .activate(&cut, "new-generation", &permit)
+        .await
+        .unwrap();
+    let live = owner.open(&s.case.id).await.unwrap();
+    let prior = owner.process_checkpoint(&live).await.unwrap();
+    for (mut cmd, op, key) in commands
+        .into_iter()
+        .zip(["answer-request", "claim-observer", "submit-observer"])
+        .zip(["yes", "grant", "observed"])
+        .map(|((c, o), k)| (c, o, k))
+    {
+        cmd.case = live.clone();
+        for k in [key, "fresh"] {
+            assert!(observer.guarded(op, k, &cmd).await.is_err());
+        }
+    }
+    assert_eq!(prior, owner.process_checkpoint(&live).await.unwrap());
+    server.abort();
+    let _ = server.await;
+    provider.close().await;
+    dest.db.close().await.unwrap();
+    s.stop().await;
+}
 use bpim::archive::{
     Storage,
     restore::{
@@ -216,7 +378,7 @@ async fn exercise_delivery(held: bool) {
     let mut s = Setup::start().await;
     let root = ArchiveRoot::new();
     root.install(&s);
-    let expected = continuation::history(&s, held).await;
+    let (expected, old_vote) = continuation::history_with_decision(&s, held).await;
     let ref_id = s.case.id.clone();
     let old = s
         .agent
@@ -224,6 +386,19 @@ async fn exercise_delivery(held: bool) {
         .await
         .unwrap()
         .recover_starts(&ref_id)
+        .await
+        .unwrap();
+    let origin = s.agent.casefile().await.unwrap();
+    let parent_id = expected["bindings"][0]["parent"]["id"]["id"]
+        .as_str()
+        .unwrap();
+    let original_call = origin.settlement_command(&ref_id, parent_id).await.unwrap();
+    let ack_client = Client::new(&s.base, "other-key".into()).unwrap();
+    let original_ack = ack_client
+        .casefile()
+        .await
+        .unwrap()
+        .guarded("complete", "settle", &original_call)
         .await
         .unwrap();
     let (_, issued) = sealing::published(&s, &root).await;
@@ -269,12 +444,14 @@ async fn exercise_delivery(held: bool) {
     let outsider = dest.client("other-key");
     let caller = outsider.casefile().await.unwrap();
     let settled = caller.guarded("complete", "settle", &intent).await.unwrap();
+    assert_eq!(settled, original_ack);
     assert_eq!(settled.value["audit"], item["delivery"]["audit"]);
     assert!(worker.guarded("complete", "settle", &intent).await.is_err());
     let projected = owner.recover_case(&ref_id).await.unwrap();
     let original = &projected["bindings"][0];
     if held {
-        let vote = continuation::decision(&current, original, "approve");
+        let mut vote = old_vote.clone().unwrap();
+        vote.case = current.clone();
         let human = dest.client("human-key");
         let decision = human
             .casefile()
@@ -339,6 +516,15 @@ async fn exercise_delivery(held: bool) {
         now["bindings"][0]["ownership"]["current"]["effective"],
         "prior-generation"
     );
+    if held {
+        let mut vote = old_vote.unwrap();
+        vote.case = active.clone();
+        let reviewer = dest.client("human-key");
+        let human = reviewer.casefile().await.unwrap();
+        for key in ["authorized-continuation", "new-continuation"] {
+            assert!(human.guarded("decide-plan", key, &vote).await.is_err());
+        }
+    }
     let mut stale = intent.clone();
     stale.case = active.clone();
     for key in ["settle", "fresh-attempt"] {
@@ -361,6 +547,48 @@ async fn exercise_delivery(held: bool) {
     srv.abort();
     let _ = srv.await;
     reopened.close().await;
+    dest.db.close().await.unwrap();
+    s.stop().await;
+}
+
+#[tokio::test]
+async fn signed_inconsistent_receipt() {
+    let mut s = Setup::start().await;
+    let root = ArchiveRoot::new();
+    root.install(&s);
+    let base = activate(&s, true).await;
+    let row = new_task(&s, &base, "unfinished").await;
+    let _ = acquire(&s, &row).await;
+    // Corrupt a restored source backup before the real publisher computes its cut.
+    // Both profiles and the operator ticket will authenticate the same wrong actor.
+    let n=sqlx::query("UPDATE bpim.receipts SET args=jsonb_set(args,'{_casefile,identity,actor}',to_jsonb('reviewer'::text)) WHERE operation='claim'").execute(&mut s.admin).await.unwrap().rows_affected();
+    assert_eq!(n, 1);
+    let (_, issued) = sealing::published(&s, &root).await;
+    let mut dest = Receiver::new(&root, &issued).await;
+    disconnect(&mut s).await;
+    let pair =
+        bpim::archive::read_resume(dest.media.root(), &dest.key(), &dest.request.ticket.entry)
+            .unwrap();
+    let receipt = pair.inventory["receipts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["operation"] == "claim")
+        .unwrap();
+    assert_ne!(
+        receipt["args"]["_casefile"]["identity"]["actor"],
+        receipt["principal"]
+    );
+    assert!(dest.install(&dest.request).await.is_err());
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM bpim.cases")
+            .fetch_one(&mut dest.db)
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(fs::read_dir(dest.store.root()).unwrap().next().is_none());
+    reconnect(&mut s).await;
     dest.db.close().await.unwrap();
     s.stop().await;
 }

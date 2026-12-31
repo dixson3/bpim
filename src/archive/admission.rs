@@ -26,6 +26,106 @@ impl<'a> CutIndex<'a> {
     fn receipt(&self, p: &Value) -> Result<&'a Value> {
         self.replies.get(&key(p)?).copied().ok_or(Error::Invalid)
     }
+    fn ownership(&self, receipt: &Value) -> Result<()> {
+        let args = &receipt["args"];
+        let result = &receipt["result"];
+        let handoff = receipt["operation"] == "handoff";
+        let head = self.get(&result["head"], "ownership")?;
+        let grant_pin = if handoff {
+            &self.get(&head["previous"], "ownership")?["run"]
+        } else {
+            &result["run"]
+        };
+        let grant = self.get(grant_pin, "run")?;
+        guard(grant_pin["id"] == format!("workflow/run/{}", string(&args["run"])?))?;
+        let actor = &receipt["principal"];
+        let occurrence = &args["occurrence"];
+        self.get(occurrence, "occurrence")?;
+        let expected = &args["_casefile"]["identity"]["expected"];
+        guard(
+            expected[string(&occurrence["id"])?] == occurrence["rev"]
+                && expected[string(&grant_pin["id"])?] == grant_pin["rev"],
+        )?;
+        guard(grant["state"] == "authorized")?;
+        guard(grant["occurrence"] == *occurrence)?;
+        guard(grant["generation"] == self.scope["generation"])?;
+        guard(grant["worker"] == *actor)?;
+        guard(
+            head["generation"] == self.scope["generation"]
+                && head["deadline"] == result["deadline"],
+        )?;
+        if receipt["operation"] == "handoff" {
+            let target = self.get(&head["run"], "run")?;
+            guard(head["run"]["id"] == format!("workflow/run/{}", string(&args["target_run"])?))?;
+            guard(
+                expected[string(&head["run"]["id"])?] == head["run"]["rev"]
+                    && expected[string(&result["head"]["id"])?] == head["previous"]["rev"],
+            )?;
+            let reservation = self.get(&result["reservation"], "reservation")?;
+            let previous = self.get(&reservation["from"], "ownership")?;
+            let fence = self.get(&reservation["fence"], "fence")?;
+            guard(
+                target["state"] == "authorized"
+                    && target["generation"] == self.scope["generation"]
+                    && target["occurrence"] == *occurrence
+                    && target["worker"] == result["target"]
+                    && result["target"] != *actor
+                    && reservation["recipient"] == result["target"]
+                    && reservation["by"] == *actor
+                    && reservation["prior_attempt"] == args["attempt_id"]
+                    && reservation["run"] == head["run"]
+                    && reservation["occurrence"] == *occurrence
+                    && reservation["generation"] == self.scope["generation"]
+                    && reservation["deadline"] == result["deadline"]
+                    && previous["state"] == "held"
+                    && previous["worker"] == *actor
+                    && previous["identity"] == args["attempt_id"]
+                    && previous["run"] == *grant_pin
+                    && previous["attempt"]["id"] == args["attempt_id"]
+                    && fence["previous"] == reservation["from"]
+                    && fence["principal"] == *actor
+                    && fence["reason"] == "handoff"
+                    && fence["status"] == "transferred"
+                    && head["state"] == "reserved"
+                    && head["identity"] == result["reservation"]["id"]
+                    && head["reservation"] == result["reservation"]
+                    && head["worker"] == result["target"]
+                    && head["previous"] == reservation["from"],
+            )?;
+        } else {
+            let attempt = self.get(&result["attempt"], "attempt")?;
+            guard(
+                attempt["grant"] == *grant
+                    && attempt["actor"] == *actor
+                    && attempt["run"] == *grant_pin
+                    && attempt["submitter"] == grant["submitter"]
+                    && attempt["case_id"] == self.scope["id"]
+                    && attempt["scope"] == self.scope["address"]
+                    && result["occurrence"] == *occurrence
+                    && head["attempt"] == result["attempt"]
+                    && head["identity"] == result["attempt"]["id"]
+                    && head["state"] == "held"
+                    && head["worker"] == *actor
+                    && head["run"] == *grant_pin
+                    && head["occurrence"] == *occurrence
+                    && head["previous"] == attempt["previous"],
+            )?;
+            if receipt["operation"] == "redeem" {
+                let event = self.get(&attempt["previous"], "fence")?;
+                let held = self.get(&event["previous"], "ownership")?;
+                guard(
+                    event["reason"] == "redeem"
+                        && event["status"] == "redeemed"
+                        && event["principal"] == *actor
+                        && held["state"] == "reserved"
+                        && held["identity"] == args["reservation_id"]
+                        && held["run"] == *grant_pin
+                        && held["worker"] == *actor,
+                )?;
+            }
+        }
+        Ok(())
+    }
     fn observation(&self, outcome: &Value) -> Result<()> {
         let observed = self.get(&outcome["submission"], "submission")?;
         let body = &observed["submission"];
@@ -277,6 +377,12 @@ pub(super) fn validate(data: &Value) -> Result<()> {
         if meta.is_null() {
             continue;
         }
+        if matches!(
+            r["operation"].as_str(),
+            Some("claim" | "redeem" | "handoff")
+        ) {
+            index.ownership(r)?;
+        }
         let identity = &meta["identity"];
         guard(
             identity["id"] == data["case"]["id"]
@@ -284,6 +390,7 @@ pub(super) fn validate(data: &Value) -> Result<()> {
                 && identity["actor"] == r["principal"]
                 && identity["operation"] == r["operation"]
                 && identity["generation"] == r["generation"]
+                && identity["generation"] == data["case"]["generation"]
                 && identity["key"] == r["key"]
                 && meta["call"] == meta["reply"]["callId"]
                 && meta["transaction"] == meta["reply"]["transaction"]

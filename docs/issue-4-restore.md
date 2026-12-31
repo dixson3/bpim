@@ -12,6 +12,12 @@ For retirement verification, reconnect both installations as `bpim_verifier` usi
 
 `tests/restore.rs` exercises disconnected admission, historical worker and frozen human replay, operator confinement, concurrent imports, proof rollback and activation. `tests/archive.rs` covers authenticated malformed packages and same-digest isolation.
 
+## Managed Casefile recovery
+
+Use the public Client at the destination with its rotated credentials. Discover Casefile, reopen by case ID, and have the owner call `restore_status` on the replay-only descriptor. Save the original descriptor and a fresh operation key. After the source verification transaction commits, pass the verifier report to `activate` with that descriptor and key. Protect the report as operator material. The activation permit binds the verified cut to the destination installation, address and storage. A lost acknowledgment can be recovered with the identical request even after restart. Open by ID again for generation two.
+
+The supported source generation is one. Imported claims and reservations remain historical. Original callers can replay exact prior requests while the case is replay-only. Live work requires a current authorization and a fresh claim. The managed restore fixtures compare historical revisions, observer producers, child bindings, integration and cleanup effects, and exercise stale authority after activation.
+
 ## Restart and authority
 
 Use `bpim_app` for traffic, `bpim_installer` for migrations, `bpim_storage` for byte repair, `bpim_importer` for admission and `bpim_verifier` for independent comparison. Use separate logins on each installation. Import never provisions credentials. Preserve historical principal names, rotate tokens and configure every historical reviewer as human. Keep each installation's origin and private directory identity stable on restart.

@@ -385,8 +385,16 @@ async fn normal_receipts() {
 
 /// Shared public fixture. Archive callers take their own cut after this returns.
 pub(super) async fn history(s: &Setup, held_route: bool) -> Value {
+    history_with_decision(s, held_route).await.0
+}
+
+pub(super) async fn history_with_decision(
+    s: &Setup,
+    held_route: bool,
+) -> (Value, Option<GuardedCommand>) {
+    let mut prior = None;
     if held_route {
-        approved_history(s).await;
+        prior = Some(approved_history(s).await);
     } else {
         let d = Delivery::prepare(s, 300).await;
         let worker = s.agent.casefile().await.unwrap();
@@ -399,10 +407,10 @@ pub(super) async fn history(s: &Setup, held_route: bool) -> Value {
     let worker = s.agent.casefile().await.unwrap();
     let cut = worker.recover_case(&s.case.id).await.unwrap();
     assert_eq!(cut["bindings"][0]["continuation"].is_object(), held_route);
-    cut
+    (cut, prior)
 }
 
-async fn approved_history(s: &Setup) {
+async fn approved_history(s: &Setup) -> GuardedCommand {
     let d = held(s, 300).await;
     let worker = s.agent.casefile().await.unwrap();
     let pending = worker.recover_case(&s.case.id).await.unwrap();
@@ -630,6 +638,7 @@ async fn approved_history(s: &Setup) {
         record["continuation"]["child_outcome"]["body"]["attempt"]
     );
     assert_eq!(record["ownership"]["current"]["original_active"], false);
+    vote
 }
 
 pub(super) async fn post_settlement(s: &Setup) {

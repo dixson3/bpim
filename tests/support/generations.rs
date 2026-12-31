@@ -360,6 +360,15 @@ async fn observer_authority(shared_source: bool) {
 }
 
 pub(super) async fn projection_history(shared_source: bool, retain: bool) -> Option<Setup> {
+    observed_history(shared_source, retain)
+        .await
+        .map(|(s, _)| s)
+}
+
+pub(super) async fn observed_history(
+    shared_source: bool,
+    retain: bool,
+) -> Option<(Setup, [GuardedCommand; 3])> {
     let (owner_id, dependent_id, observer_step, agent_step) = if shared_source {
         ("ticket", "publish", "decide", "audit")
     } else {
@@ -795,7 +804,7 @@ pub(super) async fn projection_history(shared_source: bool, retain: bool) -> Opt
     // Keep the original disconnected-reader check after shutdown. Archive callers
     // additionally need the live provider to create the subsequent frozen cut.
     let retained = if retain {
-        Some(s)
+        Some((s, [answer, ticket, valid]))
     } else {
         s.stop().await;
         None
