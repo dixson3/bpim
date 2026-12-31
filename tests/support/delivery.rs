@@ -325,10 +325,13 @@ async fn expiry_retains_the_start_but_never_renews_the_attempt() {
         .start_child("first-start", &fixture.command)
         .await
         .unwrap();
+    settlement::submit_child(&s, &receipt.value, "passed").await;
     let id = &s.case.id;
     let cut = actor.recover_case(id).await.unwrap();
     let live = &cut["bindings"][0];
     assert_eq!(live["ownership"]["current"]["effective"], "active");
+    let intent = settlement::recover(&s.base, id).await;
+    settlement::resolve(&s, &fixture).await;
     let cutoff: chrono::DateTime<chrono::Utc> =
         serde_json::from_value(live["ownership"]["current"]["deadline"].clone()).unwrap();
     let now: chrono::DateTime<chrono::Utc> = serde_json::from_value(cut["at"].clone()).unwrap();
@@ -346,7 +349,18 @@ async fn expiry_retains_the_start_but_never_renews_the_attempt() {
         live["ownership"]["current"]["deadline"]
     );
     assert_eq!(row["delivery"]["state"], "open");
-    assert_eq!(row["run"]["body"]["state"], "open");
+    assert_eq!(row["run"]["body"]["state"], "completed");
+    assert_eq!(row["run"], live["run"]);
+    assert_eq!(row["delivery"]["hold"], true);
+    assert_eq!(row["delivery"]["ready"], false);
+    let caller = Client::new(&s.base, "other-key".into()).unwrap();
+    let submitter = caller.casefile().await.unwrap();
+    assert!(
+        submitter
+            .guarded("complete", "expired", &intent)
+            .await
+            .is_err()
+    );
     let secret = api.recover_starts(id).await.unwrap();
     assert_eq!(
         api.replay_child_start(&secret["bindings"][0])
@@ -363,6 +377,62 @@ async fn expiry_retains_the_start_but_never_renews_the_attempt() {
     let final_cut = api.recover_case(id).await.unwrap();
     assert_eq!(expired["cursor"], final_cut["cursor"]);
     assert_eq!(expired["bindings"], final_cut["bindings"]);
+    let replacement = Assignment::allow(
+        &s.http.casefile().await.unwrap(),
+        &s.case,
+        &fixture.command.input["occurrence"],
+        "worker",
+        "outsider",
+    )
+    .await;
+    let claim = api
+        .guarded(
+            "claim",
+            "replacement-claim",
+            &replacement.cmd(
+                Some(&fixture.command.input["head"]),
+                json!({"duration_seconds":90}),
+            ),
+        )
+        .await
+        .unwrap()
+        .value;
+    let mut alternate = fixture.command.clone();
+    alternate.input["run"] = replacement.pin.clone();
+    alternate.input["attempt"] = claim["attempt"].clone();
+    alternate.input["token"] = claim["token"].clone();
+    alternate.input["head"] = claim["head"].clone();
+    alternate.expected[claim["head"]["id"].as_str().unwrap()] = claim["head"]["rev"].clone();
+    assert!(api.start_child("relaunch", &alternate).await.is_err());
+    let mut changed = finish(
+        &replacement,
+        &claim,
+        &fixture.installed,
+        "passed",
+        Value::Null,
+    );
+    changed.expected[fixture.run["run"]["id"].as_str().unwrap()] =
+        fixture.run["run"]["rev"].clone();
+    changed.input["submission"] = intent.input["submission"].clone();
+    assert!(
+        submitter
+            .guarded("complete", "replacement", &changed)
+            .await
+            .is_err()
+    );
+    assert!(
+        submitter
+            .guarded("complete", "superseded", &intent)
+            .await
+            .is_err()
+    );
+    let held = api.recover_case(id).await.unwrap();
+    assert_eq!(held["bindings"][0]["delivery"]["hold"], true);
+    assert_eq!(held["bindings"][0]["run"], live["run"]);
+    assert_eq!(held["bindings"][0]["binding"], live["binding"]);
+    let ready = api.ready(&s.case).await.unwrap();
+    assert_eq!(json!(ready.ready), json!([unstarted.input["occurrence"]]));
+    s.stop().await;
 }
 
 fn assert_safe(value: &Value) {

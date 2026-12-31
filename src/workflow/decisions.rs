@@ -358,9 +358,18 @@ impl Work<'_> {
         let actor = self.session.principal.clone();
         let mut result = if name == "complete" {
             self.admission(a)?;
+            let successor = self.settlement(a)?;
             let id = string(&a["occurrence_id"])?;
             let attempt = string(&a["attempt_id"])?;
             let mut value = self.complete(id, attempt, &a["submission"], true)?;
+            if let Some(next) = successor {
+                require(
+                    self.eligible(self.occurrence(string(&next["id"])?)?),
+                    "not-ready",
+                )?;
+                value["successor"] = next;
+                value["settlement"] = a["submission"]["evidence"]["settlement"].clone();
+            }
             let mut retired = json!({"state":"consumed","actor":actor,"attempt":a["attempt"],"occurrence":a["occurrence"],"generation":self.case.generation,"outcome":value["outcome"],"previous":a["head"],"run":a["run"]});
             if !a["run"].is_null() {
                 let mut grant = self.head(string(&a["run"]["id"])?, "run")?.body.clone();
@@ -375,7 +384,12 @@ impl Work<'_> {
             self.execute(name, a)?
         };
         let decision = &result["decision"];
-        let record = json!({"operation":name,"actor":actor,"generation":self.case.generation,"case":self.case.id,"at":self.now,"base":a["base"],"attempt":a["attempt"],"policy":result["policy"],"active":result["active"],"decision":decision,"submission":result["submission"],"evidence":result["evidence"],"outcome":result["outcome"],"proposal":result["proposal"],"occurrence":result["occurrence"],"run":result["run"],"head":result["head"]});
+        let mut record = json!({"operation":name,"actor":actor,"generation":self.case.generation,"case":self.case.id,"at":self.now,"base":a["base"],"attempt":a["attempt"],"policy":result["policy"],"active":result["active"],"decision":decision,"submission":result["submission"],"evidence":result["evidence"],"outcome":result["outcome"],"proposal":result["proposal"],"occurrence":result["occurrence"],"run":result["run"],"head":result["head"]});
+        if let Some(proof) = result.get("settlement") {
+            record["settlement"] = proof.clone();
+            record["successor"] = result["successor"].clone();
+            record["observed_run"] = proof["parent_run"].clone();
+        }
         result["audit"] = self.write(&fresh("audit"), "audit", record);
         Ok(result)
     }

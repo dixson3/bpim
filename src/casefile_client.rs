@@ -529,6 +529,10 @@ impl CasefileClient<'_> {
                     && item["definition"]["body"]["digest"] == saved["digest"]
                     && item["ownership"]["original"]["id"] == parent["attempt"]
                     && item["subject"] == parent["subject"]
+                    && item["delivery"]["hold"].is_boolean()
+                    && item["delivery"]["ready"].is_boolean()
+                    && item["delivery"]["state"] == item["owner"]["body"]["state"]
+                    && item["delivery"]["run"]["id"] == item["owner"]["body"]["dispatch"]["run"]
                     && (item.get("private").is_some()
                         == (private && saved["generation"] == case.generation))
                     && (item.get("replay_case").is_some() == item.get("private").is_some()),
@@ -536,6 +540,85 @@ impl CasefileClient<'_> {
         }
         Ok(cut)
     }
+    /// Select a unique child invocation within a recovered case cut.
+    pub fn lookup_child<'a>(
+        cut: &'a Value,
+        parent_id: &str,
+        hook: &str,
+        plan: &Value,
+        generation: i32,
+    ) -> Result<&'a Value> {
+        let mut rows = cut["bindings"]
+            .as_array()
+            .ok_or(Error::Invalid)?
+            .iter()
+            .filter(|row| {
+                let origin = &row["binding"]["body"]["parent"];
+                origin["parent"]["id"] == parent_id
+                    && origin["hook"] == hook
+                    && origin["plan"] == *plan
+                    && origin["generation"] == generation
+            });
+        let row = rows.next().ok_or(Error::Missing)?;
+        check(rows.next().is_none())?;
+        Ok(row)
+    }
+
+    /// Reconstruct the original delivery intent. Only the designated submitter
+    /// can commit it, subject to renewed checks under the case lock.
+    pub async fn settlement_command(&self, id: &CaseId, parent_id: &str) -> Result<GuardedCommand> {
+        let cut = self.recover_starts(id).await?;
+        let case: Case = serde_json::from_value(cut["case"].clone()).map_err(|_| Error::Invalid)?;
+        let mut rows = cut["bindings"]
+            .as_array()
+            .ok_or(Error::Invalid)?
+            .iter()
+            .filter(|r| r["parent"]["id"]["id"] == parent_id);
+        let row = rows.next().ok_or(Error::Missing)?;
+        check(
+            rows.next().is_none()
+                && row["run"]["body"]["state"] == "completed"
+                && row["private"].is_object()
+                && row["delivery"]["hold"] == false
+                && (row["ownership"]["current"]["original_active"] == true
+                    || row["delivery"]["settlement"].is_object()),
+        )?;
+        let original = &row["ownership"]["original"]["body"];
+        let token = if original["worker"] == original["submitter"] {
+            row["private"]["claim"]["token"].clone()
+        } else {
+            Value::Null
+        };
+        let start = &row["binding"]["body"];
+        let parent = &start["parent"];
+        let run = &row["run"];
+        let dispatch = &row["owner"]["body"]["dispatch"];
+        let output = &run["body"]["outputs"]["commit"];
+        let step = output["producer"]["step"].as_str().ok_or(Error::Invalid)?;
+        let outcome = &row["delivery"]["child_outcome"];
+        check(
+            run["body"]["steps"][step]["outcome"] == outcome["id"]
+                && outcome["body"]["digest"] == output["digest"]
+                && output["value"] == outcome["body"]["commit"],
+        )?;
+        let proof = json!({"binding":row["binding"]["id"],"parent_run":row["delivery"]["observed_run"],"child":run["id"],"invocation":start["child"]["invocation"],"output":output,"evidence":outcome["body"]["evidence"],"subject":parent["subject"]});
+        let mut expected = json!({("workflow/active-plan"):start["approved"]["rev"]});
+        for pin in [
+            &parent["owner"],
+            &parent["attempt"],
+            &start["head"],
+            &start["run"],
+            &row["delivery"]["observed_run"],
+        ] {
+            expected[pin["id"].as_str().ok_or(Error::Invalid)?] = pin["rev"].clone();
+        }
+        Ok(GuardedCommand {
+            case,
+            expected,
+            input: json!({"occurrence":parent["owner"],"attempt":parent["attempt"],"head":start["head"],"run":start["run"],"base":start["approved"],"token":token,"submission":{"commit":output["value"],"refs":[],"verdict":"passed","amendment":null,"evidence":{"settlement":proof,"result":{"producer":dispatch,"attempt":parent["attempt"],"digest":dispatch["digest"],"outputs":{"evidence":outcome["body"]["evidence"]["id"]}}}}}),
+        })
+    }
+
     pub async fn replay_child_start(&self, row: &Value) -> Result<CommittedCall> {
         let data = &row["private"];
         let binding = &row["binding"];

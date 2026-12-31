@@ -153,7 +153,7 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
         "case-recovery" | "recover-start" => {
             args = json!({"case":case});
             record(
-                json!({"case":case,"store":{"type":"string"},"at":{"type":"string"},"generation":{"type":"integer","minimum":1},"cursor":{"type":"integer","minimum":0},"bindings":{"type":"array","items":{"type":"object"}}}),
+                json!({"case":case,"store":{"type":"string"},"at":{"type":"string"},"generation":{"type":"integer","minimum":1},"cursor":{"type":"integer","minimum":0},"bindings":{"type":"array","items":{"type":"object","additionalProperties":true,"properties":{"delivery":{"type":"object","additionalProperties":true,"properties":{"ready":{"type":"boolean"},"hold":{"type":"boolean"},"state":{"type":"string"},"successor":pin,"run":pin},"required":["ready","hold","state","successor","run"]}},"required":["binding","owner","parent","invocation","run","delivery","ownership"]}}}),
                 &["case", "cursor", "bindings", "store", "generation", "at"],
             )
         }

@@ -18,6 +18,8 @@ mod generations;
 mod orders;
 #[path = "support/processes.rs"]
 mod processes;
+#[path = "support/settlement.rs"]
+mod settlement;
 use serde_json::{Value, json};
 use snapshot::observe;
 use uuid::Uuid;

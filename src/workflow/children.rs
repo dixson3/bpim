@@ -171,6 +171,134 @@ impl Work<'_> {
         )
     }
 
+    /// The hook is mandatory even before allocation. A replacement claim cannot
+    /// turn an unresolved start back into an ordinary process step.
+    pub(super) fn settlement(&self, a: &Value) -> Result<Option<Value>> {
+        let owner = self.pinned(&a["occurrence"], "occurrence")?;
+        let dispatch = &owner.body["dispatch"];
+        let request = &a["submission"];
+        let proof = &request["evidence"]["settlement"];
+        if dispatch.is_null() {
+            require(proof.is_null(), "child-binding-required")?;
+            return Ok(None);
+        }
+        let plan = self.pinned(&owner.body["plan"], "plan")?;
+        let required = plan.body["child_hooks"].as_object().is_some_and(|hooks| {
+            hooks.values().any(|gate| {
+                gate["parent"] == dispatch["definition"] && gate["step"] == dispatch["step"]
+            })
+        });
+        let Some(binding) = self.heads.values().find(|r| {
+            r.kind == "bpim/child-start" && r.body["parent"]["owner"]["id"] == owner.id.id
+        }) else {
+            require(!required && proof.is_null(), "child-binding-required")?;
+            return Ok(None);
+        };
+        let start = &binding.body;
+        let parent = &start["parent"];
+        let gate = &plan.body["child_hooks"][string(&parent["hook"])?];
+        require(
+            required
+                && parent["parent"]["id"] == dispatch["invocation"]
+                && parent["actor"] == self.pinned(&a["attempt"], "attempt")?.body["worker"]
+                && parent["owner"] == a["occurrence"]
+                && parent["attempt"] == a["attempt"]
+                && start["run"] == a["run"]
+                && start["head"] == a["head"]
+                && gate["step"] == dispatch["step"]
+                && gate["parent"] == dispatch["definition"]
+                && start["generation"] == self.case.generation
+                && start["approved"] == a["base"]
+                && parent["plan"] == owner.body["plan"]
+                && gate["subject"] == parent["subject"]
+                && gate["cycle"] == parent["cycle"]
+                && gate["child"] == start["definition"]
+                && gate["digest"] == start["digest"],
+            "stale-acquisition",
+        )?;
+        let run = self.head(string(&start["child"]["run"]["id"])?, "process-run")?;
+        let output = &run.body["outputs"]["commit"];
+        let outcome = self.child_outcome(start, run)?;
+        let parent_run = self.head(string(&dispatch["run"])?, "process-run")?;
+        let settlement = json!({
+            "binding": pin(binding),
+            "parent_run": pin(parent_run),
+            "child": pin(run),
+            "invocation": start["child"]["invocation"],
+            "output": output,
+            "evidence": outcome.body["evidence"],
+            "subject": parent["subject"]
+        });
+        require(
+            request["commit"] == output["value"]
+                && request["verdict"] == "passed"
+                && request["amendment"].is_null()
+                && *proof == settlement
+                && request["evidence"]["result"]["outputs"]["evidence"]
+                    == outcome.body["evidence"]["id"],
+            "child-result-required",
+        )?;
+        require(
+            !self.heads.values().any(|r| {
+                r.kind == "bpim/proposal"
+                    && r.body["state"] == "pending"
+                    && r.body["base"] == start["approved"]
+            }),
+            "pending-proposal",
+        )?;
+        let successor = self.delivery_successor(parent_run, &owner.id.id)?;
+        let next = self.occurrence(string(&successor["id"])?)?;
+        require(
+            pin(next) == successor && next.body["state"] == "open" && self.blocked(next),
+            "not-ready",
+        )?;
+        Ok(Some(successor))
+    }
+
+    fn child_outcome(&self, start: &Value, run: &Resource) -> Result<&Resource> {
+        let output = &run.body["outputs"]["commit"];
+        let producer = &output["producer"];
+        require(
+            run.body["state"] == "completed"
+                && producer["run"] == run.id.id
+                && producer["invocation"] == start["child"]["invocation"]["id"]
+                && producer["definition"] == start["definition"]
+                && producer["digest"] == start["digest"],
+            "child-result-required",
+        )?;
+        let step = &run.body["steps"][string(&producer["step"])?];
+        let outcome = self.pinned(&step["outcome"], "outcome")?;
+        require(
+            outcome.body["verdict"] == "passed"
+                && output["attempt"] == outcome.body["attempt"]
+                && output["submission"] == outcome.body["submission"]
+                && output["digest"] == outcome.body["digest"]
+                && *producer == outcome.body["dispatch"]
+                && output["value"] == outcome.body["commit"],
+            "child-result-required",
+        )?;
+        Ok(outcome)
+    }
+
+    fn delivery_successor(&self, run: &Resource, owner: &str) -> Result<Value> {
+        let mut found = None;
+        for step in run.body["steps"]
+            .as_object()
+            .ok_or(Error::Invalid)?
+            .values()
+        {
+            let task = self.pinned(&step["occurrence"], "occurrence")?;
+            for reference in array(&task.body["dependencies"])? {
+                let edge = self.pinned(reference, "dependency")?;
+                if edge.body["prerequisite"] == owner {
+                    require(found.is_none(), "ambiguous-successor")?;
+                    found = Some(pin(task));
+                }
+            }
+        }
+        found.ok_or(Error::Guard("missing-successor"))
+    }
+
     fn child_view(&self, binding: &Resource) -> Result<Value> {
         let start = &binding.body;
         let origin = &start["parent"];
@@ -228,8 +356,40 @@ impl Work<'_> {
         }
         let mut history: Vec<_> = self.history.values().filter(|r| r.id.id == id).collect();
         history.sort_by_key(|r| r.id.rev);
+        let parent_run = self.head(string(&owner.body["dispatch"]["run"])?, "process-run")?;
+        let successor = self.delivery_successor(parent_run, id)?;
+        let mut delivery = json!({"state":owner.body["state"],"outcome":owner.body["outcome"],"run":pin(parent_run),"successor":successor,"ready":self.eligible(self.occurrence(string(&successor["id"])?)?)});
+        delivery["observed_run"] = pin(parent_run);
+        if run.body["state"] == "completed" && !run.body["outputs"]["commit"].is_null() {
+            let producer = &run.body["outputs"]["commit"]["producer"];
+            let step = &run.body["steps"][string(&producer["step"])?];
+            delivery["child_outcome"] = json!(self.pinned(&step["outcome"], "outcome")?);
+        }
+        if !owner.body["outcome"].is_null() {
+            let outcome = self.pinned(&owner.body["outcome"], "outcome")?;
+            let record = self.pinned(&outcome.body["submission"], "submission")?;
+            delivery["settlement"] = record.body["submission"]["evidence"]["settlement"].clone();
+            delivery["submission"] = pin(record);
+            delivery["observed_run"] = delivery["settlement"]["parent_run"].clone();
+            if delivery["settlement"].is_object() {
+                let audit = self
+                    .heads
+                    .values()
+                    .find(|r| r.kind == "bpim/audit" && r.body["submission"] == pin(record))
+                    .ok_or(Error::Installation)?;
+                require(
+                    audit.body["settlement"] == delivery["settlement"]
+                        && audit.body["successor"]["id"] == successor["id"],
+                    "stale-dispatch",
+                )?;
+                delivery["audit"] = pin(audit);
+                delivery["released"] = audit.body["successor"].clone();
+            }
+        }
+        delivery["hold"] =
+            json!(owner.body["state"] == "open" && current["original_active"] != true);
         Ok(
-            json!({"binding":binding,"parent":parent,"owner":owner,"plan":plan,"subject":origin["subject"],"invocation":caller,"definition":definition,"run":run,"steps":tasks,"submissions":submissions,"ownership":{"head":pin(head),"current":current,"original":self.pinned(&origin["attempt"],"attempt")?},"delivery":{"state":owner.body["state"],"outcome":owner.body["outcome"]},"pending":pending,"decisions":approvals,"history":history}),
+            json!({"binding":binding,"parent":parent,"owner":owner,"plan":plan,"subject":origin["subject"],"invocation":caller,"definition":definition,"run":run,"steps":tasks,"submissions":submissions,"ownership":{"head":pin(head),"current":current,"original":self.pinned(&origin["attempt"],"attempt")?},"delivery":delivery,"pending":pending,"decisions":approvals,"history":history}),
         )
     }
 
