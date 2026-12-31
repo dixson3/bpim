@@ -137,6 +137,99 @@ async fn stable_selection_expiry_and_scope_binding() {
     f.close().await;
 }
 
+// Separate exports have separate resume positions. The scope, cut, records,
+// revision order, provenance and totals must still match exactly.
+fn same_snapshot(expected: &[Value], observed: &[Value]) -> bool {
+    let (Some((a, old)), Some((b, new))) = (expected.split_first(), observed.split_first()) else {
+        return false;
+    };
+    if a["kind"] != "export-begin" || !a["cursor"].is_string() || !b["cursor"].is_string() {
+        return false;
+    }
+    let mut header = b.clone();
+    header["cursor"] = a["cursor"].clone();
+    header == *a && old == new
+}
+
+#[test]
+fn export_comparison_requires_exact_content_and_total() {
+    let mut expected = vec![
+        json!({"kind":"export-begin","scope":"https://example.invalid/","cursor":"one","changeOrdinal":1}),
+        line("task"),
+        json!({"kind":"export-end","count":1}),
+    ];
+    let mut repeated = expected.clone();
+    repeated[0]["cursor"] = json!("two");
+    assert!(same_snapshot(&expected, &repeated));
+    repeated[1]["body"]["title"] = json!("new edition");
+    assert!(!same_snapshot(&expected, &repeated));
+    expected.insert(1, line("additional"));
+    expected[3]["count"] = json!(2);
+    assert!(!same_snapshot(&expected, &repeated));
+}
+
+#[tokio::test]
+async fn history_survives_editor_rotation_and_neighbor_updates() {
+    let mut f = Fixture::start().await;
+    let local = "task";
+    let here = f.main.address.clone();
+    let there = f.other.address.clone();
+    let original = f
+        .put(local, json!({"title":"First edition","status":"open"}))
+        .await;
+    let updated = f
+        .put(local, json!({"title":"Current edition","status":"open"}))
+        .await;
+    let first = json!({"type":"Issue","body":{"title":"Adjacent edition","status":"open"}});
+    success(f.http("PUT", &there, local, "owner").json(&first), 200).await;
+    let current = f.get(local).await;
+    assert_eq!(current["id"]["rev"], updated);
+    let revision = format!("{local}?revision={original}");
+    let historical = success(f.http("GET", &here, &revision, "observer"), 200).await;
+    assert_eq!(historical["body"]["title"], "First edition");
+    let (_, history) = stream(f.http("GET", &here, "-/export?revisions=true", "owner")).await;
+    let (_, events) = stream(f.http("GET", &here, "-/changes", "owner")).await;
+    let before = f.counts().await;
+    // A normal editor saves an update before an operator rotates credentials.
+    let issue = json!({"type":"Issue","body":{"title":"Scheduled edit","status":"open"}});
+    let queued = f.http("PUT", &here, local, "editor").json(&issue);
+    f.credentials
+        .insert("editor".into(), Uuid::new_v4().to_string());
+    f.restart().await;
+    let adjacent = json!({"type":"Issue","body":{"title":"Adjacent update","status":"open"}});
+    let (expired, readonly, commit) = tokio::join!(
+        problem(queued, 401, "unauthenticated"),
+        problem(
+            f.http("PUT", &here, local, "observer").json(&issue),
+            403,
+            "forbidden"
+        ),
+        success(f.http("PUT", &there, local, "owner").json(&adjacent), 200)
+    );
+    assert_eq!(expired["retry"], "never");
+    assert_eq!(readonly["retry"], "never");
+    let adjacent_head = success(f.http("GET", &there, local, "owner"), 200).await;
+    assert_eq!(adjacent_head["id"]["rev"], commit["rev"]);
+    assert_eq!(adjacent_head["body"], adjacent["body"]);
+    assert!(f.get(local).await == current);
+    let (_, restored) = stream(f.http("GET", &here, "-/export?revisions=true", "owner")).await;
+    assert!(same_snapshot(&history, &restored));
+    assert!(events == stream(f.http("GET", &here, "-/changes", "owner")).await.1);
+    assert_eq!(f.counts().await, before);
+    let committed = success(f.http("PUT", &here, local, "editor").json(&issue), 200).await;
+    assert_ne!(committed["rev"], updated);
+    assert_eq!(f.get(local).await["body"], issue["body"]);
+    assert_eq!(
+        success(f.http("GET", &here, &revision, "observer"), 200).await,
+        historical
+    );
+    assert_eq!(
+        success(f.http("GET", &there, local, "owner"), 200).await,
+        adjacent_head
+    );
+    f.close().await;
+}
+
 #[tokio::test]
 async fn bounded_cut_feed_and_history_transfer() {
     let mut f = Fixture::start().await;

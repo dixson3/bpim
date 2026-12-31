@@ -236,12 +236,7 @@ async fn sent(request: RequestBuilder, expected: u16) -> Response {
     });
     let out = request.send().await.expect("owned loopback request");
     let code = out.status().as_u16();
-    if code != expected {
-        panic!(
-            "{at:?}: wanted {expected}, received {code}: {}",
-            out.text().await.unwrap()
-        );
-    }
+    assert_eq!(code, expected, "{at:?}: unexpected HTTP status");
     out
 }
 async fn success(req: RequestBuilder, expected: u16) -> Value {
@@ -260,12 +255,163 @@ async fn problem(req: RequestBuilder, expected: u16, code: &str) -> Value {
     if expected == 401 {
         assert_eq!(res.headers()["www-authenticate"], "Bearer");
     }
+    if matches!(
+        code,
+        "unauthenticated" | "resource-not-found" | "forbidden" | "capability-not-supported"
+    ) {
+        return standard_problem(res, expected, code)
+            .await
+            .unwrap_or_else(|| panic!("{at:?}: unexpected problem representation"));
+    }
     let body = res.json::<Value>().await.unwrap();
     assert_eq!(body["status"], expected);
     assert_eq!(body["code"], code, "{at:?}");
     assert_eq!(body["type"], format!("tag:bdp.dev,2026:problem/{code}"));
     body
 }
+// The baseline permission errors have a fixed public representation. Check the
+// whole response, without interpolating private response bytes into failures.
+fn plain_problem(status: u16, code: &str) -> Value {
+    json!({"status":status,"code":code,"title":code,"detail":code,"type":format!("tag:bdp.dev,2026:problem/{code}"),"retry":"never"})
+}
+fn standard_fields(
+    headers: &reqwest::header::HeaderMap,
+    body: &Value,
+    status: u16,
+    code: &str,
+) -> bool {
+    let auth = headers.get("www-authenticate");
+    let allowed = headers.keys().all(|h| {
+        matches!(
+            h.as_str(),
+            "content-type"
+                | "content-length"
+                | "date"
+                | "www-authenticate"
+                | "cache-control"
+                | "vary"
+                | "bdp-revision"
+                | "bdp-cause"
+        ) && headers.get_all(h).iter().count() == 1
+    });
+    allowed
+        && headers
+            .get("content-type")
+            .is_some_and(|v| v == "application/problem+json")
+        && headers
+            .get("cache-control")
+            .is_some_and(|v| v == "no-store")
+        && headers
+            .get("vary")
+            .is_some_and(|v| v == "Accept, Authorization")
+        && headers
+            .get("bdp-revision")
+            .is_some_and(|v| v == "8d9cab6765af898f67e88cd91fd2e09aa3767eaa")
+        && headers
+            .get("bdp-cause")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| Uuid::parse_str(v).is_ok_and(|id| id.to_string() == v))
+        && headers.get_all("www-authenticate").iter().count() == usize::from(status == 401)
+        && (status != 401 || auth.is_some_and(|v| v == "Bearer"))
+        && body == &plain_problem(status, code)
+}
+async fn standard_problem(res: Response, status: u16, code: &str) -> Option<Value> {
+    let headers = res.headers().clone();
+    let data = res.bytes().await.ok()?;
+    if headers
+        .get("content-length")
+        .is_some_and(|length| length.as_bytes() != data.len().to_string().as_bytes())
+    {
+        return None;
+    }
+    let doc = serde_json::from_slice::<Value>(&data).ok()?;
+    standard_fields(&headers, &doc, status, code).then_some(doc)
+}
+
+#[test]
+fn problem_contract_detects_added_fields_and_links() {
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert("content-type", "application/problem+json".parse().unwrap());
+    headers.insert("cache-control", "no-store".parse().unwrap());
+    headers.insert("vary", "Accept, Authorization".parse().unwrap());
+    headers.insert(
+        "bdp-revision",
+        "8d9cab6765af898f67e88cd91fd2e09aa3767eaa".parse().unwrap(),
+    );
+    headers.insert("bdp-cause", Uuid::new_v4().to_string().parse().unwrap());
+    let problem = plain_problem(404, "resource-not-found");
+    let accepted = |h: &reqwest::header::HeaderMap, b: &Value| {
+        standard_fields(h, b, 404, "resource-not-found")
+    };
+    assert!(accepted(&headers, &problem));
+    let mut extra = problem.clone();
+    extra["detail"] = json!("fixture-only diagnostic");
+    assert!(!accepted(&headers, &extra));
+    for name in [
+        "link",
+        "etag",
+        "location",
+        "bdp-cursor",
+        "bdp-count",
+        "last-modified",
+    ] {
+        let mut modified = headers.clone();
+        modified.insert(name, "fixture".parse().unwrap());
+        assert!(!accepted(&modified, &problem));
+    }
+    assert!(!accepted(&headers, &json!({"status":200})));
+}
+/// Discovery is a public service resource. An ordinary history update and
+/// credential rotation leave its representation and cache tag stable.
+#[tokio::test]
+async fn public_catalog_is_stable_across_principals_and_restart() {
+    let mut f = Fixture::start().await;
+    let service = format!("{}/casefile/", f.origin);
+    let catalog = "sys/packages/bpim.casefile/catalog";
+    let initial = sent(f.http("GET", &service, catalog, ""), 200).await;
+    let tag = initial.headers()["etag"].clone();
+    let template = initial.json::<Value>().await.unwrap();
+    let names: std::collections::BTreeSet<_> = template["body"]["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|op| op["name"].as_str().unwrap())
+        .collect();
+    for op in [
+        "start-child",
+        "recover-start",
+        "case-recovery",
+        "complete",
+        "decide-plan",
+        "register-blob",
+        "seal",
+        "export",
+        "verify",
+        "restore-status",
+        "activate",
+        "retire",
+    ] {
+        assert!(names.contains(op), "catalog missing {op}");
+    }
+    let title = uuid::Uuid::new_v4().to_string();
+    f.put("work", json!({"title":title,"status":"open"})).await;
+    f.restart().await;
+    for who in ["", "owner", "observer", "editor", "outside"] {
+        let response = sent(f.http("GET", &service, catalog, who), 200).await;
+        assert!(response.headers()["etag"] == tag);
+        assert!(response.json::<Value>().await.unwrap() == template);
+        let cached = sent(
+            f.http("GET", &service, catalog, who)
+                .header("if-none-match", &tag),
+            304,
+        )
+        .await;
+        assert!(cached.bytes().await.unwrap().is_empty());
+    }
+    assert_eq!(f.get("work").await["body"]["title"], title);
+    f.close().await;
+}
+
 fn proposed(id: &str) -> Value {
     json!({"requestedId":{"kind":"exact","value":id},"type":"Issue","body":{"title":"owned","status":"open","priority":2}})
 }

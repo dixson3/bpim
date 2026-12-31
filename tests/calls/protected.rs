@@ -6,6 +6,83 @@ use serde_json::{Value, json};
 use sqlx::{PgConnection, Row};
 use std::future::IntoFuture;
 
+// Fixture installation and phase changes are kept outside the HTTP consumer.
+// Cache comparisons use only the public service descriptor and catalog.
+async fn public_metadata(
+    http: &Client,
+    origin: &str,
+) -> [(reqwest::header::HeaderValue, Value); 2] {
+    async fn representation(http: &Client, url: String) -> (reqwest::header::HeaderValue, Value) {
+        let response = http.get(&url).send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        let tag = response.headers()["etag"].clone();
+        let document = response.json::<Value>().await.unwrap();
+        let fresh = http
+            .get(url)
+            .header("if-none-match", &tag)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(fresh.status(), 304);
+        assert!(fresh.bytes().await.unwrap().is_empty());
+        (tag, document)
+    }
+    let service = format!("{origin}/casefile/");
+    let (descriptor, catalog) = tokio::join!(
+        representation(http, service.clone()),
+        representation(http, format!("{service}sys/packages/bpim.casefile/catalog"))
+    );
+    assert!(
+        catalog.1["body"]["members"]
+            .as_array()
+            .is_some_and(|ops| !ops.is_empty())
+    );
+    [descriptor, catalog]
+}
+
+#[tokio::test]
+async fn published_metadata_is_stable_across_activation() {
+    let fixture = Fixture::start().await;
+    let dst = Target::new(&fixture.ticket).await;
+    dst.copy(&fixture).await.unwrap();
+    let provider = dst.reopen(&fixture.key).await;
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", socket.local_addr().unwrap());
+    let listener = tokio::spawn(axum::serve(socket, router(provider.clone())).into_future());
+    let client = Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .unwrap();
+    let owner = provider.authenticate(OWNER).unwrap();
+    let recovered = owner.open(&fixture.src.case.id).await.unwrap();
+    assert_eq!(recovered.state, "replay-only");
+    let before = public_metadata(&client, &origin).await;
+    dst.verify(&fixture).await.unwrap();
+    let publication = &fixture.ticket.entry;
+    owner
+        .activate(
+            &recovered,
+            "make-current",
+            publication.cut.seq,
+            &publication.private_digest,
+        )
+        .await
+        .unwrap();
+    let active = owner.open(&fixture.src.case.id).await.unwrap();
+    assert_eq!(active.generation, recovered.generation + 1);
+    assert_eq!(active.state, "active");
+    assert!(
+        before == public_metadata(&client, &origin).await,
+        "public descriptor or package registry changed"
+    );
+    listener.abort();
+    let _ = listener.await;
+    provider.close().await;
+    fixture.stop().await;
+}
+
 /// Capture complete row multisets, including leases, historical revisions,
 /// receipts, archive proofs and retirement markers. No private values in errors.
 async fn snapshot(db: &mut PgConnection) -> Vec<(String, String)> {
