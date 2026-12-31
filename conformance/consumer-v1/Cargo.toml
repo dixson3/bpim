@@ -1,0 +1,15 @@
+[package]
+name = "bpim-contract-driver"
+version = "1.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[workspace]
+
+[dependencies]
+bpim = { path = "../.." }
+tokio = { version = "1", features = ["full"] }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+sha2 = "0.10"
+uuid = { version = "1", features = ["serde", "v4"] }

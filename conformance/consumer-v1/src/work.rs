@@ -1,0 +1,345 @@
+use super::*;
+impl Live {
+    async fn accept(
+        submit_client: &Client,
+        locator: Option<&PathBuf>,
+        api: &CasefileClient<'_>,
+        c: &Case,
+        a: &V,
+        run: &Resource,
+    ) -> R {
+        let grant_path = locator.ok_or("not_open")?.with_extension("claim");
+        let g: V = serde_json::from_slice(&fs::read(grant_path).map_err(|_| "not_claimed")?)
+            .map_err(|_| "bad_locator")?;
+        check(
+            g["attempt"]["id"] == a["attempt"]
+                && g["occurrence"]["id"] == a["occurrence"]
+                && g["actor"] == a["actor"]
+                && g["run_pin"]["id"] == a["run"]
+                && g["address"] == c.address,
+            "stale_attempt",
+        )?;
+        let mut expected = heads(&[
+            &g["attempt"],
+            &g["head"],
+            &g["run"],
+            &g["occurrence"],
+            &g["run_pin"],
+            &g["active"],
+        ])?;
+        let kind = word(&a["kind"])?;
+        check(matches!(kind, "complete" | "fail"), "invalid_kind")?;
+        let packet = if kind == "complete" {
+            json!({"kind":kind,"outputs":a["outputs"],"result":a["result"]})
+        } else {
+            json!({"kind":kind,"reason":a["reason"]})
+        };
+        let hex = sha(packet.to_string().as_bytes());
+        check(a["result_digest"] == hex, "wrong_digest")?;
+        let task = resolve(api, c, &g["occurrence"]).await?;
+        let d = &task.body["dispatch"];
+        let mut evidence =
+            json!({"report":packet.to_string(),"opaque":{"scope":"urn:synthetic:casefile"}});
+        if kind == "complete" {
+            evidence["result"] = json!({"producer":d,"attempt":g["attempt"],"digest":d["digest"],"outputs":a["outputs"]});
+        }
+        let input = json!({"attempt":g["attempt"],"head":g["head"],"run":g["run"],"occurrence":g["occurrence"],"token":null,"base":g["active"],"submission":{"commit":hex[..40],"verdict":if kind=="complete"{"passed"}else{"failed"},"refs":[],"evidence":evidence,"amendment":null}});
+        let delegate = submit_client.casefile().await.map_err(refusal)?;
+        let call = delegate
+            .guarded(
+                "complete",
+                &sha(word(&a["attempt"])?.as_bytes()),
+                &cmd(c, expected.take(), input),
+            )
+            .await
+            .map_err(refusal)?;
+        check(call.value["submission"].is_object(), "missing_receipt")?;
+        Ok(
+            json!({"ack":{"run":d["run"],"attempt":call.value["outcome"].get("attempt").unwrap_or(&g["attempt"]["id"]),"occurrence":call.value["occurrence"]["id"],"kind":kind,"result_digest":hex,"reason":a["reason"],"call":call.call_id,"transaction":call.transaction,"submission":call.value["submission"]},"replayed":json!(run.id.rev)!=g["run_pin"]["rev"]}),
+        )
+    }
+    async fn outcome(api: &CasefileClient<'_>, c: &Case, row: &Resource) -> R {
+        let r = &row.body;
+        let mut evidence = vec![];
+        let mut attempts = vec![];
+        for step in r["steps"].as_object().ok_or("missing_steps")?.values() {
+            for a in step["attempts"].as_array().ok_or("missing_attempts")? {
+                let record = resolve(api, c, &a["submission"]).await?;
+                let packet: V =
+                    serde_json::from_str(word(&record.body["submission"]["evidence"]["report"])?)
+                        .map_err(|_| "bad_packet")?;
+                let ack = json!({"run":row.id.id,"attempt":a["attempt"]["id"],"occurrence":step["occurrence"]["id"],"kind":packet["kind"],"result_digest":sha(packet.to_string().as_bytes()),"reason":packet["reason"]});
+                attempts.push(ack.clone());
+                evidence.push(json!({"attempt":a["attempt"]["id"],"result":packet["result"],"outputs":record.body["projected"],"ack":ack,"record":record.id,"attempt_pin":a["attempt"],"producer":record.body["dispatch"],"digest":record.body["digest"]}));
+            }
+        }
+        let done = r["state"] == "completed";
+        let failed = r["state"] == "exhausted";
+        Ok(
+            json!({"run":row.id.id,"outcome":if done{"succeeded"}else if failed{"exhausted"}else if attempts.is_empty(){"running"}else{"retrying"},"success":done,"terminal":done||failed,"recorded":done||failed,"end":r["steps"]["done"]["occurrence"],"outputs":r["outputs"],"attempts":attempts,"evidence":evidence,"state":r["state"],"head":row.id}),
+        )
+    }
+}
+const ALIASES: [&str; 4] = ["leaf", "a", "b", "checks"];
+fn rel(pin: &V) -> R<String> {
+    Ok(format!("{}@{}", pinned(pin)?, word(&pin["rev"])?))
+}
+fn reference(id: &str, c: &Case) -> R<Reference> {
+    let (name, r) = id.split_once('@').ok_or("invalid_pin")?;
+    Ok(Reference {
+        id: name.to_string(),
+        rev: Some(r.parse().map_err(|_| "invalid_pin")?),
+        scope: Some(c.address.clone()),
+    })
+}
+fn prop(x: &Resource) -> R {
+    Ok(
+        json!({"definition":rel(&json!(x.id))?,"alias":x.body["name"],"source_sha256":sha(word(&x.body["source"])?.as_bytes()),"digest":x.body["digest"]}),
+    )
+}
+async fn mount(api: &CasefileClient<'_>, c: &Case, name: &str, source: String) -> R {
+    let doc = Definition {
+        name: name.to_string(),
+        source_id: format!("cases/{name}.edn"),
+        source,
+        format: if matches!(name, "a" | "b") {
+            portable::CASEFILE_PLAN.into()
+        } else {
+            portable::CASEFILE.into()
+        },
+    };
+    let report = api.validate_definition(c, &doc).await.map_err(refusal)?;
+    let id = format!("definition/{name}");
+    let reference = write(
+        api,
+        c,
+        "publish-definition",
+        &format!("mount-{name}"),
+        json!({(id):null}),
+        json!(doc),
+    )
+    .await?;
+    let raw = resolve(api, c, &reference).await?;
+    check(
+        raw.body["source"] == doc.source && raw.body["digest"] == report["digest"],
+        "wrong_mount",
+    )?;
+    prop(&raw)
+}
+async fn owner_plan(api: &CasefileClient<'_>, c: &Case, plan: &str) -> R {
+    let get = |alias: &str| format!("definition/{alias}");
+    let leaf = show(api, c, &get("leaf")).await?;
+    let review = show(api, c, &get("checks")).await?;
+    let edition = show(api, c, &get(plan)).await?;
+    let role = word(&leaf.body["graph"]["provenance"]["nodes"]["do"]["executor"]["role"])?;
+    let mut roles = json!({});
+    for (id, path) in [
+        ("role-input", role),
+        ("agent-input", "roles/audit.md"),
+        ("human-input", "roles/observer.md"),
+    ] {
+        let note = "Report only synthetic observations for the public rehearsal.";
+        let pin = write(
+            api,
+            c,
+            "put-revision",
+            id,
+            json!({(id):null}),
+            json!({"id":id,"kind":"input","body":{"path":path,"source":note}}),
+        )
+        .await?;
+        roles[path] = json!({"pin":pin,"digest":sha(note.as_bytes())});
+    }
+    let leaf = leaf.id;
+    let review = review.id;
+    let mut edition_source = json!({});
+    for k in ["format", "source_id", "source"] {
+        edition_source[k] = edition.body[k].clone();
+    }
+    edition_source["name"] = json!(plan);
+    let definition = json!({"id":"plan","kind":"plan","body":{
+        "formula_pins":[leaf,review],"closure":{"review":review,"approval":review,"reviewer":"reviewer"},
+        "plan_pin":edition.id,"hook_bindings":{"review":{"definition":review,"selector":"inspect"},"approval":{"definition":review,"selector":"signoff"}},
+        "role_pins":roles,"mounted_plan":edition_source,"dependent":"publish","work_binding":{"definition":leaf,"selector":"task","hook":"work"},"owner":"controller","subject":"ticket","hook":"work"}});
+    let pinned = write(
+        api,
+        c,
+        "put-revision",
+        "install-plan",
+        json!({"plan":null}),
+        definition,
+    )
+    .await?;
+    let active = json!(show(api, c, ACTIVE).await?.id);
+    let policy = json!(show(api, c, POLICY).await?.id);
+    let activation = write(
+        api,
+        c,
+        "propose-plan",
+        "select",
+        heads(&[&active, &policy])?,
+        json!({"base":active,"plan":pinned}),
+    )
+    .await?;
+    Ok(json!({"plan":pinned,"active":activation["active"],"edition":edition.id}))
+}
+fn key() -> String {
+    Uuid::new_v4().to_string()
+}
+impl Live {
+    pub async fn work(&self, op: &str, a: &V) -> R {
+        let api = self.http.casefile().await.map_err(refusal)?;
+        let c = self.case.as_ref().ok_or("not_open")?;
+        let root = &self.root;
+        let locator = self.locator.as_ref();
+        match op {
+            "mount" => {
+                let path = PathBuf::from(word(&a["path"])?)
+                    .canonicalize()
+                    .map_err(|_| "missing_input")?;
+                check(path.starts_with(root), "input_scope")?;
+                let name = word(&a["alias"])?;
+                check(ALIASES.contains(&name), "unsupported_alias")?;
+                let source = fs::read_to_string(path).map_err(|_| "invalid_source")?;
+                check(
+                    a["sha256"].is_null() || a["sha256"] == sha(source.as_bytes()),
+                    "wrong_pin",
+                )?;
+                mount(&api, c, name, source).await
+            }
+            "mounts" => {
+                let list = api.casefile_mounts(c).await.map_err(refusal)?;
+                Ok(json!({"mounts":list.iter().map(prop).collect::<R<Vec<V>>>()?}))
+            }
+            "describe" => {
+                let reference = reference(word(&a["definition"])?, c)?;
+                let graph = api
+                    .describe_casefile_process(c, &reference, word(&a["process"])?)
+                    .await
+                    .map_err(refusal)?;
+                let n = word(&a["element"])?;
+                let source = &graph["graph"]["provenance"];
+                let task = &source["nodes"][n];
+                check(task.is_object(), "not_found")?;
+                Ok(
+                    json!({"definition":a["definition"],"process":a["process"],"element":n,"role":task["executor"]["role"],"accepts":task["accepts"],"digest":graph["digest"],"provenance":source}),
+                )
+            }
+            "create_owner" => {
+                let install = owner_plan(&api, c, a["edition"].as_str().unwrap_or("a")).await?;
+                let mut created = Vec::new();
+                for id in ["ticket", "publish"] {
+                    let issued = write(
+                        &api,
+                        c,
+                        "create-occurrence",
+                        id,
+                        json!({(id):null,(ACTIVE):install["active"]["rev"]}),
+                        json!({"id":id,"plan":install["plan"],"inputs":[],"guidance":[]}),
+                    )
+                    .await?;
+                    created.push(issued);
+                }
+                let edge = write(
+                    &api,
+                    c,
+                    "add-dependency",
+                    "order",
+                    heads(&[&created[0], &created[1]])?,
+                    json!({"dependent":pinned(&created[1])?,"prerequisite":pinned(&created[0])?}),
+                )
+                .await?;
+                Ok(
+                    json!({"owner":created[0]["id"],"dependent":created[1]["id"],"plan":rel(&install["edition"])?,"plan_pin":install["plan"],"dependency":edge}),
+                )
+            }
+            "invoke" => {
+                let plan = show(&api, c, "plan").await?;
+                let body = &plan.body;
+                let def = &body["work_binding"]["definition"];
+                check(
+                    a["owner"] == body["subject"]
+                        && a["plan"] == rel(&body["plan_pin"])?
+                        && a["definition"] == rel(def)?
+                        && a["process"] == body["work_binding"]["selector"]
+                        && a["hook"] == body["hook"]
+                        && a["generation"] == c.generation
+                        && a["params"].is_object(),
+                    "wrong_pin",
+                )?;
+                let active = json!(show(&api, c, ACTIVE).await?.id);
+                let created=write(&api,c,"invoke-definition","work",heads(&[&active])?,json!({"definition":def,"plan":plan.id,"target":"process","bindings":a["params"]})).await?;
+                Ok(json!({"run":created["run"]["id"],"invocation":created["invocation"]}))
+            }
+            "caller" | "outcome" | "ready" | "claim" | "submit" => {
+                let run_id = word(&a["run"])?;
+                let r = show(&api, c, run_id).await.map_err(|_| "read_run")?;
+                let run = &r.body;
+                let step = &run["steps"]["do"];
+                let task = &step["occurrence"];
+                let row = resolve(&api, c, task).await.map_err(|_| "read_step")?;
+                let dispatch = &row.body["dispatch"];
+                check(dispatch["run"] == run_id, "wrong_run")?;
+                let who = word(&dispatch["subject"])?;
+                if op == "caller" {
+                    let invocation = show(&api, c, word(&dispatch["invocation"])?).await?;
+                    let body = invocation.body;
+                    return Ok(
+                        json!({"run":run_id,"owner":body["subject"],"plan":rel(&body["plan_pin"])?,"definition":rel(&body["definition"])?,"process":body["selector"],"hook":body["hook"],"generation":dispatch["generation"],"params":body["parameters"],"observed":body}),
+                    );
+                }
+                if op == "outcome" {
+                    return Self::outcome(&api, c, &r).await;
+                }
+                let worker = self.worker.casefile().await.map_err(refusal)?;
+                if op == "ready" {
+                    let jobs = worker.ready(c).await.map_err(|_| "worker_ready")?;
+                    let mut rows = vec![];
+                    for t in jobs.ready {
+                        if t.id == pinned(task)? && json!(t.rev) == task["rev"] {
+                            rows.push(json!({"run":run_id,"occurrence":t.id,"element":dispatch["step"],"dispatch":dispatch,"head":task}))
+                        }
+                    }
+                    return Ok(json!({"occurrences":rows}));
+                }
+                if op == "submit" {
+                    return Self::accept(&self.submitter, locator, &api, c, a, &r).await;
+                }
+                check(
+                    a["occurrence"] == task["id"]
+                        && a["actor"] == env::var("STORY_ACTOR").map_err(|_| "configuration")?,
+                    "invalid_actor",
+                )?;
+                let assignment = key();
+                let mut expected = heads(&[task])?;
+                expected[format!("workflow/run/{assignment}")] = V::Null;
+                let auth=write(&api,c,"authorize-run",&assignment,expected,json!({"run":assignment,"occurrence":task,"worker":"worker","submitter":"outsider"})).await?;
+                let slot = format!("workflow/ownership/{}", pinned(task)?);
+                let mut expected = heads(&[&auth, task])?;
+                if step["attempts"].as_array().is_some_and(|a| !a.is_empty()) {
+                    expected[&slot] = json!(show(&api, c, &slot).await?.id.rev);
+                } else {
+                    expected[&slot] = V::Null;
+                }
+                let lease = write(
+                    &worker,
+                    c,
+                    "claim",
+                    &key(),
+                    expected,
+                    json!({"run":assignment,"occurrence":task,"duration_seconds":300}),
+                )
+                .await?;
+                let receipt = json!({"attempt":lease["attempt"],"head":lease["head"],"run":auth,"occurrence":task,"address":c.address,"run_pin":r.id,"active":dispatch["approved"],"actor":a["actor"]});
+                private(
+                    &locator.ok_or("not_open")?.with_extension("claim"),
+                    &receipt,
+                )?;
+                Ok(
+                    json!({"attempt":lease["attempt"]["id"],"occurrence":task["id"],"run":run_id,"owner":who,"dispatch":dispatch}),
+                )
+            }
+            _ => Err("unsupported"),
+        }
+    }
+}
