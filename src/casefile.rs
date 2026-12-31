@@ -1,6 +1,7 @@
 //! The compiled registry is the allowlist for both reflection and dispatch.
 use super::{wire::*, wire_calls::*, wire_ops::fingerprint, wire_values::*, *};
 use crate::workflow::guards::{READS, WRITES};
+use crate::workflow::ownership;
 use axum::{http::HeaderMap, response::Response};
 use serde::de::DeserializeOwned;
 fn safe(name: &str) -> bool {
@@ -21,11 +22,21 @@ pub(crate) const MEMBERS: &[&str] = &[
     "show",
     "guard-state",
     "history",
+    "submission-context",
     "enroll",
     "grant-worker",
     "put-revision",
     "create-occurrence",
     "add-dependency",
+    "authorize-run",
+    "revoke-run",
+    "claim",
+    "heartbeat",
+    "release",
+    "handoff",
+    "redeem",
+    "cancel-handoff",
+    "expire",
 ];
 
 pub(crate) fn path(name: &str) -> String {
@@ -82,6 +93,22 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                 &["case", "resource"],
             )
         }
+        "submission-context" => {
+            args = json!({"case":case,"attempt":pin,"head":pin});
+            record(
+                json!({"attempt":pin,"head":pin,"occurrence":pin,"generation":{"type":"integer","minimum":1},"worker":text,"submitter":text,"run":pin,"deadline":text}),
+                &[
+                    "attempt",
+                    "head",
+                    "occurrence",
+                    "generation",
+                    "worker",
+                    "submitter",
+                    "run",
+                    "deadline",
+                ],
+            )
+        }
         "guard-state" => {
             args = json!({"case":case});
             json!({"type":"object"})
@@ -101,6 +128,7 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                     json!({"id":text,"plan":{"type":"object"},"inputs":{"type":"array","items":{"type":"object"}},"guidance":{"type":"array","items":{"type":"object"}}})
                 }
                 "add-dependency" => json!({"dependent":text,"prerequisite":text}),
+                op if ownership::OPS.contains(&op) => ownership::parameters(op),
                 _ => unreachable!(),
             };
             let keys = fields
@@ -125,6 +153,9 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                     json!({"type":"object","required":["managed"],"properties":{"managed":{"const":true}}})
                 }
                 "grant-worker" => record(json!({"worker":text}), &["worker"]),
+                op if ownership::OPS.contains(&op) && op != "authorize-run" => {
+                    ownership::reply_schema(op, &pin)
+                }
                 _ => pin,
             }
         }
@@ -147,7 +178,7 @@ pub(crate) fn member(name: &str) -> Value {
 }
 pub(crate) fn failure_schema() -> Value {
     record(
-        json!({"kind":{"const":"bpim.casefile"},"code":{"enum":["request-conflict","case-immutable","stale-generation","stale-head","enrollment-required","guard-required","resource-conflict","duplicate-dependency","dependency-cycle","occurrence-closed","stale-plan","generated-topology-locked","plan-not-active","unknown-head"]},"retry":{"const":"after-state-change"}}),
+        json!({"kind":{"const":"bpim.casefile"},"code":{"enum":["request-conflict","case-immutable","stale-generation","stale-head","enrollment-required","guard-required","resource-conflict","duplicate-dependency","dependency-cycle","occurrence-closed","stale-plan","generated-topology-locked","plan-not-active","unknown-head","stale-acquisition","stale-reservation","run-ineligible","run-conflict","lease-live","not-ready","wrong-recipient"]},"retry":{"const":"after-state-change"}}),
         &["kind", "code", "retry"],
     )
 }
@@ -167,6 +198,10 @@ fn example(name: &str) -> Value {
         "resolve-pin" | "show" => (
             json!({"case":case,"reference":{"scope":case["address"],"id":pin["id"],"rev":pin["rev"]}}),
             json!({"case":case,"resource":{"id":pin,"type":"bpim/casefile","body":{"title":"Example"}}}),
+        ),
+        "submission-context" => (
+            json!({"case":case,"attempt":pin,"head":pin}),
+            json!({"attempt":pin,"head":pin,"occurrence":pin,"generation":1,"worker":"worker","submitter":"submitter","run":pin,"deadline":"2027-01-01T00:00:00Z"}),
         ),
         "guard-state" => (
             json!({"case":case}),
@@ -193,6 +228,7 @@ fn example(name: &str) -> Value {
             json!({"case":case,"expected":{"work":pin["rev"],"prior":pin["rev"]},"input":{"dependent":"work","prerequisite":"prior"}}),
             json!({"id":"dependency/00000000-0000-4000-8000-000000000008","rev":pin["rev"]}),
         ),
+        op if ownership::OPS.contains(&op) => ownership::example(op, &case, &pin),
         _ => unreachable!(),
     };
     json!({"request":{"arguments":args,"idempotencyKey":"example"},"reply":{"callId":"00000000-0000-4000-8000-000000000004","cause":"00000000-0000-4000-8000-000000000004","outcome":{"kind":"success","value":value}}})
@@ -220,15 +256,18 @@ pub(crate) fn conforms(schema: &Value, v: &Value) -> bool {
                 .iter()
                 .all(|(k, v)| props.get(k).is_some_and(|ty| conforms(ty, v)))
         }),
-        Some("integer") => v
-            .as_i64()
-            .is_some_and(|i| (1..=i32::MAX as i64).contains(&i)),
+        Some("integer") => v.as_i64().is_some_and(|i| {
+            let min = schema["minimum"].as_i64().unwrap_or(i64::MIN);
+            let max = schema["maximum"].as_i64().unwrap_or(i64::MAX);
+            (min..=max).contains(&i)
+        }),
         Some("array") => v
             .as_array()
             .is_some_and(|items| items.iter().all(|v| conforms(&schema["items"], v))),
         Some("string") => v.as_str().is_some_and(|s| match schema["format"].as_str() {
             Some("uuid") => Uuid::parse_str(s).is_ok_and(|id| id.to_string() == s),
             Some("uri") => reqwest::Url::parse(s).is_ok(),
+            Some("date-time") => chrono::DateTime::parse_from_rfc3339(s).is_ok(),
             _ => valid(s, schema["maxLength"].as_u64().unwrap_or(u64::MAX) as usize),
         }),
         _ => false,
@@ -249,12 +288,14 @@ pub(crate) fn catalog_body() -> Value {
                 "provision" => ("authenticated principal", "new or replay", "registry"),
                 "list" | "open" => ("visible cases", "visible", "registry"),
                 "candidates" => ("worker", "active", "reads"),
+                "submission-context"=>("assigned submitter","live grant at the observed head","ownership"),
                 "ready" => ("worker", "active work only; empty when inactive", "reads"),
                 "show" | "resolve-pin" => (
                     "visible case, exact address and generation",
                     "non-retired",
                     "reads",
                 ),
+                _ if ownership::OPS.contains(&name)=> (if ownership::WORKER_OPS.contains(&name){"named worker"}else if matches!(name,"expire"|"cancel-handoff"){"recipient or owner"}else{"owner"},"active exact occurrence and run","ownership"),
                 _ if WRITES.contains(&name) || READS.contains(&name)=>("owner","active writes, authorized private replay","guards"),
                 _ => unreachable!(),
             };
@@ -270,7 +311,7 @@ pub(crate) fn catalog_body() -> Value {
     json!({
         "package":"bpim.casefile", "version":VERSION, "authority":authority(),
         "core":{"version":super::wire::VERSION,"revision":BDP_REVISION},
-        "required":["registry","reads","guards"], "optional":[],
+        "required":["registry","reads","guards","ownership"], "optional":[],
         "scope":"/casefile/", "data":"/scopes/{uuid}/",
         "limits":{"bytes":6291456,"contextBytes":16384,"key":"^[A-Za-z0-9_-]{1,200}$"},
         "transport":{
@@ -322,6 +363,15 @@ async fn dispatch(actor: &Session, name: &str, args: &Value, key: &str) -> Resul
                 )
                 .await?
         ),
+        "submission-context" => {
+            actor
+                .submission_context(
+                    &decode(&args["case"])?,
+                    &decode(&args["attempt"])?,
+                    &decode(&args["head"])?,
+                )
+                .await?
+        }
         "guard-state" => actor.guard_state(&decode(&args["case"])?).await?,
         "history" => json!(
             actor

@@ -14,6 +14,50 @@ fn check(ok: bool) -> Result<()> {
 fn read<T: DeserializeOwned>(value: Value) -> Result<T> {
     serde_json::from_value(value).map_err(|_| Error::Installation)
 }
+fn validate_assignment_reply(
+    name: &str,
+    args: &Value,
+    expected: &Value,
+    value: &Value,
+) -> Result<()> {
+    use crate::workflow::ownership::{run_id, slot_id};
+    let task = args["occurrence"]["id"].as_str().ok_or(Error::Invalid)?;
+    let run = run_id(args["run"].as_str().ok_or(Error::Invalid)?);
+    let slot = slot_id(task);
+    if let Some(h) = value.get("head") {
+        check(h["id"] == slot && h["rev"] != expected[&slot])?;
+    }
+    match name {
+        "authorize-run" => check(value["id"] == run),
+        "revoke-run" => {
+            check(value["revoked"]["id"] == run && value["revoked"]["rev"] != expected[&run])
+        }
+        "claim" | "redeem" => {
+            let token = value["token"].as_str().ok_or(Error::Installation)?;
+            check(
+                value["occurrence"] == args["occurrence"]
+                    && value["run"]["id"] == run
+                    && value["run"]["rev"] == expected[&run]
+                    && value["attempt"]["id"]
+                        .as_str()
+                        .is_some_and(|s| s.starts_with("attempt/"))
+                    && token.len() == 43
+                    && token
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')),
+            )
+        }
+        "heartbeat" => check(value["attempt_id"] == args["attempt_id"]),
+        "handoff" => check(
+            value["reservation"]["id"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("reservation/")),
+        ),
+        "release" => check(value["ended"] == args["attempt_id"]),
+        "cancel-handoff" => check(value["ended"] == args["reservation_id"]),
+        _ => Ok(()),
+    }
+}
 fn single_header<'a>(response: &'a reqwest::Response, key: &str) -> Result<&'a str> {
     let mut values = response.headers().get_all(key).iter();
     let value = values.next().ok_or(Error::Installation)?;
@@ -172,6 +216,15 @@ async fn decode_reply(response: reqwest::Response, output_schema: &Value) -> Res
         return Err(match outcome["error"]["code"].as_str() {
             Some("request-conflict") => Error::Conflict,
             Some("stale-generation") => Error::Guard("stale-generation"),
+            Some("stale-acquisition") => Error::Guard("stale-acquisition"),
+            Some("stale-reservation") => Error::Guard("stale-reservation"),
+            Some("run-ineligible") => Error::Guard("run-ineligible"),
+            Some("run-conflict") => Error::Guard("run-conflict"),
+            Some("lease-live") => Error::Guard("lease-live"),
+            Some("not-ready") => Error::Guard("not-ready"),
+            Some("wrong-recipient") => Error::Guard("wrong-recipient"),
+            Some("occurrence-closed") => Error::Guard("occurrence-closed"),
+            Some("generated-topology-locked") => Error::Guard("generated-topology-locked"),
             Some("stale-head") => Error::Guard("stale-head"),
             Some("enrollment-required") => Error::Guard("enrollment-required"),
             Some("case-immutable") => Error::Guard("case-immutable"),
@@ -190,6 +243,28 @@ impl CasefileClient<'_> {
                 && !case.state.is_empty()
                 && case.address.ends_with('/'),
         )
+    }
+    /// Observe the submitter at an exact head. Acceptance checks authority again under lock.
+    pub async fn submission_context(
+        &self,
+        case: &Case,
+        attempt: &Pin,
+        head: &Pin,
+    ) -> Result<Value> {
+        self.verify_case(case)?;
+        let result: Value = self
+            .invoke(
+                "submission-context",
+                json!({"case":case,"attempt":attempt,"head":head}),
+                None,
+            )
+            .await?;
+        check(
+            result["attempt"] == json!(attempt)
+                && result["head"] == json!(head)
+                && result["generation"] == case.generation,
+        )?;
+        Ok(result)
     }
     pub async fn guard_state(&self, case: &Case) -> Result<Value> {
         self.verify_case(case)?;
@@ -211,12 +286,15 @@ impl CasefileClient<'_> {
         request: &GuardedCommand,
     ) -> Result<CommittedCall> {
         self.verify_case(&request.case)?;
-        request.normalize(name)?;
+        let normalized = request.normalize(name)?;
         let reply = self.exchange(name, json!(request), Some(key)).await?;
         let committed: CommittedCall = read(
             json!({"callId":reply["callId"],"cause":reply["cause"],"transaction":reply["transaction"],"value":reply["outcome"]["value"]}),
         )?;
         check(!committed.transaction.is_nil())?;
+        if crate::workflow::ownership::OPS.contains(&name) {
+            validate_assignment_reply(name, &normalized, &request.expected, &committed.value)?;
+        }
         Ok(committed)
     }
     pub async fn reflect(&self) -> Result<Vec<Value>> {

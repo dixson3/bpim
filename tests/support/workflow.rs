@@ -86,6 +86,22 @@ impl Setup {
         setup.op("grant-worker", json!({"worker":"worker"})).await;
         setup
     }
+    /// Restart only the listener owned by this fixture and reopen its pool.
+    #[allow(dead_code)]
+    pub async fn restart_with(&mut self, config: Config) {
+        self.server.abort();
+        let _ = (&mut self.server).await;
+        self.provider.close().await;
+        let listener = TcpListener::bind(self.base.strip_prefix("http://").unwrap())
+            .await
+            .unwrap();
+        self.provider = Provider::connect(config).await.unwrap();
+        self.session = self.provider.authenticate("owner-key").unwrap();
+        self.worker = self.provider.authenticate("worker-key").unwrap();
+        self.reviewer = self.provider.authenticate("human-key").unwrap();
+        self.server =
+            tokio::spawn(axum::serve(listener, router(self.provider.clone())).into_future());
+    }
     pub async fn stop(self) {
         // Keep the server and all client handles alive until shutdown begins.
         drop((self.http, self.human, self.agent, self.base, self.app));

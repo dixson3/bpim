@@ -81,6 +81,10 @@ Native `workflow-definitions/1` and a future portable profile have independent c
 
 Native generation accompanies every workflow payload. Export, status and verify take the operation name as their native key. Ordinary allocation keys, principal-scoped provisioning keys, case command keys, lease tokens and restore receipts occupy distinct domains. Keep the original command, generation, principal and key together on retries. An occurrence revision selects the work, an attempt ID names a lease and the token proves possession. A state transition does not rewrite a historical resource revision. The native definition profile supplies profile, formats, targets, scope and operations. Publishing and invoking check that profile first. The storage profile covers the cut, blob and restore rows. The registry and reads profiles can operate before storage is attached.
 
+## Execution ownership
+
+The [ownership protocol](native-ownership.md) adds authorize-run, revoke-run, claim, heartbeat, release, handoff, redeem, cancel-handoff, expire and the read-only submission-context check. The owner names the worker and submitter. Claim pins the run and observed heads in addition to the exact native ready reference. Proof-bearing commands pin the attempt and occurrence. Handoff replaces the active lease with a named reservation and requires redemption for a fresh proof. Native submission authority remains limited to the original lease holder.
+
 ## Operator field mapping
 
 | Command | Native inputs and identity | Output and authority |

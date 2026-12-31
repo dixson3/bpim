@@ -11,6 +11,7 @@ pub(crate) mod guards;
 pub use guards::{CommittedCall, GuardedCommand};
 mod execution;
 mod instances;
+pub(crate) mod ownership;
 mod plans;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
@@ -192,6 +193,7 @@ fn flag(ok: bool) -> Result<()> {
     if ok { Ok(()) } else { Err(Error::Invalid) }
 }
 
+#[derive(Clone)]
 struct Lease {
     principal: String,
     attempt: String,
@@ -481,6 +483,21 @@ impl Session {
             .execute(&mut *tx)
             .await?;
         Ok(tx)
+    }
+    pub async fn submission_context(
+        &self,
+        case: &Case,
+        attempt: &Pin,
+        head: &Pin,
+    ) -> Result<Value> {
+        let mut tx = self.locked(&case.id).await?;
+        let work = self.load_work(&mut tx, &case.id, false).await?;
+        work.bind_case(case, "submission-context")?;
+        let row = work.head(&attempt.id, "attempt")?;
+        require(row.id == *attempt, "stale-acquisition")?;
+        let observed = work.submission_authority(row, &json!(head))?;
+        tx.commit().await?;
+        Ok(observed)
     }
     pub async fn ready(&self, id: &CaseId) -> Result<Discovery> {
         let mut tx = self.locked(id).await?;

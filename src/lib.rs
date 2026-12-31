@@ -154,6 +154,8 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         sqlx::query_scalar(include_str!("verify_v4.sql"))
     } else if version == 5 {
         sqlx::query_scalar(include_str!("verify_v5.sql"))
+    } else if version == 6 {
+        sqlx::query_scalar(include_str!("verify_v6.sql"))
     } else {
         sqlx::query_scalar(include_str!("verify.sql"))
     }
@@ -202,10 +204,15 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
             statement = statement.bind(body);
         }
     }
-    if version == 6 {
-        for body in include_str!("guards.sql").split("$$").skip(1).step_by(2) {
-            statement = statement.bind(body);
-        }
+    if version >= 6 {
+        let mut bodies = include_str!("guards.sql").split("$$").skip(1).step_by(2);
+        statement = statement.bind(bodies.next().ok_or(Error::Installation)?);
+        let function = if version == 6 {
+            bodies.next()
+        } else {
+            include_str!("ownership.sql").split("$$").nth(1)
+        };
+        statement = statement.bind(function.ok_or(Error::Installation)?);
     }
 
     let valid: bool = statement
@@ -283,7 +290,16 @@ pub async fn install(url: &str) -> Result<()> {
             .execute(&mut *tx)
             .await?;
     }
-    verify_schema(&mut tx, 6).await?;
+    if matches!(version, 1..=6) {
+        verify_schema(&mut tx, 6).await?;
+        if version == 6 {
+            wire_data::verify_six(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("ownership.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    verify_schema(&mut tx, 7).await?;
     if !sqlx::query_scalar::<_, bool>("SELECT to_regnamespace('bpim_wire') IS NOT NULL")
         .fetch_one(&mut *tx)
         .await?
@@ -413,7 +429,7 @@ impl Provider {
         {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
-            verify_schema(&mut db, 6).await?;
+            verify_schema(&mut db, 7).await?;
             wire_data::verify(&mut db, Some(&origin)).await?;
             provenance =
                 archive::restore::reopen(&mut db, &origin, &credentials, &config.humans).await?;

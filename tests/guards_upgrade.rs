@@ -273,3 +273,87 @@ async fn live_native_predecessor() {
     let _ = server.await;
     provider.close().await;
 }
+
+#[tokio::test]
+async fn guarded_predecessor_requires_exact_wire_and_function_before_v7() {
+    let cluster = support::Cluster::start().await;
+    installer_v5(&cluster).await;
+    let installer = cluster.url("bpim_installer");
+    let app = cluster.url("bpim_app");
+    let mut db = PgConnection::connect(&installer).await.unwrap();
+    sqlx::raw_sql(include_str!("../src/guards.sql"))
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let mut runtime = PgConnection::connect(&app).await.unwrap();
+    let id: String =
+        sqlx::query_scalar("SELECT bpim.provision('owner','six','Original','http://localhost')")
+            .fetch_one(&mut runtime)
+            .await
+            .unwrap();
+    let mut admin = PgConnection::connect(&cluster.url("postgres"))
+        .await
+        .unwrap();
+    let stored = snapshot(&mut admin, &id).await;
+    let tamper = "GRANT INSERT ON bpim.leases TO bpim_app";
+    sqlx::raw_sql(tamper).execute(&mut admin).await.unwrap();
+    assert!(install(&installer).await.is_err());
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>("SELECT version FROM bpim.version")
+            .fetch_one(&mut admin)
+            .await
+            .unwrap(),
+        6
+    );
+    sqlx::raw_sql("REVOKE INSERT ON bpim.leases FROM bpim_app")
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    let previous = include_str!("../src/guards.sql");
+    let start = previous.find("CREATE FUNCTION bpim.commit_work").unwrap();
+    let ddl = previous[start..]
+        .split("REVOKE ALL")
+        .next()
+        .unwrap()
+        .replace(
+            "CREATE FUNCTION bpim.commit_work",
+            "CREATE OR REPLACE FUNCTION bpim.commit_work",
+        );
+    sqlx::raw_sql(&ddl.replace("BEGIN", "BEGIN\n  -- altered body"))
+        .execute(&mut db)
+        .await
+        .unwrap();
+    assert!(install(&installer).await.is_err());
+    sqlx::raw_sql(&ddl).execute(&mut db).await.unwrap();
+    sqlx::raw_sql("GRANT UPDATE ON bpim_wire.scopes TO bpim_app")
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    assert!(install(&installer).await.is_err());
+    sqlx::raw_sql("REVOKE UPDATE ON bpim_wire.scopes FROM bpim_app")
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    install(&installer).await.unwrap();
+    install(&installer).await.unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>("SELECT version FROM bpim.version")
+            .fetch_one(&mut admin)
+            .await
+            .unwrap(),
+        7
+    );
+    assert_eq!(stored, snapshot(&mut admin, &id).await);
+    assert!(
+        sqlx::raw_sql("DELETE FROM bpim.leases")
+            .execute(&mut runtime)
+            .await
+            .is_err()
+    );
+    assert!(
+        sqlx::raw_sql("INSERT INTO bpim.receipts DEFAULT VALUES")
+            .execute(&mut runtime)
+            .await
+            .is_err()
+    );
+}

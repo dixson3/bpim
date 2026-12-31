@@ -8,6 +8,15 @@ pub(crate) const WRITES: &[&str] = &[
     "put-revision",
     "create-occurrence",
     "add-dependency",
+    "authorize-run",
+    "revoke-run",
+    "claim",
+    "heartbeat",
+    "release",
+    "handoff",
+    "redeem",
+    "cancel-handoff",
+    "expire",
 ];
 pub(crate) const READS: &[&str] = &["guard-state", "history"];
 
@@ -21,19 +30,28 @@ pub(crate) fn description(name: &str) -> Value {
             "new input.id, observed workflow/active-plan head or explicit absence, exact plan, input and guidance pins"
         }
         "add-dependency" => "exact dependent and prerequisite heads, topology compared under lock",
+        name if ownership::OPS.contains(&name) => {
+            return json!({
+                "role": if ownership::WORKER_OPS.contains(&name){"authenticated worker in pinned run"}else if matches!(name,"cancel-handoff"|"expire"){"owner or named worker"}else{"owner"},
+                "subject":"exact occurrence, case, generation, run and ownership revisions under lock",
+                "expected":"map the occurrence ID and workflow/run/{run} to their observed revisions. authorize-run requires absent run. Other calls include workflow/ownership/{occurrence}, null only on initial claim. Include target run for handoff and exact attempt revision for token commands.",
+                "clock":"database after lock; live iff deadline > now; durations 1 through 3600 integer seconds",
+                "disclosure":"an acquired token is private to the authenticated holder; replay never reacquires"
+            });
+        }
         _ => return Value::Null,
     };
     json!({"target":target,"generation":"positive observed generation","scope":"canonical local case address","role":"owner","receipt":"case, generation and key reserve operation, proof and actor; replay with original key"})
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GuardedCommand {
     pub case: Case,
     pub expected: Value,
     pub input: Value,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct CommittedCall {
     pub call_id: Uuid,
@@ -42,13 +60,29 @@ pub struct CommittedCall {
     pub value: Value,
 }
 
-fn exact_keys(v: &Value, keys: &BTreeSet<String>) -> Result<()> {
+impl std::fmt::Debug for GuardedCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GuardedCommand")
+            .field("case", &self.case.id)
+            .finish_non_exhaustive()
+    }
+}
+impl std::fmt::Debug for CommittedCall {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CommittedCall")
+            .field("call_id", &self.call_id)
+            .field("transaction", &self.transaction)
+            .finish_non_exhaustive()
+    }
+}
+
+pub(super) fn exact_keys(v: &Value, keys: &BTreeSet<String>) -> Result<()> {
     flag(
         v.as_object()
             .is_some_and(|m| m.len() == keys.len() && m.keys().all(|k| keys.contains(k))),
     )
 }
-fn observed(v: &Value) -> Result<()> {
+pub(super) fn observed(v: &Value) -> Result<()> {
     flag(
         v.is_null()
             || v.as_str().is_some_and(|s| {
@@ -60,6 +94,9 @@ impl GuardedCommand {
     pub(crate) fn normalize(&self, name: &str) -> Result<Value> {
         flag(self.case.generation > 0 && WRITES.contains(&name))?;
         commands::clean(&self.expected)?;
+        if ownership::OPS.contains(&name) {
+            return ownership::normalize(self, name);
+        }
         if name == "enroll" {
             flag(self.input == json!({}))?;
             exact_keys(
@@ -110,7 +147,7 @@ impl GuardedCommand {
     }
 }
 impl Work<'_> {
-    fn bind_case(&self, target: &Case) -> Result<()> {
+    pub(super) fn bind_case(&self, target: &Case, operation: &str) -> Result<()> {
         flag(
             self.case.id == target.id
                 && target.address == self.case.address
@@ -120,7 +157,8 @@ impl Work<'_> {
             self.case.generation == target.generation,
             "stale-generation",
         )?;
-        if !self.owner {
+        if !self.owner && !ownership::OPS.contains(&operation) && operation != "submission-context"
+        {
             return Err(Error::Refused("owner-required"));
         }
         Ok(())
@@ -178,7 +216,7 @@ impl Session {
     async fn guard_read(&self, case: &Case, id: Option<&str>) -> Result<Value> {
         let mut tx = self.locked(&case.id).await?;
         let work = self.load_work(&mut tx, &case.id, false).await?;
-        work.bind_case(case)?;
+        work.bind_case(case, "history")?;
         let result = if let Some(id) = id {
             validate_id(id)?;
             require(work.heads.contains_key(id), "unknown-head")?;
@@ -255,9 +293,11 @@ impl Session {
         let case = &command.case;
         let id = case.id.0.to_string();
         let mut work = self.load_work(tx, &case.id, false).await?;
-        work.bind_case(case)?;
+        work.bind_case(case, name)?;
         let mut args = command.normalize(name)?;
-        if name != "enroll" {
+        if ownership::OPS.contains(&name) {
+            work.ownership_role(tx, name, &args).await?;
+        } else if name != "enroll" {
             work.authorize(name, &args)?;
         }
         let (managed, occupied) = self.fence(tx, case, name, key).await?;
@@ -289,7 +329,13 @@ impl Session {
         require(managed == (name != "enroll"), "enrollment-required")?;
         require(work.case.state == "active", "case-immutable")?;
         work.compare(tx, name, &args, &command.expected).await?;
-        let value = if name == "enroll" {
+        if matches!(name, "heartbeat" | "release" | "handoff") {
+            let attempt = string(&args["attempt_id"])?;
+            require(work.head(attempt, "attempt").is_ok(), "stale-acquisition")?;
+        }
+        let value = if ownership::OPS.contains(&name) {
+            work.transition(name, &args)?
+        } else if name == "enroll" {
             json!({"managed":true})
         } else {
             work.execute(name, &args)?

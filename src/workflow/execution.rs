@@ -128,7 +128,7 @@ impl Work<'_> {
         Ok(result)
     }
 }
-fn extend(base: DateTime<Utc>, args: &Value) -> Result<DateTime<Utc>> {
+pub(super) fn extend(base: DateTime<Utc>, args: &Value) -> Result<DateTime<Utc>> {
     let seconds = args["duration_seconds"].as_i64().ok_or(Error::Invalid)?;
     base.checked_add_signed(TimeDelta::seconds(seconds))
         .ok_or(Error::Invalid)
