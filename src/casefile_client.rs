@@ -1,0 +1,282 @@
+//! Origin-bound, fail-closed negotiation. Never derive a request URL from peer data.
+use super::*;
+use crate::{casefile::*, wire, wire_ops::fingerprint};
+use serde::de::DeserializeOwned;
+
+pub struct CasefileClient<'a> {
+    client: &'a Client,
+    catalog: Value,
+}
+
+fn check(ok: bool) -> Result<()> {
+    if ok { Ok(()) } else { Err(Error::Installation) }
+}
+fn read<T: DeserializeOwned>(value: Value) -> Result<T> {
+    serde_json::from_value(value).map_err(|_| Error::Installation)
+}
+fn single_header<'a>(response: &'a reqwest::Response, key: &str) -> Result<&'a str> {
+    let mut values = response.headers().get_all(key).iter();
+    let value = values.next().ok_or(Error::Installation)?;
+    check(values.next().is_none())?;
+    value.to_str().map_err(|_| Error::Installation)
+}
+async fn receive(response: reqwest::Response) -> Result<Value> {
+    check(single_header(&response, "bdp-revision")? == BDP_REVISION)?;
+    check(single_header(&response, "content-type")? == "application/json")?;
+    let bytes = response.bytes().await.map_err(|_| Error::Unavailable)?;
+    wire::parse_unique(&bytes).map_err(|_| Error::Installation)
+}
+impl Client {
+    /// Follow only the fixed same-origin relation from a known data scope.
+    pub async fn casefile_from_scope(&self, address: &str) -> Result<CasefileClient<'_>> {
+        self.scope(address)?;
+        let signpost = self
+            .http
+            .get(address)
+            .send()
+            .await
+            .map_err(|_| Error::Unavailable)?;
+        check(
+            signpost.status() == 200 && single_header(&signpost, "link")? == wire::CASEFILE_LINK,
+        )?;
+        check(receive(signpost).await? == wire::discovery(address))?;
+        self.casefile().await
+    }
+
+    /// Check all required declarations at the configured origin before obtaining a call handle.
+    pub async fn casefile(&self) -> Result<CasefileClient<'_>> {
+        let service = CasefileClient {
+            client: self,
+            catalog: catalog_body(),
+        };
+        service.verify().await?;
+        Ok(service)
+    }
+}
+impl CasefileClient<'_> {
+    pub fn catalog(&self) -> &Value {
+        &self.catalog
+    }
+    fn url(&self, id: &str) -> String {
+        format!("{}/casefile/{id}", self.client.origin)
+    }
+    async fn verify(&self) -> Result<()> {
+        let root = self.url("");
+        let response = self
+            .client
+            .http
+            .get(&root)
+            .send()
+            .await
+            .map_err(|_| Error::Unavailable)?;
+        check(
+            response.status() == 200 && single_header(&response, "link")? == wire::CASEFILE_LINK,
+        )?;
+        check(receive(response).await? == wire::discovery(&root))?;
+        self.expect("sys/capabilities", wire::capabilities(&root, None))
+            .await?;
+        self.expect(CATALOG, representation(CATALOG).ok_or(Error::Installation)?)
+            .await?;
+        for name in MEMBERS {
+            let id = path(name);
+            self.expect(&id, representation(&id).ok_or(Error::Installation)?)
+                .await?;
+        }
+        Ok(())
+    }
+    async fn expect(&self, id: &str, expected: Value) -> Result<()> {
+        let response = self
+            .client
+            .http
+            .get(self.url(id))
+            .send()
+            .await
+            .map_err(|_| Error::Unavailable)?;
+        check(response.status() == 200)?;
+        if id == "sys/capabilities" {
+            check(single_header(&response, "link")? == wire::catalog_link())?;
+        }
+        let tag = format!("\"{}\"", fingerprint(&expected["body"]));
+        check(single_header(&response, "etag")? == tag)?;
+        check(receive(response).await? == expected)
+    }
+    async fn invoke<T: DeserializeOwned>(
+        &self,
+        name: &str,
+        args: Value,
+        key: Option<&str>,
+    ) -> Result<T> {
+        if name == "provision" {
+            self.verify().await?;
+        }
+        let (input_schema, output_schema, _) = schema(name);
+        if !conforms(&input_schema, &args) {
+            return Err(Error::Invalid);
+        }
+        if key.is_some_and(|k| {
+            !(1..=200).contains(&k.len())
+                || !k
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        }) {
+            return Err(Error::Invalid);
+        }
+        let generated = Uuid::new_v4().to_string();
+        let input = json!({"arguments":args,"idempotencyKey":key.unwrap_or(&generated)});
+        let response = self
+            .client
+            .http
+            .post(self.url(&format!("{}/-/call", path(name))))
+            .bearer_auth(&self.client.token)
+            .json(&input)
+            .send()
+            .await
+            .map_err(|_| Error::Unavailable)?;
+        decode_reply(response, &output_schema).await
+    }
+}
+async fn decode_reply<T: DeserializeOwned>(
+    response: reqwest::Response,
+    output_schema: &Value,
+) -> Result<T> {
+    let status = response.status().as_u16();
+    if status != 200 && status != 409 {
+        return Err(match status {
+            400 => Error::Invalid,
+            401 => Error::Unauthorized,
+            403 => Error::Refused("forbidden"),
+            404 => Error::Missing,
+            503 => Error::Unavailable,
+            _ => Error::Installation,
+        });
+    }
+    let call = single_header(&response, "bdp-call-id")?.to_owned();
+    let cause = single_header(&response, "bdp-cause")?.to_owned();
+    let result = receive(response).await?;
+    check(
+        call.parse::<Uuid>().is_ok()
+            && result["callId"] == call
+            && result["cause"] == cause
+            && cause == call,
+    )?;
+    let outcome = &result["outcome"];
+    check(outcome.as_object().is_some_and(|fields| fields.len() == 2))?;
+    if status == 409 {
+        check(outcome["kind"] == "failure" && conforms(&failure_schema(), &outcome["error"]))?;
+        return Err(match outcome["error"]["code"].as_str() {
+            Some("request-conflict") => Error::Conflict,
+            Some("stale-generation") => Error::Guard("stale-generation"),
+            Some("case-immutable") => Error::Guard("case-immutable"),
+            _ => Error::Installation,
+        });
+    }
+    check(outcome["kind"] == "success" && conforms(output_schema, &outcome["value"]))?;
+    read(outcome["value"].clone())
+}
+impl CasefileClient<'_> {
+    fn verify_case(&self, case: &Case) -> Result<()> {
+        parse_scope(&self.client.origin, &case.address).map_err(|_| Error::Installation)?;
+        check(
+            !case.id.0.is_nil()
+                && case.generation > 0
+                && !case.state.is_empty()
+                && case.address.ends_with('/'),
+        )
+    }
+    pub async fn reflect(&self) -> Result<Vec<Value>> {
+        let result: Vec<Value> = self.invoke("reflect", json!({}), None).await?;
+        check(result == MEMBERS.iter().map(|name| member(name)).collect::<Vec<_>>())?;
+        Ok(result)
+    }
+    pub async fn provision(&self, request: &Provision) -> Result<Case> {
+        let case = self
+            .invoke(
+                "provision",
+                json!({"title":request.title}),
+                Some(&request.key),
+            )
+            .await?;
+        self.verify_case(&case)?;
+        Ok(case)
+    }
+    pub async fn list(&self) -> Result<Vec<Case>> {
+        let cases: Vec<Case> = self.invoke("list", json!({}), None).await?;
+        for case in &cases {
+            self.verify_case(case)?;
+        }
+        check(cases.windows(2).all(|pair| pair[0].id.0 < pair[1].id.0))?;
+        Ok(cases)
+    }
+    pub async fn open(&self, id: &CaseId) -> Result<Case> {
+        let case: Case = self.invoke("open", json!({"id":id}), None).await?;
+        self.verify_case(&case)?;
+        check(case.id == *id)?;
+        Ok(case)
+    }
+    fn verify_ready(&self, d: &Discovery) -> Result<()> {
+        self.verify_case(&d.case)?;
+        for pin in &d.ready {
+            validate_id(&pin.id)?;
+            check(!pin.rev.is_nil())?;
+        }
+        Ok(())
+    }
+    pub async fn candidates(&self) -> Result<Vec<Discovery>> {
+        let entries: Vec<Discovery> = self.invoke("candidates", json!({}), None).await?;
+        for d in &entries {
+            self.verify_ready(d)?;
+            check(!d.ready.is_empty())?;
+        }
+        Ok(entries)
+    }
+    pub async fn ready(&self, case: &Case) -> Result<Discovery> {
+        self.verify_case(case)?;
+        let d: Discovery = self.invoke("ready", json!({"case":case}), None).await?;
+        self.verify_ready(&d)?;
+        check(d.case == *case)?;
+        Ok(d)
+    }
+    async fn resource(&self, name: &str, case: &Case, reference: &Reference) -> Result<Resource> {
+        self.verify_case(case)?;
+        validate_id(&reference.id)?;
+        if reference
+            .scope
+            .as_ref()
+            .is_some_and(|scope| scope != &case.address)
+        {
+            return Err(Error::Invalid);
+        }
+        let value: Value = self
+            .invoke(name, json!({"case":case,"reference":reference}), None)
+            .await?;
+        check(value["case"] == json!(case))?;
+        let value = &value["resource"];
+        let resource: Resource = read(value.clone())?;
+        check(
+            &json!(resource) == value
+                && resource.id.id == reference.id
+                && !resource.id.rev.is_nil()
+                && reference.rev.is_none_or(|rev| rev == resource.id.rev)
+                && !resource.kind.is_empty(),
+        )?;
+        Ok(resource)
+    }
+    pub async fn resolve_pin(&self, case: &Case, reference: &Reference) -> Result<Resource> {
+        if reference.rev.is_none() || reference.scope.is_none() {
+            return Err(Error::Invalid);
+        }
+        self.resource("resolve-pin", case, reference).await
+    }
+    pub async fn show(&self, case: &Case, id: &str, rev: Option<Uuid>) -> Result<Resource> {
+        self.resource(
+            "show",
+            case,
+            &Reference {
+                id: id.into(),
+                scope: Some(case.address.clone()),
+                rev,
+            },
+        )
+        .await
+    }
+}

@@ -69,6 +69,10 @@ Use an independent writable ordinary address for `destination`. Inspect the retu
 
 Follow [the call guide](docs/native-calls.md) to reflect the installed catalog, query issues, claim work and retry an unsafe call. The independent HTTP scenario and the protected lifecycle probes are described in [call evidence](conformance/CALLS.md).
 
+## Casefile registry and exact reads
+
+Use `Client::casefile()` at the configured provider origin or `Client::casefile_from_scope()` with an existing scope address. The negotiated client exposes provisioning, visible cases, worker discovery and current or pinned reads. See the [Casefile 1.0.0 catalog and native migration inventory](docs/native-casefile.md) for the service link, operation paths, schemas and replay rules.
+
 ## Operating guide
 
 - [Install, embed, authenticate and run the workflow examples](docs/native-provider.md)

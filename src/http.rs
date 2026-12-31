@@ -138,9 +138,7 @@ async fn handle(
         return Ok(Json(json!({"ready":true})).into_response());
     }
     if let Some(target) = path.strip_prefix("/casefile/") {
-        return Ok(crate::wire::casefile(
-            &provider, target, method, &uri, &headers, &body,
-        ));
+        return Ok(crate::wire::casefile(&provider, target, method, &uri, &headers, &body).await);
     }
     if let Some(target) = path.strip_prefix("/scopes/") {
         return Ok(crate::wire::serve(&provider, target, method, &uri, &headers, &body).await);
@@ -290,6 +288,10 @@ fn single<'a>(headers: &'a HeaderMap, key: &str) -> Option<&'a str> {
     let first = values.next()?.to_str().ok()?;
     values.next().is_none().then_some(first)
 }
+
+#[path = "casefile_client.rs"]
+mod casefile_client;
+pub use casefile_client::CasefileClient;
 
 /// An origin-bound bearer client. Redirects are never followed.
 pub struct Client {

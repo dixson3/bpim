@@ -1,0 +1,316 @@
+//! The compiled registry is the allowlist for both reflection and dispatch.
+use super::{wire::*, wire_calls::*, wire_ops::fingerprint, wire_values::*, *};
+use axum::{http::HeaderMap, response::Response};
+use serde::de::DeserializeOwned;
+
+pub(crate) const PACKAGE: &str = "https://bpim.dev/packages/bpim.casefile";
+pub(crate) const VERSION: &str = "1.0.0";
+pub(crate) const CATALOG: &str = "sys/packages/bpim.casefile/catalog";
+pub(crate) const MEMBERS: &[&str] = &[
+    "reflect",
+    "provision",
+    "list",
+    "open",
+    "candidates",
+    "ready",
+    "resolve-pin",
+    "show",
+];
+
+pub(crate) fn path(name: &str) -> String {
+    format!("sys/packages/bpim.casefile/{name}")
+}
+fn authority() -> Value {
+    json!({"scope":"uri","id":PACKAGE,"rev":VERSION})
+}
+fn record(fields: Value, required: &[&str]) -> Value {
+    json!({"type":"object","properties":fields,"additionalProperties":false,"required":required})
+}
+pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
+    let uuid = json!({"type":"string","format":"uuid","pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"});
+    let text = json!({"type":"string","minLength":1});
+    let case = record(
+        json!({"id":uuid,"address":{"type":"string","format":"uri"},"generation":{"type":"integer","minimum":1,"maximum":2147483647},"state":{"enum":["active","closed","sealed","replay-only","retiring","retired"]}}),
+        &["id", "address", "generation", "state"],
+    );
+    let pin = record(json!({"id":text,"rev":uuid}), &["id", "rev"]);
+    let discovery = record(
+        json!({"case":case,"ready":{"type":"array","items":pin}}),
+        &["case", "ready"],
+    );
+    let resource = record(
+        json!({"id":pin,"type":text,"body":{}}),
+        &["id", "type", "body"],
+    );
+    let mut args = json!({});
+    let output = match name {
+        "reflect" => json!({"type":"array","items":{"type":"object"}}),
+        "provision" => {
+            args = json!({"title":{"type":"string","minLength":1,"maxLength":1000}});
+            case
+        }
+        "list" => json!({"type":"array","items":case}),
+        "open" => {
+            args = json!({"id":uuid});
+            case
+        }
+        "candidates" => json!({"type":"array","items":discovery}),
+        "ready" => {
+            args = json!({"case":case});
+            discovery
+        }
+        "resolve-pin" | "show" => {
+            let required = if name == "show" {
+                vec!["id"]
+            } else {
+                vec!["id", "scope", "rev"]
+            };
+            args = json!({"case":case,"reference":record(json!({"id":text,"scope":text,"rev":uuid}),&required)});
+            record(
+                json!({"case":case,"resource":resource}),
+                &["case", "resource"],
+            )
+        }
+        _ => unreachable!(),
+    };
+    let mut params = vec![];
+    let mut names = vec![];
+    for (key, ty) in args.as_object().unwrap() {
+        names.push(key.as_str());
+        params.push(json!({"name":key,"required":true,"type":inline(ty)}));
+    }
+    (record(args.clone(), &names), output, json!(params))
+}
+fn inline(schema: &Value) -> Value {
+    json!({"kind":"json-type","jsonSchema":{"kind":"inline","text":schema.to_string()}})
+}
+pub(crate) fn member(name: &str) -> Value {
+    let (_, success, parameters) = schema(name);
+    json!({"packageAuthority":authority(),"memberName":name,"safe":name!="provision","atomic":name!="ready"&&name!="show"&&name!="resolve-pin","produces":["json"],"signature":{"parameters":parameters,"success":inline(&success),"failure":inline(&failure_schema())}})
+}
+pub(crate) fn failure_schema() -> Value {
+    record(
+        json!({"kind":{"const":"bpim.casefile"},"code":{"enum":["request-conflict","case-immutable","stale-generation"]},"retry":{"const":"after-state-change"}}),
+        &["kind", "code", "retry"],
+    )
+}
+fn example(name: &str) -> Value {
+    let case = json!({"id":"00000000-0000-4000-8000-000000000001","address":"https://example.org/scopes/00000000-0000-4000-8000-000000000002/","generation":1,"state":"active"});
+    let pin = json!({"id":"casefile","rev":"00000000-0000-4000-8000-000000000003"});
+    let (args, value) = match name {
+        "reflect" => (
+            json!({}),
+            json!(MEMBERS.iter().map(|name| member(name)).collect::<Vec<_>>()),
+        ),
+        "provision" => (json!({"title":"Example"}), case),
+        "list" => (json!({}), json!([case])),
+        "open" => (json!({"id":case["id"]}), case),
+        "candidates" => (json!({}), json!([])),
+        "ready" => (json!({"case":case}), json!({"case":case,"ready":[]})),
+        "resolve-pin" | "show" => (
+            json!({"case":case,"reference":{"scope":case["address"],"id":pin["id"],"rev":pin["rev"]}}),
+            json!({"case":case,"resource":{"id":pin,"type":"bpim/casefile","body":{"title":"Example"}}}),
+        ),
+        _ => unreachable!(),
+    };
+    json!({"request":{"arguments":args,"idempotencyKey":"example"},"reply":{"callId":"00000000-0000-4000-8000-000000000004","cause":"00000000-0000-4000-8000-000000000004","outcome":{"kind":"success","value":value}}})
+}
+
+/// Validate the closed subset of JSON Schema emitted by this profile.
+pub(crate) fn conforms(schema: &Value, v: &Value) -> bool {
+    if let Some(c) = schema.get("const") {
+        return c == v;
+    }
+    if let Some(items) = schema["enum"].as_array() {
+        return items.contains(v);
+    }
+    match schema["type"].as_str() {
+        None => schema == &json!({}),
+        Some("object") => v.as_object().is_some_and(|map| {
+            let Some(props) = schema["properties"].as_object() else {
+                return true;
+            };
+            schema["required"].as_array().is_some_and(|required| {
+                required
+                    .iter()
+                    .all(|k| k.as_str().is_some_and(|k| map.contains_key(k)))
+            }) && map
+                .iter()
+                .all(|(k, v)| props.get(k).is_some_and(|ty| conforms(ty, v)))
+        }),
+        Some("integer") => v
+            .as_i64()
+            .is_some_and(|i| (1..=i32::MAX as i64).contains(&i)),
+        Some("array") => v
+            .as_array()
+            .is_some_and(|items| items.iter().all(|v| conforms(&schema["items"], v))),
+        Some("string") => v.as_str().is_some_and(|s| match schema["format"].as_str() {
+            Some("uuid") => Uuid::parse_str(s).is_ok_and(|id| id.to_string() == s),
+            Some("uri") => reqwest::Url::parse(s).is_ok(),
+            _ => valid(s, schema["maxLength"].as_u64().unwrap_or(u64::MAX) as usize),
+        }),
+        _ => false,
+    }
+}
+pub(crate) fn catalog_body() -> Value {
+    let entries = MEMBERS
+        .iter()
+        .map(|&name| {
+            let (args, success, _) = schema(name);
+            let key = if name == "provision" {
+                "principal + registry + idempotencyKey; same title reopens, changed title conflicts"
+            } else {
+                "correlation only"
+            };
+            let (binding, lifecycle, profile) = match name {
+                "reflect" => ("public", "installed", "registry"),
+                "provision" => ("authenticated principal", "new or replay", "registry"),
+                "list" | "open" => ("visible cases", "visible", "registry"),
+                "candidates" => ("worker", "active", "reads"),
+                "ready" => ("worker", "active work only; empty when inactive", "reads"),
+                "show" | "resolve-pin" => (
+                    "visible case, exact address and generation",
+                    "non-retired",
+                    "reads",
+                ),
+                _ => unreachable!(),
+            };
+            json!({
+                "name":name, "id":path(name), "rev":fingerprint(&member(name)),
+                "profile":profile, "safe":name!="provision", "key":key,
+                "binding":binding, "lifecycle":lifecycle,
+                "arguments":args, "success":success, "example":example(name)
+            })
+        })
+        .collect::<Vec<_>>();
+    json!({
+        "package":"bpim.casefile", "version":VERSION, "authority":authority(),
+        "core":{"version":super::wire::VERSION,"revision":BDP_REVISION},
+        "required":["registry","reads"], "optional":[],
+        "scope":"/casefile/", "data":"/scopes/{uuid}/",
+        "limits":{"bytes":6291456,"contextBytes":16384,"key":"^[A-Za-z0-9_-]{1,200}$"},
+        "transport":{
+            "method":"POST", "suffix":"/-/call", "mime":"application/json",
+            "authentication":"Bearer except public reflection", "redirects":false,
+            "coreRequest":"Request", "coreReply":"Reply",
+            "schemaDialect":"https://json-schema.org/draft/2020-12/schema"
+        },
+        "members":entries,
+        "problems":{"media":"application/problem+json","schema":"Problem","retry":"Use Core retry. On uncertain delivery preserve the original key."},
+        "packageErrors":{
+            "incompatible-installation":"stop before dispatch",
+            "invalid-parameter":"fix the closed request or case binding",
+            "request-conflict":"keep the original title or use a different key",
+            "stale-generation":"reopen the same case and inspect state"
+        },
+        "failure":failure_schema(),
+        "failureExample":{"kind":"failure","error":{"kind":"bpim.casefile","code":"request-conflict","retry":"after-state-change"}},
+        "http":{
+            "200":"success", "409":"declared failure; inspect error before retry",
+            "400":"Core invalid arguments", "401":"authenticate", "403":"insufficient role",
+            "404":"absent or hidden", "405":"unsupported", "406":"accept JSON",
+            "413":"reduce the request", "415":"send JSON", "503":"retry after delay with original key"
+        }
+    })
+}
+pub(crate) fn representation(id: &str) -> Option<Value> {
+    let (kind, body) = if id == CATALOG {
+        ("bpim.casefile.catalog", catalog_body())
+    } else {
+        let name = MEMBERS.iter().find(|name| path(name) == id)?;
+        ("operation", member(name))
+    };
+    json!({"id":{"id":id,"rev":fingerprint(&body)},"type":kind,"authority":{"scope":"uri","id":CORE_DOCUMENT,"rev":BDP_REVISION},"body":body,"metadata":{},"createdAt":"2026-01-01T00:00:00Z","provenance":{"principals":[],"inception":"unknown","committedAt":"2026-01-01T00:00:00Z"},"storageClass":"intrinsic"}).into()
+}
+fn decode<T: DeserializeOwned>(v: &Value) -> Result<T> {
+    serde_json::from_value(v.clone()).map_err(|_| Error::Invalid)
+}
+async fn dispatch(actor: &Session, name: &str, args: &Value, key: &str) -> Result<Value> {
+    let value = match name {
+        "provision" => json!(
+            actor
+                .provision(Provision {
+                    key: key.into(),
+                    title: decode(&args["title"])?
+                })
+                .await?
+        ),
+        "list" => json!(actor.list().await?),
+        "open" => json!(actor.open(&decode(&args["id"])?).await?),
+        "candidates" => json!(actor.candidates().await?),
+        "ready" | "show" | "resolve-pin" => {
+            let case: Case = decode(&args["case"])?;
+            let actual = actor.open(&case.id).await?;
+            if actual.generation != case.generation {
+                return Err(Error::Guard("stale-generation"));
+            }
+            if actual.address != case.address {
+                return Err(Error::Invalid);
+            }
+            if name == "ready" {
+                let result = actor.ready(&case.id).await?;
+                if result.case.generation != case.generation {
+                    return Err(Error::Guard("stale-generation"));
+                }
+                if result.case.address != case.address {
+                    return Err(Error::Invalid);
+                }
+                json!(result)
+            } else {
+                let pin: Reference = decode(&args["reference"])?;
+                if pin.scope.as_ref().is_some_and(|s| s != &case.address)
+                    || (name == "resolve-pin" && (pin.rev.is_none() || pin.scope.is_none()))
+                {
+                    return Err(Error::Invalid);
+                }
+                json!({"case":actual,"resource":actor.resolve(&actual,&pin).await?})
+            }
+        }
+        _ => return Err(Error::Missing),
+    };
+    Ok(value)
+}
+pub(super) async fn call(
+    provider: &Provider,
+    id: &str,
+    headers: &HeaderMap,
+    raw: &[u8],
+) -> Checked<Response> {
+    let name = *MEMBERS
+        .iter()
+        .find(|name| path(name) == id)
+        .ok_or(NOT_FOUND)?;
+    let actor = if name == "reflect" {
+        None
+    } else {
+        Some(origin_session(provider, headers)?)
+    };
+    negotiate(headers, "application/json")?;
+    let input = envelope(parse_unique(raw)?)?;
+    let call = Uuid::new_v4().to_string();
+    let context = context_for_call(headers, &input, &call)?;
+    let args = &input["arguments"];
+    let (s, _, _) = schema(name);
+    if !conforms(&s, args) {
+        return Err(INVALID);
+    }
+    let key = string(&input["idempotencyKey"])?;
+    if key.len() > 200 {
+        return Err(INVALID);
+    }
+    let outcome = if let Some(actor) = actor {
+        match dispatch(&actor, name, args, key).await {
+            Ok(v) => json!({"kind":"success","value":v}),
+            Err(e @ (Error::Conflict | Error::Guard(_))) => {
+                json!({"kind":"failure","error":{"kind":"bpim.casefile","code":e.to_string(),"retry":"after-state-change"}})
+            }
+            Err(e) => return Err(e.into()),
+        }
+    } else {
+        json!({"kind":"success","value":MEMBERS.iter().map(|name|member(name)).collect::<Vec<_>>()})
+    };
+    settle(
+        json!({"outcome":outcome,"callId":call,"cause":context.cause}),
+        false,
+    )
+}

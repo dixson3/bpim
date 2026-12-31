@@ -1,6 +1,7 @@
 //! Durable case registry and scoped Core reads. The host owns the Tokio runtime.
 #![doc = include_str!("../docs/native-provider.md")]
 pub mod archive;
+mod casefile;
 pub mod definitions;
 mod http;
 mod wire;
@@ -15,7 +16,7 @@ mod wire_ops;
 mod wire_values;
 pub use wire_data::{OrdinaryScope, ScopePolicy};
 mod workflow;
-pub use http::{Client, router};
+pub use http::{CasefileClient, Client, router};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -529,7 +530,8 @@ impl Session {
             return Err(Error::Invalid);
         }
         let scope = self.provider.scope(&opened.address)?;
-        self.show(&scope, &pin.id, pin.rev).await
+        self.read_visible(&scope, &pin.id, pin.rev, Some(case))
+            .await
     }
     pub async fn show(
         &self,
@@ -537,18 +539,31 @@ impl Session {
         id: &str,
         revision: Option<Uuid>,
     ) -> Result<Resource> {
+        self.read_visible(scope, id, revision, None).await
+    }
+    async fn read_visible(
+        &self,
+        scope: &ScopeId,
+        id: &str,
+        revision: Option<Uuid>,
+        case: Option<&Case>,
+    ) -> Result<Resource> {
         validate_id(id)?;
         let sql = format!(
             "SELECT r.rev,r.kind,r.body
              FROM bpim.revisions r JOIN ({VISIBLE}) allowed USING(scope)
              JOIN bpim.current_resource h ON h.scope=r.scope AND h.id=r.id
-             WHERE allowed.state<>'retired' AND r.scope=$3 AND r.id=$4 AND r.rev=coalesce($5,h.rev)"
+             WHERE allowed.state<>'retired' AND r.scope=$3 AND r.id=$4 AND r.rev=coalesce($5,h.rev)
+             AND ($6::text IS NULL OR (allowed.id=$6 AND allowed.generation=$7 AND allowed.address=$8))"
         );
         let row = self
             .visible(&sql)
             .bind(scope.0.to_string())
             .bind(id)
             .bind(revision.map(|r| r.to_string()))
+            .bind(case.map(|c| c.id.0.to_string()))
+            .bind(case.map(|c| c.generation))
+            .bind(case.map(|c| &c.address))
             .fetch_optional(&self.provider.0.pool)
             .await?
             .ok_or(Error::Missing)?;
