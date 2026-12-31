@@ -199,7 +199,7 @@ async fn handle(
                     ));
                 }
                 let mut args: Value =
-                    serde_json::from_slice(&body).map_err(|_| Error::Malformed)?;
+                    crate::wire::parse_unique(&body).map_err(|_| Error::Malformed)?;
                 let generation = args
                     .as_object_mut()
                     .and_then(|m| m.remove("generation"))
@@ -435,6 +435,9 @@ impl Client {
             {
                 return Err(Error::Parameter("unsupported-target"));
             }
+        }
+        if args.get("expected").is_some() && args.get("scope").is_none() {
+            args["scope"] = json!(case.address);
         }
         args["generation"] = json!(case.generation);
         self.send(

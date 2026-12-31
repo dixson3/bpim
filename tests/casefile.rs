@@ -33,7 +33,7 @@ async fn registry() {
             .await
             .is_err()
     );
-    assert_eq!(client.reflect().await.unwrap().len(), 8);
+    assert_eq!(client.reflect().await.unwrap().len(), 15);
     let request = Provision {
         key: "registry-test".into(),
         title: "Registry".into(),
@@ -80,18 +80,34 @@ async fn registry() {
             json!({"id":"plan","kind":"plan","body":{"goal":"second"}}),
         ),
     ] {
-        s.session
-            .workflow(&case, op, &Uuid::new_v4().to_string(), args)
+        let expected = if op == "grant-worker" {
+            json!({"assigned":false})
+        } else {
+            json!({"plan":null})
+        };
+        client
+            .guarded(
+                op,
+                &Uuid::new_v4().to_string(),
+                &GuardedCommand {
+                    case: case.clone(),
+                    expected,
+                    input: args,
+                },
+            )
             .await
             .unwrap();
     }
     let current = client.show(&case, "plan", None).await.unwrap();
-    s.session
-        .workflow(
-            &case,
+    client
+        .guarded(
             "create-occurrence",
-            &Uuid::new_v4().to_string(),
-            json!({"id":"work","plan":current.id,"inputs":[],"guidance":[]}),
+            "work",
+            &GuardedCommand {
+                case: case.clone(),
+                expected: json!({"work":null,"workflow/active-plan":null}),
+                input: json!({"id":"work","plan":current.id,"inputs":[],"guidance":[]}),
+            },
         )
         .await
         .unwrap();
@@ -438,10 +454,17 @@ async fn validate_contract(user: &Public, catalog: &Value) {
     assert_eq!(
         inventory.into_iter().collect::<Vec<_>>(),
         [
+            "add-dependency",
             "candidates",
+            "create-occurrence",
+            "enroll",
+            "grant-worker",
+            "guard-state",
+            "history",
             "list",
             "open",
             "provision",
+            "put-revision",
             "ready",
             "reflect",
             "resolve-pin",

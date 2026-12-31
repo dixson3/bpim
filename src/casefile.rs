@@ -1,7 +1,11 @@
 //! The compiled registry is the allowlist for both reflection and dispatch.
 use super::{wire::*, wire_calls::*, wire_ops::fingerprint, wire_values::*, *};
+use crate::workflow::guards::{READS, WRITES};
 use axum::{http::HeaderMap, response::Response};
 use serde::de::DeserializeOwned;
+fn safe(name: &str) -> bool {
+    name != "provision" && !WRITES.contains(&name)
+}
 
 pub(crate) const PACKAGE: &str = "https://bpim.dev/packages/bpim.casefile";
 pub(crate) const VERSION: &str = "1.0.0";
@@ -15,6 +19,13 @@ pub(crate) const MEMBERS: &[&str] = &[
     "ready",
     "resolve-pin",
     "show",
+    "guard-state",
+    "history",
+    "enroll",
+    "grant-worker",
+    "put-revision",
+    "create-occurrence",
+    "add-dependency",
 ];
 
 pub(crate) fn path(name: &str) -> String {
@@ -71,6 +82,52 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                 &["case", "resource"],
             )
         }
+        "guard-state" => {
+            args = json!({"case":case});
+            json!({"type":"object"})
+        }
+        "history" => {
+            args = json!({"case":case,"id":text});
+            json!({"type":"array","items":resource})
+        }
+        name if WRITES.contains(&name) => {
+            let fields = match name {
+                "enroll" => json!({}),
+                "grant-worker" => json!({"worker":text}),
+                "put-revision" => {
+                    json!({"id":text,"kind":{"enum":["input","guidance","plan"]},"body":{"type":"object"}})
+                }
+                "create-occurrence" => {
+                    json!({"id":text,"plan":{"type":"object"},"inputs":{"type":"array","items":{"type":"object"}},"guidance":{"type":"array","items":{"type":"object"}}})
+                }
+                "add-dependency" => json!({"dependent":text,"prerequisite":text}),
+                _ => unreachable!(),
+            };
+            let keys = fields
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>();
+            let expected = match name {
+                "enroll" => record(
+                    json!({"heads":{"type":"object"},"workers":{"type":"array","items":text}}),
+                    &["heads", "workers"],
+                ),
+                "grant-worker" => record(json!({"assigned":{"const":false}}), &["assigned"]),
+                _ => {
+                    json!({"type":"object","additionalProperties":{"type":["null","string"],"format":"uuid"}})
+                }
+            };
+            args = json!({"case":case,"expected":expected,"input":record(fields.clone(),&keys)});
+            match name {
+                "enroll" => {
+                    json!({"type":"object","required":["managed"],"properties":{"managed":{"const":true}}})
+                }
+                "grant-worker" => record(json!({"worker":text}), &["worker"]),
+                _ => pin,
+            }
+        }
         _ => unreachable!(),
     };
     let mut params = vec![];
@@ -86,11 +143,11 @@ fn inline(schema: &Value) -> Value {
 }
 pub(crate) fn member(name: &str) -> Value {
     let (_, success, parameters) = schema(name);
-    json!({"packageAuthority":authority(),"memberName":name,"safe":name!="provision","atomic":name!="ready"&&name!="show"&&name!="resolve-pin","produces":["json"],"signature":{"parameters":parameters,"success":inline(&success),"failure":inline(&failure_schema())}})
+    json!({"packageAuthority":authority(),"memberName":name,"safe":safe(name),"atomic":name!="ready"&&name!="show"&&name!="resolve-pin","produces":["json"],"signature":{"parameters":parameters,"success":inline(&success),"failure":inline(&failure_schema())}})
 }
 pub(crate) fn failure_schema() -> Value {
     record(
-        json!({"kind":{"const":"bpim.casefile"},"code":{"enum":["request-conflict","case-immutable","stale-generation"]},"retry":{"const":"after-state-change"}}),
+        json!({"kind":{"const":"bpim.casefile"},"code":{"enum":["request-conflict","case-immutable","stale-generation","stale-head","enrollment-required","guard-required","resource-conflict","duplicate-dependency","dependency-cycle","occurrence-closed","stale-plan","generated-topology-locked","plan-not-active","unknown-head"]},"retry":{"const":"after-state-change"}}),
         &["kind", "code", "retry"],
     )
 }
@@ -110,6 +167,31 @@ fn example(name: &str) -> Value {
         "resolve-pin" | "show" => (
             json!({"case":case,"reference":{"scope":case["address"],"id":pin["id"],"rev":pin["rev"]}}),
             json!({"case":case,"resource":{"id":pin,"type":"bpim/casefile","body":{"title":"Example"}}}),
+        ),
+        "guard-state" => (
+            json!({"case":case}),
+            json!({"heads":{"casefile":pin["rev"]},"workers":[]}),
+        ),
+        "history" => (json!({"case":case,"id":"casefile"}), json!([])),
+        "enroll" => (
+            json!({"case":case,"expected":{"heads":{"casefile":pin["rev"]},"workers":[]},"input":{}}),
+            json!({"managed":true}),
+        ),
+        "grant-worker" => (
+            json!({"case":case,"expected":{"assigned":false},"input":{"worker":"worker"}}),
+            json!({"worker":"worker"}),
+        ),
+        "put-revision" => (
+            json!({"case":case,"expected":{"plan":null},"input":{"id":"plan","kind":"plan","body":{}}}),
+            json!({"id":"plan","rev":pin["rev"]}),
+        ),
+        "create-occurrence" => (
+            json!({"case":case,"expected":{"work":null,"workflow/active-plan":null},"input":{"id":"work","plan":{"id":"plan","rev":pin["rev"]},"inputs":[],"guidance":[]}}),
+            json!({"id":"work","rev":pin["rev"]}),
+        ),
+        "add-dependency" => (
+            json!({"case":case,"expected":{"work":pin["rev"],"prior":pin["rev"]},"input":{"dependent":"work","prerequisite":"prior"}}),
+            json!({"id":"dependency/00000000-0000-4000-8000-000000000008","rev":pin["rev"]}),
         ),
         _ => unreachable!(),
     };
@@ -157,7 +239,7 @@ pub(crate) fn catalog_body() -> Value {
         .iter()
         .map(|&name| {
             let (args, success, _) = schema(name);
-            let key = if name == "provision" {
+            let key = if WRITES.contains(&name) {"principal, case, generation, operation, key, expected and normalized input; replay committed result before guard comparison"} else if name == "provision" {
                 "principal + registry + idempotencyKey; same title reopens, changed title conflicts"
             } else {
                 "correlation only"
@@ -173,12 +255,14 @@ pub(crate) fn catalog_body() -> Value {
                     "non-retired",
                     "reads",
                 ),
+                _ if WRITES.contains(&name) || READS.contains(&name)=>("owner","active writes, authorized private replay","guards"),
                 _ => unreachable!(),
             };
             json!({
                 "name":name, "id":path(name), "rev":fingerprint(&member(name)),
-                "profile":profile, "safe":name!="provision", "key":key,
+                "profile":profile, "safe":safe(name), "key":key,
                 "binding":binding, "lifecycle":lifecycle,
+                "guard": crate::workflow::guards::description(name),
                 "arguments":args, "success":success, "example":example(name)
             })
         })
@@ -186,7 +270,7 @@ pub(crate) fn catalog_body() -> Value {
     json!({
         "package":"bpim.casefile", "version":VERSION, "authority":authority(),
         "core":{"version":super::wire::VERSION,"revision":BDP_REVISION},
-        "required":["registry","reads"], "optional":[],
+        "required":["registry","reads","guards"], "optional":[],
         "scope":"/casefile/", "data":"/scopes/{uuid}/",
         "limits":{"bytes":6291456,"contextBytes":16384,"key":"^[A-Za-z0-9_-]{1,200}$"},
         "transport":{
@@ -229,10 +313,22 @@ async fn dispatch(actor: &Session, name: &str, args: &Value, key: &str) -> Resul
     let value = match name {
         "provision" => json!(
             actor
-                .provision(Provision {
-                    key: key.into(),
-                    title: decode(&args["title"])?
-                })
+                .register_case(
+                    Provision {
+                        key: key.into(),
+                        title: decode(&args["title"])?
+                    },
+                    true
+                )
+                .await?
+        ),
+        "guard-state" => actor.guard_state(&decode(&args["case"])?).await?,
+        "history" => json!(
+            actor
+                .history(
+                    &decode(&args["case"])?,
+                    args["id"].as_str().ok_or(Error::Invalid)?
+                )
                 .await?
         ),
         "list" => json!(actor.list().await?),
@@ -299,7 +395,25 @@ pub(super) async fn call(
         return Err(INVALID);
     }
     let outcome = if let Some(actor) = actor {
-        match dispatch(&actor, name, args, key).await {
+        let result = if WRITES.contains(&name) {
+            let request: GuardedCommand = decode(args)?;
+            let header_metadata = one(headers, "bdp-metadata")?
+                .map(|m| parse_unique(m.as_bytes()))
+                .transpose()?;
+            let binding = json!({"cause":input.get("causedBy").and_then(Value::as_str).or(context.inherited),"calledBy":input.get("calledBy"),"metadata":input.get("metadata").or(header_metadata.as_ref()),"provenance":context.provenance});
+            match actor.guarded_call(name, key, &request, binding).await {
+                Ok(committed) => {
+                    return settle(
+                        json!({"outcome":{"kind":"success","value":committed.value},"callId":committed.call_id,"transaction":committed.transaction,"cause":committed.cause}),
+                        false,
+                    );
+                }
+                Err(e) => Err(e),
+            }
+        } else {
+            dispatch(&actor, name, args, key).await
+        };
+        match result {
             Ok(v) => json!({"kind":"success","value":v}),
             Err(e @ (Error::Conflict | Error::Guard(_))) => {
                 json!({"kind":"failure","error":{"kind":"bpim.casefile","code":e.to_string(),"retry":"after-state-change"}})

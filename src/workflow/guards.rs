@@ -1,0 +1,345 @@
+//! Shared managed-case entry point. All comparisons occur after lock_case, in the
+//! same transaction that appends the native journal frame and private receipt.
+use super::*;
+
+pub(crate) const WRITES: &[&str] = &[
+    "enroll",
+    "grant-worker",
+    "put-revision",
+    "create-occurrence",
+    "add-dependency",
+];
+pub(crate) const READS: &[&str] = &["guard-state", "history"];
+
+/// The negotiated contract describes the same condition checked by normalize and compare.
+pub(crate) fn description(name: &str) -> Value {
+    let target = match name {
+        "enroll" => "owner-observed heads and sorted workers, once",
+        "grant-worker" => "named worker must be unassigned",
+        "put-revision" => "input.id: exact head revision or explicit null for absence",
+        "create-occurrence" => {
+            "new input.id, observed workflow/active-plan head or explicit absence, exact plan, input and guidance pins"
+        }
+        "add-dependency" => "exact dependent and prerequisite heads, topology compared under lock",
+        _ => return Value::Null,
+    };
+    json!({"target":target,"generation":"positive observed generation","scope":"canonical local case address","role":"owner","receipt":"case, generation and key reserve operation, proof and actor; replay with original key"})
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuardedCommand {
+    pub case: Case,
+    pub expected: Value,
+    pub input: Value,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct CommittedCall {
+    pub call_id: Uuid,
+    pub cause: String,
+    pub transaction: Uuid,
+    pub value: Value,
+}
+
+fn exact_keys(v: &Value, keys: &BTreeSet<String>) -> Result<()> {
+    flag(
+        v.as_object()
+            .is_some_and(|m| m.len() == keys.len() && m.keys().all(|k| keys.contains(k))),
+    )
+}
+fn observed(v: &Value) -> Result<()> {
+    flag(
+        v.is_null()
+            || v.as_str().is_some_and(|s| {
+                Uuid::parse_str(s).is_ok_and(|id| !id.is_nil() && id.to_string() == s)
+            }),
+    )
+}
+impl GuardedCommand {
+    pub(crate) fn normalize(&self, name: &str) -> Result<Value> {
+        flag(self.case.generation > 0 && WRITES.contains(&name))?;
+        commands::clean(&self.expected)?;
+        if name == "enroll" {
+            flag(self.input == json!({}))?;
+            exact_keys(
+                &self.expected,
+                &BTreeSet::from(["heads".into(), "workers".into()]),
+            )?;
+            for v in self.expected["heads"]
+                .as_object()
+                .ok_or(Error::Invalid)?
+                .values()
+            {
+                observed(v)?;
+                flag(!v.is_null())?;
+            }
+            for worker in array(&self.expected["workers"])? {
+                string(worker)?;
+            }
+            return Ok(json!({}));
+        }
+        let args = commands::normalize(name, self.input.clone(), (&self.case.address, None))?;
+        if name == "grant-worker" {
+            flag(self.expected == json!({"assigned":false}))?;
+            return Ok(args);
+        }
+        let mut ids = BTreeSet::new();
+        match name {
+            "put-revision" => {
+                ids.insert(string(&args["id"])?.to_owned());
+            }
+            "create-occurrence" => {
+                ids.insert(string(&args["id"])?.to_owned());
+                ids.insert(ACTIVE.into());
+                flag(self.expected[&args["id"].as_str().ok_or(Error::Invalid)?].is_null())?;
+            }
+            "add-dependency" => {
+                for role in ["dependent", "prerequisite"] {
+                    ids.insert(string(&args[role])?.to_owned());
+                }
+                flag(ids.len() == 2)?;
+            }
+            _ => return Err(Error::Invalid),
+        }
+        exact_keys(&self.expected, &ids)?;
+        for id in ids {
+            observed(&self.expected[&id])?;
+        }
+        Ok(args)
+    }
+}
+impl Work<'_> {
+    fn bind_case(&self, target: &Case) -> Result<()> {
+        flag(
+            self.case.id == target.id
+                && target.address == self.case.address
+                && target.generation > 0,
+        )?;
+        require(
+            self.case.generation == target.generation,
+            "stale-generation",
+        )?;
+        if !self.owner {
+            return Err(Error::Refused("owner-required"));
+        }
+        Ok(())
+    }
+    async fn baseline(&self, tx: &mut Tx<'_>) -> Result<Value> {
+        let workers: Vec<String> = sqlx::query_scalar(
+            "SELECT principal FROM bpim.workers WHERE case_id=$1 ORDER BY principal",
+        )
+        .bind(self.case.id.0.to_string())
+        .fetch_all(&mut **tx)
+        .await?;
+        let heads = self
+            .heads
+            .iter()
+            .map(|(name, r)| (name.clone(), r.id.rev))
+            .collect::<BTreeMap<_, _>>();
+        Ok(json!({"heads":heads,"workers":workers}))
+    }
+    async fn compare(
+        &self,
+        tx: &mut Tx<'_>,
+        name: &str,
+        args: &Value,
+        expected: &Value,
+    ) -> Result<()> {
+        match name {
+            "enroll" => require(self.baseline(tx).await? == *expected, "stale-head"),
+            "grant-worker" => {
+                let present: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT FROM bpim.workers WHERE case_id=$1 AND principal=$2)",
+                )
+                .bind(self.case.id.0.to_string())
+                .bind(string(&args["worker"])?)
+                .fetch_one(&mut **tx)
+                .await?;
+                require(!present, "stale-head")
+            }
+            _ => {
+                for (id, expected_rev) in expected.as_object().ok_or(Error::Invalid)? {
+                    let actual = json!(self.heads.get(id).map(|r| r.id.rev));
+                    require(actual == *expected_rev, "stale-head")?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+impl Session {
+    pub async fn guard_state(&self, case: &Case) -> Result<Value> {
+        self.guard_read(case, None).await
+    }
+    pub async fn history(&self, case: &Case, id: &str) -> Result<Vec<Resource>> {
+        typed(self.guard_read(case, Some(id)).await?)
+    }
+    async fn guard_read(&self, case: &Case, id: Option<&str>) -> Result<Value> {
+        let mut tx = self.locked(&case.id).await?;
+        let work = self.load_work(&mut tx, &case.id, false).await?;
+        work.bind_case(case)?;
+        let result = if let Some(id) = id {
+            validate_id(id)?;
+            require(work.heads.contains_key(id), "unknown-head")?;
+            let history: Value = sqlx::query_scalar("SELECT bpim.history($1)")
+                .bind(case.id.0.to_string())
+                .fetch_one(&mut *tx)
+                .await?;
+            let mut resources = vec![];
+            for row in array(&history["revisions"])? {
+                if row["id"] == id {
+                    let rev = typed(row["rev"].clone())?;
+                    resources.push(
+                        work.history
+                            .get(&(id.to_owned(), rev))
+                            .ok_or(Error::Installation)?,
+                    );
+                }
+            }
+            json!(resources)
+        } else {
+            work.baseline(&mut tx).await?
+        };
+        tx.commit().await?;
+        Ok(result)
+    }
+    pub async fn guarded(
+        &self,
+        name: &str,
+        key: &str,
+        command: &GuardedCommand,
+    ) -> Result<CommittedCall> {
+        self.guarded_call(
+            name,
+            key,
+            command,
+            json!({"cause":null,"calledBy":null,"metadata":null,"provenance":{}}),
+        )
+        .await
+    }
+    pub(crate) async fn guarded_call(
+        &self,
+        name: &str,
+        key: &str,
+        command: &GuardedCommand,
+        context: Value,
+    ) -> Result<CommittedCall> {
+        let mut tx = self.locked(&command.case.id).await?;
+        let result = self
+            .commit_guard(&mut tx, name, key, command, context)
+            .await?;
+        tx.commit().await?;
+        Ok(result)
+    }
+    pub(crate) async fn initialize_guards(&self, tx: &mut Tx<'_>, case: &Case) -> Result<()> {
+        let work = self.load_work(tx, &case.id, false).await?;
+        let command = GuardedCommand {
+            case: case.clone(),
+            expected: work.baseline(tx).await?,
+            input: json!({}),
+        };
+        self.commit_guard(tx, "enroll", "initial-enrollment", &command, Value::Null)
+            .await?;
+        Ok(())
+    }
+    async fn commit_guard(
+        &self,
+        tx: &mut Tx<'_>,
+        name: &str,
+        key: &str,
+        command: &GuardedCommand,
+        context: Value,
+    ) -> Result<CommittedCall> {
+        commands::validate_key(key)?;
+        let case = &command.case;
+        let id = case.id.0.to_string();
+        let mut work = self.load_work(tx, &case.id, false).await?;
+        work.bind_case(case)?;
+        let mut args = command.normalize(name)?;
+        if name != "enroll" {
+            work.authorize(name, &args)?;
+        }
+        let (managed, occupied) = self.fence(tx, case, name, key).await?;
+        if occupied {
+            return Err(Error::Conflict);
+        }
+        let identity = json!({"id":id,"generation":case.generation,"scope":case.address,"actor":self.principal,"operation":name,"key":key,"expected":command.expected,"context":context});
+        let prior: Option<(Value, Value)> =
+            sqlx::query_as("SELECT args,result FROM bpim.receipt($1,$2,$3,$4,$5,NULL)")
+                .bind(&id)
+                .bind(case.generation)
+                .bind(&self.principal)
+                .bind(name)
+                .bind(key)
+                .fetch_optional(&mut **tx)
+                .await?;
+        if let Some((mut stored, result)) = prior {
+            let metadata = stored
+                .as_object_mut()
+                .and_then(|m| m.remove("_casefile"))
+                .ok_or(Error::Conflict)?;
+            if stored != args || metadata["identity"] != identity {
+                return Err(Error::Conflict);
+            }
+            let mut reply = metadata["reply"].clone();
+            reply["value"] = result;
+            return typed(reply);
+        }
+        require(managed == (name != "enroll"), "enrollment-required")?;
+        require(work.case.state == "active", "case-immutable")?;
+        work.compare(tx, name, &args, &command.expected).await?;
+        let value = if name == "enroll" {
+            json!({"managed":true})
+        } else {
+            work.execute(name, &args)?
+        };
+        let call_id = Uuid::new_v4();
+        let reply = CommittedCall {
+            call_id,
+            cause: context["cause"]
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| call_id.to_string()),
+            transaction: Uuid::new_v4(),
+            value,
+        };
+        let mut binding = identity.clone();
+        binding["identity"] = identity;
+        binding["call"] = json!(reply.call_id);
+        binding["transaction"] = json!(reply.transaction);
+        binding["reply"] =
+            json!({"callId":reply.call_id,"cause":reply.cause,"transaction":reply.transaction});
+        args["_casefile"] = binding;
+        sqlx::query("SELECT bpim.commit_work($1,$2,$3,$4,$5,$6,$7,$8)")
+            .bind(id)
+            .bind(case.generation)
+            .bind(&self.principal)
+            .bind(name)
+            .bind(key)
+            .bind(args)
+            .bind(&reply.value)
+            .bind(sqlx::types::Json(&work.writes))
+            .execute(&mut **tx)
+            .await?;
+        Ok(reply)
+    }
+    pub(super) async fn fence(
+        &self,
+        tx: &mut Tx<'_>,
+        case: &Case,
+        op: &str,
+        key: &str,
+    ) -> Result<(bool, bool)> {
+        Ok(
+            sqlx::query_as("SELECT managed,occupied FROM bpim.case_guard($1,$2,$3,$4,$5)")
+                .bind(case.id.0.to_string())
+                .bind(case.generation)
+                .bind(&self.principal)
+                .bind(op)
+                .bind(key)
+                .fetch_one(&mut **tx)
+                .await?,
+        )
+    }
+}

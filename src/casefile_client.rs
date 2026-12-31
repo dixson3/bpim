@@ -106,7 +106,10 @@ impl CasefileClient<'_> {
         args: Value,
         key: Option<&str>,
     ) -> Result<T> {
-        if name == "provision" {
+        read(self.exchange(name, args, key).await?["outcome"]["value"].clone())
+    }
+    async fn exchange(&self, name: &str, args: Value, key: Option<&str>) -> Result<Value> {
+        if name == "provision" || crate::workflow::guards::WRITES.contains(&name) {
             self.verify().await?;
         }
         let (input_schema, output_schema, _) = schema(name);
@@ -135,10 +138,7 @@ impl CasefileClient<'_> {
         decode_reply(response, &output_schema).await
     }
 }
-async fn decode_reply<T: DeserializeOwned>(
-    response: reqwest::Response,
-    output_schema: &Value,
-) -> Result<T> {
+async fn decode_reply(response: reqwest::Response, output_schema: &Value) -> Result<Value> {
     let status = response.status().as_u16();
     if status != 200 && status != 409 {
         return Err(match status {
@@ -152,7 +152,13 @@ async fn decode_reply<T: DeserializeOwned>(
     }
     let call = single_header(&response, "bdp-call-id")?.to_owned();
     let cause = single_header(&response, "bdp-cause")?.to_owned();
+    let transaction = response
+        .headers()
+        .get("bdp-transaction")
+        .map(|_| single_header(&response, "bdp-transaction").map(str::to_owned))
+        .transpose()?;
     let result = receive(response).await?;
+    check(result.get("transaction").and_then(Value::as_str) == transaction.as_deref())?;
     check(
         call.parse::<Uuid>().is_ok()
             && result["callId"] == call
@@ -166,12 +172,14 @@ async fn decode_reply<T: DeserializeOwned>(
         return Err(match outcome["error"]["code"].as_str() {
             Some("request-conflict") => Error::Conflict,
             Some("stale-generation") => Error::Guard("stale-generation"),
+            Some("stale-head") => Error::Guard("stale-head"),
+            Some("enrollment-required") => Error::Guard("enrollment-required"),
             Some("case-immutable") => Error::Guard("case-immutable"),
             _ => Error::Installation,
         });
     }
     check(outcome["kind"] == "success" && conforms(output_schema, &outcome["value"]))?;
-    read(outcome["value"].clone())
+    Ok(result)
 }
 impl CasefileClient<'_> {
     fn verify_case(&self, case: &Case) -> Result<()> {
@@ -182,6 +190,34 @@ impl CasefileClient<'_> {
                 && !case.state.is_empty()
                 && case.address.ends_with('/'),
         )
+    }
+    pub async fn guard_state(&self, case: &Case) -> Result<Value> {
+        self.verify_case(case)?;
+        self.invoke("guard-state", json!({"case":case}), None).await
+    }
+    pub async fn history(&self, case: &Case, id: &str) -> Result<Vec<Resource>> {
+        self.verify_case(case)?;
+        validate_id(id)?;
+        let items: Vec<Resource> = self
+            .invoke("history", json!({"case":case,"id":id}), None)
+            .await?;
+        check(!items.is_empty() && items.iter().all(|r| r.id.id == id && !r.id.rev.is_nil()))?;
+        Ok(items)
+    }
+    pub async fn guarded(
+        &self,
+        name: &str,
+        key: &str,
+        request: &GuardedCommand,
+    ) -> Result<CommittedCall> {
+        self.verify_case(&request.case)?;
+        request.normalize(name)?;
+        let reply = self.exchange(name, json!(request), Some(key)).await?;
+        let committed: CommittedCall = read(
+            json!({"callId":reply["callId"],"cause":reply["cause"],"transaction":reply["transaction"],"value":reply["outcome"]["value"]}),
+        )?;
+        check(!committed.transaction.is_nil())?;
+        Ok(committed)
     }
     pub async fn reflect(&self) -> Result<Vec<Value>> {
         let result: Vec<Value> = self.invoke("reflect", json!({}), None).await?;

@@ -7,6 +7,8 @@ use serde_json::json;
 use sqlx::Transaction;
 use std::collections::{BTreeMap, BTreeSet};
 mod commands;
+pub(crate) mod guards;
+pub use guards::{CommittedCall, GuardedCommand};
 mod execution;
 mod instances;
 mod plans;
@@ -537,7 +539,35 @@ impl Session {
         arguments: Value,
     ) -> Result<Value> {
         commands::validate_key(key)?;
+        if arguments.get("expected").is_some() {
+            let mut input = arguments;
+            let fields = input.as_object_mut().ok_or(Error::Invalid)?;
+            let expected = fields.remove("expected").ok_or(Error::Invalid)?;
+            flag(fields.remove("scope") == Some(json!(case.address)))?;
+            return Ok(self
+                .guarded(
+                    operation,
+                    key,
+                    &GuardedCommand {
+                        case: case.clone(),
+                        expected,
+                        input,
+                    },
+                )
+                .await?
+                .value);
+        }
         let mut tx = self.locked(&case.id).await?;
+        // The enrollment mode is private. Apply native visibility before consulting it.
+        let (visible, _, _, _) = self.descriptor(&mut tx, &case.id).await?;
+        flag(visible.address == case.address && case.generation > 0)?;
+        let (managed, _) = self.fence(&mut tx, case, operation, key).await?;
+        if managed
+            && (crate::archive::handles(operation)
+                || matches!(operation, "restore-status" | "activate"))
+        {
+            return Err(Error::Guard("guard-required"));
+        }
         if matches!(operation, "restore-status" | "activate") {
             return self
                 .restore_action(tx, case, operation, key, arguments)
@@ -573,7 +603,8 @@ impl Session {
             (&work.case.address, original.as_deref()),
         )?;
         work.authorize(operation, &args)?;
-        if operation == "put-revision"
+        if !managed
+            && operation == "put-revision"
             && work
                 .heads
                 .get(string(&args["id"])?)
@@ -613,6 +644,20 @@ impl Session {
                 .bind(args["attempt_id"].as_str())
                 .fetch_optional(&mut *tx)
                 .await?;
+        if managed {
+            // Retain authenticated historical recovery. Never create a new native
+            // key alias, synthesize missing guards, or reinterpret a managed receipt.
+            let old = previous.ok_or(Error::Guard("guard-required"))?;
+            let original: Value = old.get("args");
+            require(
+                old.get::<bool, _>("key_match") && original.get("_casefile").is_none(),
+                "guard-required",
+            )?;
+            if original != args {
+                return Err(Error::Conflict);
+            }
+            return Ok(old.get("result"));
+        }
         let result = if let Some(row) = previous {
             let stored: Value = row.get("args");
             if stored != args {

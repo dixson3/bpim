@@ -5,8 +5,23 @@ use sqlx::{Postgres, Transaction};
 use std::collections::BTreeMap;
 
 const DDL: &str = include_str!("wire.sql");
+pub(super) async fn verify_previous(db: &mut PgConnection) -> Result<()> {
+    check_schema(db, include_str!("wire_check.sql")).await
+}
 pub(super) async fn verify(db: &mut PgConnection, origin: Option<&str>) -> Result<()> {
-    let mut check = sqlx::query_scalar::<_, Option<bool>>(include_str!("wire_check.sql"));
+    let current = include_str!("wire_check.sql").replace("ARRAY[5]", "ARRAY[6]");
+    check_schema(db, &current).await?;
+    if let Some(origin) = origin {
+        let drift = sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT FROM bpim_wire.scopes s WHERE address<>$1||'/scopes/'||scope||'/' OR EXISTS(SELECT FROM bpim.cases c WHERE c.scope=s.scope::text))")
+            .bind(origin).fetch_one(db).await?;
+        if drift {
+            return Err(Error::Installation);
+        }
+    }
+    Ok(())
+}
+async fn check_schema(db: &mut PgConnection, sql: &str) -> Result<()> {
+    let mut check = sqlx::query_scalar::<_, Option<bool>>(sql);
     for body in DDL.split("$$").skip(1).step_by(2) {
         check = check.bind(body);
     }
@@ -17,13 +32,6 @@ pub(super) async fn verify(db: &mut PgConnection, origin: Option<&str>) -> Resul
         != Some(true)
     {
         return Err(Error::Installation);
-    }
-    if let Some(origin) = origin {
-        let drift = sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT FROM bpim_wire.scopes s WHERE address<>$1||'/scopes/'||scope||'/' OR EXISTS(SELECT FROM bpim.cases c WHERE c.scope=s.scope::text))")
-            .bind(origin).fetch_one(db).await?;
-        if drift {
-            return Err(Error::Installation);
-        }
     }
     Ok(())
 }

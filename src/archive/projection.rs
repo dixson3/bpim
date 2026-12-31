@@ -500,9 +500,11 @@ fn validate(m: &Manifest) -> Result<()> {
             }
             "seal" => guard(closed)?,
             "complete" | "register-blob" | "put-revision" => {}
-            "checkpoint" | "grant-worker" | "claim" | "heartbeat" | "release" | "tombstone"
-            | "create-occurrence" | "add-dependency" | "configure-policy" | "propose-plan"
-            | "decide-plan" | "publish-definition" | "invoke-definition" => guard(!closed)?,
+            "checkpoint" | "enroll" | "grant-worker" | "claim" | "heartbeat" | "release"
+            | "tombstone" | "create-occurrence" | "add-dependency" | "configure-policy"
+            | "propose-plan" | "decide-plan" | "publish-definition" | "invoke-definition" => {
+                guard(!closed)?
+            }
             _ => return Err(Error::Invalid),
         }
         previous = frame.digest.clone();

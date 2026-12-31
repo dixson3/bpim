@@ -152,6 +152,8 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         sqlx::query_scalar(include_str!("verify_v3.sql"))
     } else if version == 4 {
         sqlx::query_scalar(include_str!("verify_v4.sql"))
+    } else if version == 5 {
+        sqlx::query_scalar(include_str!("verify_v5.sql"))
     } else {
         sqlx::query_scalar(include_str!("verify.sql"))
     }
@@ -189,19 +191,25 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
             .step_by(2)
             .enumerate()
         {
-            if version == 5 && position == 6 {
+            if version >= 5 && position == 6 {
                 continue;
             }
             statement = statement.bind(body);
         }
     }
-    if version == 5 {
+    if version >= 5 {
         for body in include_str!("retire.sql").split("$$").skip(1).step_by(2) {
             statement = statement.bind(body);
         }
     }
+    if version == 6 {
+        for body in include_str!("guards.sql").split("$$").skip(1).step_by(2) {
+            statement = statement.bind(body);
+        }
+    }
+
     let valid: bool = statement
-        .fetch_one(db)
+        .fetch_one(&mut *db)
         .await
         .map_err(|_| Error::Installation)?;
     if !valid {
@@ -263,7 +271,19 @@ pub async fn install(url: &str) -> Result<()> {
             .execute(&mut *tx)
             .await?;
     }
-    verify_schema(&mut tx, 5).await?;
+    if matches!(version, 1..=5) {
+        verify_schema(&mut tx, 5).await?;
+        if sqlx::query_scalar::<_, bool>("SELECT to_regnamespace('bpim_wire') IS NOT NULL")
+            .fetch_one(&mut *tx)
+            .await?
+        {
+            wire_data::verify_previous(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("guards.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    verify_schema(&mut tx, 6).await?;
     if !sqlx::query_scalar::<_, bool>("SELECT to_regnamespace('bpim_wire') IS NOT NULL")
         .fetch_one(&mut *tx)
         .await?
@@ -393,7 +413,7 @@ impl Provider {
         {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
-            verify_schema(&mut db, 5).await?;
+            verify_schema(&mut db, 6).await?;
             wire_data::verify(&mut db, Some(&origin)).await?;
             provenance =
                 archive::restore::reopen(&mut db, &origin, &credentials, &config.humans).await?;
@@ -474,6 +494,9 @@ impl Session {
     }
     /// Retry the same principal, key and title to recover a committed case after a lost response.
     pub async fn provision(&self, request: Provision) -> Result<Case> {
+        self.register_case(request, false).await
+    }
+    async fn register_case(&self, request: Provision, managed: bool) -> Result<Case> {
         if !valid(&request.key, 200)
             || !valid(&request.title, 1000)
             || !request
@@ -485,6 +508,24 @@ impl Session {
             return Err(Error::Invalid);
         }
         let mut tx = self.provider.0.pool.begin().await?;
+        // Use the native allocation lock before deciding whether this is a fresh case.
+        // Never turn a pre-existing principal/key replay into an implicit migration.
+        let initialize = if managed {
+            sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))")
+                .bind(&self.principal)
+                .bind(&request.key)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query_scalar::<_, bool>(
+                "SELECT NOT EXISTS(SELECT FROM bpim.requests WHERE principal=$1 AND key=$2)",
+            )
+            .bind(&self.principal)
+            .bind(&request.key)
+            .fetch_one(&mut *tx)
+            .await?
+        } else {
+            false
+        };
         let id: String = sqlx::query_scalar("SELECT bpim.provision($1,$2,$3,$4)")
             .bind(&self.principal)
             .bind(request.key)
@@ -498,6 +539,9 @@ impl Session {
                 .fetch_one(&mut *tx)
                 .await?,
         )?;
+        if initialize {
+            self.initialize_guards(&mut tx, &case).await?;
+        }
         tx.commit().await?;
         Ok(case)
     }

@@ -1,6 +1,6 @@
 # Casefile 1.0.0 migration inventory
 
-This inventory follows the native HTTP router and CLI, the closed workflow command set, the archive and restore implementations, and issue 7. Only the registry and reads profiles below are installed. The catalog, individual operation bodies and reflection response enumerate the installation. Planned rows document migration inputs and carry no dispatch authority.
+This inventory follows the native HTTP router and CLI, the closed workflow command set, the archive and restore implementations, and issue 7. The installed profiles cover the registry, reads and [managed case guards](native-guards.md). The catalog, individual operation bodies and reflection response enumerate the installation. Planned rows document migration inputs and carry no dispatch authority.
 
 ## Discovery and dispatch
 
@@ -43,9 +43,13 @@ The configured origin and static bearer credentials identify the same installati
 | 503 temporarily unavailable | Core retry guidance | Preserve the key on retry. |
 | Client installation refusal | Local negotiation error | Check Core revision, package version, profile requirements and the complete member set before calling. |
 
-## Native operations awaiting migration
+## Owner adoption and guarded workflow
 
-`workflow` posts to `I/workflow/{operation}` with bearer, `Idempotency-Key`, installation `generation` and the operation fields below. The key identifies an intent within actor and case history. Preserve it on ambiguous completion. Keep generation separate from each plan base, occurrence revision, attempt ID, proof, archive cut and restore evidence. The native HTTP 400 validation details, 403 role denials, hidden 404, 409 conflict or guard and 503 retry semantics remain native until the corresponding case call is installed. A typed validation error includes `field` and `cause`. These operations are absent from the 1.0.0 registry.
+The guards profile adds guard-state, history, enroll, grant-worker, put-revision, create-occurrence and add-dependency. The corresponding native workflow rows below supply the operation fields in `input`. Managed writes add `expected` and the exact case binding described in [the cutover and replay guide](native-guards.md). New Casefile allocations enroll before their address is returned. Older principal and key replays preserve their mode.
+
+## Native workflow inventory and pending profiles
+
+`workflow` posts to `I/workflow/{operation}` with bearer, `Idempotency-Key`, installation `generation` and the operation fields below. The key identifies an intent within actor and case history. Preserve it on ambiguous completion. Keep generation separate from each plan base, occurrence revision, attempt ID, proof, archive cut and restore evidence. The native HTTP 400 validation details, 403 role denials, hidden 404, 409 conflict or guard and 503 retry semantics remain native until the corresponding case call is installed. A typed validation error includes `field` and `cause`. The table records native inputs. Only installed members in the negotiated catalog accept managed requests.
 
 | Native route or workflow name | Inputs in addition to the case | Operator or intended profile |
 | --- | --- | --- |

@@ -313,8 +313,8 @@ fn accept(id: &str, headers: &HeaderMap) -> Checked<bool> {
 }
 pub(super) struct Context<'a> {
     pub(super) cause: &'a str,
-    provenance: Value,
-    inherited: Option<&'a str>,
+    pub(super) provenance: Value,
+    pub(super) inherited: Option<&'a str>,
 }
 /// The bearer has already terminated at authentication. No handler receives the
 /// request headers. Only validated provenance and correlation enter the commit.

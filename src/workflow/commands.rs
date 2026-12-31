@@ -26,7 +26,7 @@ fn fields(v: &Value, keys: &str) -> Result<()> {
             && keys.split_whitespace().all(|k| m.contains_key(k)),
     )
 }
-fn normalize_pin(v: &mut Value, address: (&str, Option<&str>)) -> Result<()> {
+pub(super) fn normalize_pin(v: &mut Value, address: (&str, Option<&str>)) -> Result<()> {
     if let Some(scope) = v.get("scope") {
         flag(valid(string(scope)?, 2000))?;
         if scope != address.0 && address.1 != Some(string(scope)?) {
