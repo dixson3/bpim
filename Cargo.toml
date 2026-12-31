@@ -7,6 +7,9 @@ description = "Embedded PostgreSQL casefile provider, HTTP client and service"
 include = [
     "/src/*.rs",
     "/src/workflow/*.rs",
+    "/src/workflow/decisions/*.rs",
+    "/src/workflow/generations/*.rs",
+    "/src/case_evidence/*.rs",
     "/src/archive/*.rs",
     "/src/definitions/*.rs",
     "/examples/*.rs",

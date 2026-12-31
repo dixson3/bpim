@@ -259,6 +259,33 @@ impl CasefileClient<'_> {
         )
     }
     /// Observe the submitter at an exact head. Acceptance checks authority again under lock.
+    /// Re-negotiate the authenticated live contract before trusting the signed cut.
+    pub async fn case_evidence(&self, case: &Case) -> Result<case_evidence::Export> {
+        self.verify_case(case)?;
+        self.verify().await?;
+        let authority: Value = self
+            .invoke("evidence-authority", json!({"case":case}), None)
+            .await?;
+        check(authority["case"] == json!(case) && authority["format"] == case_evidence::FORMAT)?;
+        let issuer = authority["issuer"].as_str().ok_or(Error::Installation)?;
+        let message: Value = self
+            .invoke("case-evidence", json!({"case":case}), None)
+            .await?;
+        case_evidence::Export::receive(message, issuer, case, &self.client.origin)
+    }
+    pub async fn owner_status(&self, case: &Case, owner: &str) -> Result<Value> {
+        self.verify_case(case)?;
+        validate_id(owner)?;
+        let status: Value = self
+            .invoke("owner-status", json!({"case":case,"owner":owner}), None)
+            .await?;
+        check(
+            status["state"]["owner"]["id"] == owner
+                && status["state"]["generation"] == case.generation
+                && status["blockers"].is_array(),
+        )?;
+        Ok(status)
+    }
     pub async fn process_checkpoint(&self, case: &Case) -> Result<Value> {
         self.verify_case(case)?;
         let state: Value = self

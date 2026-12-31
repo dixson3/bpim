@@ -10,6 +10,8 @@ mod support;
 use bpim::*;
 use fixture::Setup;
 use ownership::Assignment;
+#[path = "support/generations.rs"]
+mod generations;
 #[path = "support/decision_orders.rs"]
 mod orders;
 #[path = "support/processes.rs"]

@@ -5,6 +5,13 @@ use super::*;
 pub(crate) const WRITES: &[&str] = &[
     "publish-definition",
     "invoke-definition",
+    "enable-guard",
+    "seal-guard",
+    "answer-request",
+    "claim-observer",
+    "submit-observer",
+    "close-occurrence",
+    "reopen-occurrence",
     "enroll",
     "configure-policy",
     "propose-plan",
@@ -28,6 +35,9 @@ pub(crate) const READS: &[&str] = &["guard-state", "history"];
 
 /// The negotiated contract describes the same condition checked by normalize and compare.
 pub(crate) fn description(name: &str) -> Value {
+    if generations::WRITES.contains(&name) {
+        return json!({"role":if generations::HUMAN.contains(&name){"named non-worker human"}else{"owner"},"subject":"owner guard head and cycle; seal and reopen also observe the active plan; enable expects absent workflow/guard/{owner} and both current occurrences","receipt":"private key with exact arguments and guards"});
+    }
     if matches!(name, "publish-definition" | "invoke-definition") {
         return json!({"role":"owner","subject":"observed name or active plan and exact authorized formula","scope":"canonical case address","generation":"current","receipt":"private key and intent"});
     }
@@ -106,6 +116,9 @@ impl GuardedCommand {
     pub(crate) fn normalize(&self, name: &str) -> Result<Value> {
         flag(self.case.generation > 0 && WRITES.contains(&name))?;
         commands::clean(&self.expected)?;
+        if generations::WRITES.contains(&name) {
+            return generations::normalize(name, self);
+        }
         if decisions::WRITES.contains(&name) {
             return decisions::normalize(self, name);
         }
@@ -189,6 +202,7 @@ impl Work<'_> {
             "stale-generation",
         )?;
         if !self.owner
+            && !generations::HUMAN.contains(&operation)
             && !ownership::OPS.contains(&operation)
             && operation != "submission-context"
             && !matches!(operation, "complete" | "decide-plan")
@@ -359,7 +373,9 @@ impl Session {
         // Authorization uses pinned subjects, before receipt recovery and before any mutable head comparison.
         work.bind_case(case, name)?;
         let mut args = command.normalize(name)?;
-        if decisions::WRITES.contains(&name) {
+        if generations::WRITES.contains(&name) {
+            work.generation_role(name, &args)?;
+        } else if decisions::WRITES.contains(&name) {
             work.decision_access(name, &args)?;
         } else if ownership::OPS.contains(&name) {
             work.ownership_role(tx, name, &args).await?;
@@ -407,10 +423,15 @@ impl Session {
             let attempt = string(&args["attempt_id"])?;
             require(work.head(attempt, "attempt").is_ok(), "stale-acquisition")?;
         }
-        if matches!(name, "propose-plan" | "complete") {
+        if matches!(
+            name,
+            "propose-plan" | "complete" | "seal-guard" | "reopen-occurrence"
+        ) {
             work.review_pool(tx).await?;
         }
-        let value = if name == "publish-definition" {
+        let value = if generations::WRITES.contains(&name) {
+            work.owner_guard(name, &args)?
+        } else if name == "publish-definition" {
             work.publish(&args, true)?
         } else if name == "invoke-definition" {
             require(work.active().is_some(), "plan-not-active")?;

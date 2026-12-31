@@ -11,6 +11,7 @@ pub(crate) mod guards;
 pub use guards::{CommittedCall, GuardedCommand};
 pub(crate) mod decisions;
 mod execution;
+pub(crate) mod generations;
 mod instances;
 pub(crate) mod ownership;
 mod plans;

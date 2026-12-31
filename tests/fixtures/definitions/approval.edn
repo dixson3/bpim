@@ -1,0 +1,10 @@
+(pim {:format :pim/document :version 1 :role :definition :id "attestation"}
+  (namespace ballot {:app process}
+    (process confirm {:title "Record the selected answer"}
+      (start opening)
+      (task observe {:title "Observe the decision"
+                     :executor {:kind :agent :role "actors/observer.md"}
+                     :accepts {:choice {:type :string :required true}}})
+      (end settled {:outputs {:choice {:type :string :from :observe}}})
+      (sequence-flow read opening observe)
+      (sequence-flow project observe settled))))

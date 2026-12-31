@@ -20,8 +20,12 @@ pub(super) async fn verify_eight(db: &mut PgConnection) -> Result<()> {
     let legacy = include_str!("wire_check.sql").replace("ARRAY[5]", "ARRAY[8]");
     check_schema(db, &legacy).await
 }
+pub(super) async fn verify_nine(db: &mut PgConnection) -> Result<()> {
+    let old = include_str!("wire_check.sql").replace("ARRAY[5]", "ARRAY[9]");
+    check_schema(db, &old).await
+}
 pub(super) async fn verify(db: &mut PgConnection, origin: Option<&str>) -> Result<()> {
-    let current = include_str!("wire_check.sql").replace("ARRAY[5]", "ARRAY[9]");
+    let current = include_str!("wire_check.sql").replace("ARRAY[5]", "ARRAY[10]");
     check_schema(db, &current).await?;
     if let Some(origin) = origin {
         let drift = sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT FROM bpim_wire.scopes s WHERE address<>$1||'/scopes/'||scope||'/' OR EXISTS(SELECT FROM bpim.cases c WHERE c.scope=s.scope::text))")

@@ -1,6 +1,7 @@
 //! Durable case registry and scoped Core reads. The host owns the Tokio runtime.
 #![doc = include_str!("../docs/native-provider.md")]
 pub mod archive;
+pub mod case_evidence;
 mod casefile;
 pub mod definitions;
 mod http;
@@ -160,6 +161,8 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         sqlx::query_scalar(include_str!("verify_v7.sql"))
     } else if version == 8 {
         sqlx::query_scalar(include_str!("verify_v8.sql"))
+    } else if version == 9 {
+        sqlx::query_scalar(include_str!("verify_v9.sql"))
     } else {
         sqlx::query_scalar(include_str!("verify.sql"))
     }
@@ -213,6 +216,8 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         statement = statement.bind(bodies.next().ok_or(Error::Installation)?);
         let function = if version == 6 {
             bodies.next()
+        } else if version == 10 {
+            include_str!("generations.sql").split("$$").nth(1)
         } else if version == 9 {
             include_str!("processes.sql").split("$$").nth(1)
         } else if version == 8 {
@@ -325,7 +330,16 @@ pub async fn install(url: &str) -> Result<()> {
             .execute(&mut *tx)
             .await?;
     }
-    verify_schema(&mut tx, 9).await?;
+    if matches!(version, 1..=9) {
+        verify_schema(&mut tx, 9).await?;
+        if version == 9 {
+            wire_data::verify_nine(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("generations.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    verify_schema(&mut tx, 10).await?;
     if !sqlx::query_scalar::<_, bool>("SELECT to_regnamespace('bpim_wire') IS NOT NULL")
         .fetch_one(&mut *tx)
         .await?
@@ -400,6 +414,8 @@ struct Inner {
     pool: PgPool,
     origin: String,
     credentials: Vec<(String, [u8; 32])>,
+    // Each online instance signs public inspection cuts. Exported anchors retain its verification key.
+    evidence_signer: ring::signature::Ed25519KeyPair,
     archive: std::sync::OnceLock<archive::Storage>,
     provenance: Option<archive::restore::Provenance>,
     // Match complete bearer values even inside arbitrary explicitly released bytes.
@@ -428,6 +444,12 @@ fn valid(value: &str, max: usize) -> bool {
     !value.trim().is_empty() && value.chars().count() <= max && !value.contains('\0')
 }
 impl Provider {
+    /// Public Ed25519 release authority for this serving instance.
+    pub fn evidence_authority(&self) -> String {
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+        use ring::signature::KeyPair;
+        URL_SAFE_NO_PAD.encode(self.0.evidence_signer.public_key().as_ref())
+    }
     pub async fn connect(config: Config) -> Result<Self> {
         let origin = origin(&config.origin)?;
         if config.credentials.is_empty()
@@ -455,7 +477,7 @@ impl Provider {
         {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
-            verify_schema(&mut db, 9).await?;
+            verify_schema(&mut db, 10).await?;
             wire_data::verify(&mut db, Some(&origin)).await?;
             provenance =
                 archive::restore::reopen(&mut db, &origin, &credentials, &config.humans).await?;
@@ -471,6 +493,7 @@ impl Provider {
             }
         }
         Ok(Self(Arc::new(Inner {
+            evidence_signer: case_evidence::key()?,
             pool,
             origin,
             credentials,

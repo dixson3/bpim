@@ -100,7 +100,11 @@ impl Work<'_> {
             dispatch["subject"] = approved.body["subject"].clone();
             dispatch["hook"] = approved.body["hook"].clone();
             dispatch["plan"] = plan.clone();
-            if let Some(mount) = approved.body.get("mounted_plan") {
+            if let Some(gate) = args.get("_guard") {
+                dispatch["guard"] = gate.clone();
+                dispatch["subject"] = gate["owner"].clone();
+                dispatch["hook"] = gate["hook"].clone();
+            } else if let Some(mount) = approved.body.get("mounted_plan") {
                 let request: Definition =
                     serde_json::from_value(mount.clone()).map_err(|_| Error::Invalid)?;
                 require(
@@ -161,8 +165,13 @@ impl Work<'_> {
                 "input",
                 json!({"dispatch":linkage,"step":step,"provenance":provenance}),
             );
-            let work=self.write(&ids[name],"occurrence",json!({"state":"open","plan":plan,"inputs":[input],"guidance":[],"dependencies":dependencies[name],"dispatch":linkage,"bound_input":input}));
-            steps[name] = json!({"occurrence":work,"input":input,"state":"open"});
+            let state = if args["_guard"]["hook"] == "approval" {
+                "observing"
+            } else {
+                "open"
+            };
+            let work=self.write(&ids[name],"occurrence",json!({"state":state,"plan":plan,"inputs":[input],"guidance":[],"dependencies":dependencies[name],"dispatch":linkage,"bound_input":input}));
+            steps[name] = json!({"occurrence":work,"input":input,"state":state});
             if mounted {
                 steps[name]["attempts"] = json!([]);
             }
