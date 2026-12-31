@@ -4,6 +4,11 @@ import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { session } from "./session.mjs";
 
+import { digest, mountStory, launch } from "./work.mjs";
+import { runControls } from "./controls.mjs";
+const editions = JSON.parse(
+  readFileSync(new URL("./declarations.json", import.meta.url)),
+);
 const [driver, inputs, parent] = process.argv.slice(2);
 assert.ok(driver && inputs && parent, "check.mjs DRIVER INPUTS SCRATCH");
 // The checksum list belongs to the checker, independent of the supplied input root.
@@ -24,19 +29,6 @@ function hashFile(name) {
     .digest("hex");
 }
 const scratch = mkdtempSync(resolve(parent, "consumer-v1-"));
-const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const digest = (packet) =>
-  hash(
-    JSON.stringify(packet, (_, value) =>
-      value && typeof value === "object" && !Array.isArray(value)
-        ? Object.fromEntries(
-            Object.keys(value)
-              .sort()
-              .map((key) => [key, value[key]]),
-          )
-        : value,
-    ),
-  );
 let current;
 function start(env) {
   current = session(driver, inputs, env);
@@ -80,32 +72,12 @@ async function story(retry, guarded = false) {
   });
   assert.equal(opened.read_only, false);
   assert.equal(opened.generation, 1);
-  const registry = {};
-  for (const [alias, file] of Object.entries({
-    leaf: "momotron-original",
-    a: "plan-a",
-    b: "plan-b",
-    checks: "review",
-  })) {
-    const path = resolve(inputs, file + ".edn");
-    const sha256 = hash(readFileSync(path));
-    const mounted = await call("mount", { alias, path, sha256 });
-    assert.equal(mounted.alias, alias);
-    assert.equal(mounted.source_sha256, sha256);
-    registry[alias] = mounted.definition;
-  }
-  const mounts = (await call("mounts")).mounts;
-  assert.deepEqual(
-    mounts.map((m) => m.alias).sort(),
-    Object.keys(registry).sort(),
+  const { registry, schema } = await mountStory(
+    call,
+    inputs,
+    editions.original,
+    opened.profile,
   );
-  for (const m of mounts) assert.deepEqual(m.definition, registry[m.alias]);
-  assert.equal(new Set(mounts.map((m) => m.digest)).size, 4);
-  const schema = await call("describe", {
-    definition: registry.leaf,
-    process: "task",
-    element: "do",
-  });
   assert.deepEqual(schema.accepts, {
     summary: { type: "string", required: true },
     artifacts: { type: "array", required: false },
@@ -135,33 +107,7 @@ async function story(retry, guarded = false) {
     console.log("PASS guarded request and human decision");
     return;
   }
-  const invocation = {
-    owner: owner.owner,
-    plan: owner.plan,
-    definition: registry.leaf,
-    process: "task",
-    hook: "work",
-    generation: 1,
-    params: {},
-  };
-  await call("invoke", { ...invocation, plan: registry.b }, true);
-  const { run } = await call("invoke", invocation);
-  const caller = await call("caller", { run });
-  for (const [key, value] of Object.entries(invocation))
-    assert.deepEqual(caller[key], value, key);
-  async function acquire() {
-    const jobs = (await call("ready", { run })).occurrences;
-    assert.equal(jobs.length, 1);
-    const occurrence = jobs[0].occurrence;
-    const actor = "worker";
-    const { attempt, dispatch } = await call("claim", {
-      run,
-      occurrence,
-      actor,
-    });
-    assert.equal(dispatch.run, run);
-    return { run, occurrence, actor, attempt };
-  }
+  const { run, caller, acquire } = await launch(call, owner, registry);
   let lease = await acquire();
   const submit = (packet) => ({
     ...lease,
@@ -268,6 +214,7 @@ try {
   const eof = start();
   await eof("probe");
   await current.stop(false);
+  await runControls({ driver, inputs, scratch, editions });
   await story(false);
   await story(true);
   await story(false, true);

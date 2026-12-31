@@ -50,7 +50,9 @@ impl Live {
         let d = &task.body["dispatch"];
         let mut evidence =
             json!({"report":packet.to_string(),"opaque":{"scope":"urn:synthetic:casefile"}});
-        if kind == "complete" {
+        // An explicit omission exercises the provider's required typed evidence check.
+        // Keep the checked report intact so it cannot fail local packet validation.
+        if kind == "complete" && a["include_result"] != false {
             evidence["result"] = json!({"producer":d,"attempt":g["attempt"],"digest":d["digest"],"outputs":a["outputs"]});
         }
         let input = json!({"attempt":g["attempt"],"head":g["head"],"run":g["run"],"occurrence":g["occurrence"],"token":null,"base":g["active"],"submission":{"commit":hex[..40],"verdict":if kind=="complete"{"passed"}else{"failed"},"refs":[],"evidence":evidence,"amendment":null}});
@@ -103,9 +105,20 @@ fn reference(id: &str, c: &Case) -> R<Reference> {
     })
 }
 fn prop(x: &Resource) -> R {
-    Ok(
-        json!({"definition":rel(&json!(x.id))?,"alias":x.id.id.strip_prefix("definition/").ok_or("bad_definition")?,"source_sha256":sha(word(&x.body["source"])?.as_bytes()),"digest":x.body["digest"]}),
-    )
+    let alias =
+        x.id.id
+            .strip_prefix("definition/")
+            .ok_or("bad_definition")?;
+    let source = word(&x.body["source"])?;
+    Ok(json!({
+        "definition":rel(&json!(x.id))?,
+        "alias":alias,
+        "source":source,
+        "source_id":x.body["source_id"],
+        "format":x.body["format"],
+        "source_sha256":sha(source.as_bytes()),
+        "digest":x.body["digest"]
+    }))
 }
 async fn mount(api: &CasefileClient<'_>, c: &Case, name: &str, source: String) -> R {
     let doc = Definition {
@@ -215,6 +228,10 @@ impl Live {
                     a["sha256"].is_null() || a["sha256"] == sha(source.as_bytes()),
                     "wrong_pin",
                 )?;
+                if let Some(profile) = a.get("profile") {
+                    let advertised = api.definition_profile(c).await.map_err(refusal)?;
+                    check(profile == &advertised["casefile"], "incompatible")?;
+                }
                 mount(&api, c, name, source).await
             }
             "mounts" => {
@@ -227,12 +244,22 @@ impl Live {
                     .describe_casefile_process(c, &reference, word(&a["process"])?)
                     .await
                     .map_err(refusal)?;
+                let stored = api
+                    .show(c, &reference.id, reference.rev)
+                    .await
+                    .map_err(refusal)?;
+                check(
+                    graph["digest"] == stored.body["digest"]
+                        && graph["graph"] == stored.body["graph"]
+                        && graph["source_id"] == stored.body["source_id"],
+                    "wrong_provenance",
+                )?;
                 let n = word(&a["element"])?;
                 let source = &graph["graph"]["provenance"];
                 let task = &source["nodes"][n];
                 check(task.is_object(), "not_found")?;
                 Ok(
-                    json!({"definition":a["definition"],"process":a["process"],"element":n,"role":task["executor"]["role"],"accepts":task["accepts"],"digest":graph["digest"],"provenance":source}),
+                    json!({"definition":a["definition"],"process":a["process"],"element":n,"source_id":graph["source_id"],"role":task["executor"]["role"],"accepts":task["accepts"],"digest":graph["digest"],"provenance":source}),
                 )
             }
             "create_owner" => {
