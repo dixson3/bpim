@@ -437,6 +437,9 @@ impl Session {
         let mut tx = self.locked(&case.id).await?;
         let work = self.load_work(&mut tx, &case.id, false).await?;
         work.bind_case(case, "start-child")?;
+        if private && !matches!(work.case.state.as_str(), "active" | "replay-only") {
+            return Err(Error::Missing);
+        }
         if (!work.owner && !work.worker)
             || (private && !work.worker)
             || self.provider.0.humans.contains(&self.principal)

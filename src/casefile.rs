@@ -59,6 +59,7 @@ pub(crate) const MEMBERS: &[&str] = &[
     "restore-status",
     "activate",
     "verify",
+    "retire",
     "recover-start",
     "definition-profile",
     "validate-definition",
@@ -223,6 +224,10 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                     json!({"cut":{"type":"integer","minimum":1},"private_digest":{"type":"string","pattern":"^[0-9a-f]{64}$"},"permit":{"type":"string","pattern":"^[0-9a-f]{64}$"}})
                 }
                 "close" => json!({"decision":{"type":"string","minLength":1,"maxLength":1000}}),
+                "retire" => {
+                    let hash = json!({"type":"string","pattern":"^[0-9a-f]{64}$"});
+                    json!({"scope_id":uuid,"cut":{"type":"integer","minimum":1},"handle":hash,"locator":text,"inspection_digest":hash,"private_digest":hash,"destination":uuid,"permit":hash})
+                }
                 "seal" => json!({}),
                 "tombstone" => json!({"id":text,"expected_head":uuid}),
                 "register-blob" => {
@@ -305,6 +310,22 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                     json!({"state":{"const":"closed"},"decision":text,"scope_id":uuid,"generation":{"type":"integer"},"sequence":{"type":"integer"}}),
                     &["state", "decision", "scope_id", "generation", "sequence"],
                 ),
+                "retire" => record(
+                    json!({"id":uuid,"address":{"type":"string","format":"uri"},"generation":{"type":"integer"},"state":{"const":"retired"},"scope_id":uuid,"cut":{"type":"integer"},"handle":text,"locator":text,"inspection_digest":text,"private_digest":text,"source_objects":{"const":"reclaimed-after-commit"}}),
+                    &[
+                        "id",
+                        "address",
+                        "generation",
+                        "state",
+                        "scope_id",
+                        "cut",
+                        "handle",
+                        "locator",
+                        "inspection_digest",
+                        "private_digest",
+                        "source_objects",
+                    ],
+                ),
                 "seal" => record(
                     json!({"state":{"const":"sealed"},"scope_id":uuid,"generation":{"type":"integer"},"cut":{"type":"integer"}}),
                     &["state", "scope_id", "generation", "cut"],
@@ -373,6 +394,14 @@ fn example(name: &str) -> Value {
             json!({"case":case}),
             json!({"state":"replay-only","generation":1,"cut":5,"case_id":case["id"]}),
         ),
+        "retire" => {
+            let mut input = json!({"scope_id":"00000000-0000-4000-8000-000000000002","cut":5,"handle":"a".repeat(64),"locator":"bundle-1","inspection_digest":"b".repeat(64),"private_digest":"c".repeat(64)});
+            let mut result = input.clone();
+            result.as_object_mut().unwrap().extend(json!({"id":case["id"],"address":case["address"],"generation":1,"state":"retired","source_objects":"reclaimed-after-commit"}).as_object().unwrap().clone());
+            input["destination"] = json!("00000000-0000-4000-8000-000000000003");
+            input["permit"] = json!("d".repeat(64));
+            (json!({"case":case,"expected":{},"input":input}), result)
+        }
         "activate" => (
             json!({"case":case,"input":{"cut":5,"private_digest":"b".repeat(64),"permit":"c".repeat(64)},"expected":{}}),
             json!({"case_id":case["id"],"scope_id":"00000000-0000-4000-8000-000000000002","generation":2,"address":case["address"],"state":"active","previous_cut":5}),
@@ -594,8 +623,9 @@ pub(crate) fn catalog_body() -> Value {
                 "owner-status"=>("owner or named human","observed generation","generations"),
                 "restore-status"=>("owner","current address and generation","restore"),
                 "activate"=>("owner","verified destination, sealed sequence and signed verifier authorization","restore"),
+                "retire"=>("source owner","sealed cut and verified destination; same-key only after intent","archive"),
                 "status"=>("owner","generation and sealed sequence, physical read on published cuts","archive"),
-                op if crate::archive::ARCHIVE_WRITES.contains(&op)=>("owner","exact generation, head for retirement, sealed sequence for publication","archive"),
+                op if crate::archive::ARCHIVE_WRITES.contains(&op)=>("owner","exact generation, head for tombstone, sealed sequence for publication","archive"),
                 "case-recovery"=>("owner or participating worker","exact case generation","bindings"),
                 "start-child"=>("parent worker","active generation, exact head, edition and plan","bindings"),
                 "recover-start"=>("original worker","private receipt under original acquisition identity","bindings"),
@@ -748,7 +778,10 @@ async fn dispatch(actor: &Session, name: &str, args: &Value, key: &str) -> Resul
                 return Err(Error::Refused("owner-required"));
             }
             let (managed, _) = actor.fence(&mut tx, &case, name, "status").await?;
-            if !managed || case.address != live.address || case.generation != live.generation {
+            if case.address != live.address
+                || case.generation != live.generation
+                || (!managed && !actor.retained_intent(&mut tx, &live).await?)
+            {
                 return Err(Error::Guard("stale-generation"));
             }
             actor

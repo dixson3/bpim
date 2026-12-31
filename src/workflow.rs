@@ -414,6 +414,11 @@ impl Session {
         discovery_only: bool,
     ) -> Result<Work<'_>> {
         let (case, scope, owner, worker) = self.descriptor(tx, id).await?;
+        // Once intent commits only the retained descriptor and archive controls
+        // remain available. Never assemble a partial cut during reclamation.
+        if matches!(case.state.as_str(), "retiring" | "retired") {
+            return Err(Error::Missing);
+        }
         let case_id = case.id.0.to_string();
         let mut heads = BTreeMap::new();
         let mut history = HashMap::new();

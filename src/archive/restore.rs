@@ -570,7 +570,7 @@ pub async fn verify_restore(
     )
 }
 
-fn permit(proof: &Value, key: &[u8]) -> Result<String> {
+pub(super) fn permit(proof: &Value, key: &[u8]) -> Result<String> {
     Ok(digest(
         sign(
             &secretless(&json!(["bpim.managed-activation/1", proof]))?,

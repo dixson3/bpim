@@ -2,6 +2,8 @@
 use super::*;
 #[path = "restored_live.rs"]
 mod live;
+#[path = "retirement.rs"]
+mod retirement;
 
 #[tokio::test]
 async fn restored_retry() {

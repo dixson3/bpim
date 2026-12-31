@@ -12,6 +12,7 @@ pub(crate) const WRITES: &[&str] = &[
     "seal",
     "export",
     "verify",
+    "retire",
     "invoke-definition",
     "enable-guard",
     "seal-guard",
@@ -43,6 +44,9 @@ pub(crate) const READS: &[&str] = &["guard-state", "history", "status", "restore
 
 /// The negotiated contract describes the same condition checked by normalize and compare.
 pub(crate) fn description(name: &str) -> Value {
+    if name == "retire" {
+        return json!({"role":"installed source owner","expected":"empty map, exact case, scope, generation, cut, handle, locator, both digests and verified restore permit","replay":"same request key resumes committed intent and returns the original retirement receipt"});
+    }
     if name == "activate" {
         return json!({"role":"installed case owner","expected":"empty map, exact replay generation, destination, cut and private digest, post-commit verifier permit","receipt":"single installation transition and immutable principal-bound acknowledgment"});
     }

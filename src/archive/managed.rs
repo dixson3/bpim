@@ -10,6 +10,7 @@ pub(crate) const ARCHIVE_WRITES: &[&str] = &[
     "seal",
     "export",
     "verify",
+    "retire",
 ];
 
 pub(crate) fn validate_operation(op: &str, c: &GuardedCommand) -> Result<Value> {
@@ -29,6 +30,21 @@ pub(crate) fn validate_operation(op: &str, c: &GuardedCommand) -> Result<Value> 
                 flag(valid(string(&input["decision"])?, 1000))?;
             }
             "seal" => fields(input, "")?,
+            "retire" => {
+                fields(
+                    input,
+                    "scope_id cut handle locator inspection_digest private_digest destination permit",
+                )?;
+                flag(
+                    string(&input["destination"])?.parse::<Uuid>().is_ok()
+                        && input["scope_id"] == scope_of(&c.case)?
+                        && input["cut"].as_i64().is_some_and(|n| n > 0)
+                        && valid(string(&input["locator"])?, 256),
+                )?;
+                for field in ["handle", "inspection_digest", "private_digest", "permit"] {
+                    flag(is_digest(string(&input[field])?))?;
+                }
+            }
             "register-blob" => {
                 Blob::decode(&mut input.clone())?;
             }
@@ -52,6 +68,15 @@ pub(super) fn reply(meta: &Value, value: Value) -> Value {
     envelope
 }
 impl Session {
+    // Purge deletes the enrollment row. Only an existing managed retirement
+    // intent preserves the status and retry surface after that transaction.
+    pub(crate) async fn retained_intent(&self, tx: &mut Tx<'_>, case: &Case) -> Result<bool> {
+        if case.state != "retired" {
+            return Ok(false);
+        }
+        Ok(sqlx::query_scalar("SELECT EXISTS(SELECT FROM bpim.retirements WHERE case_id=$1 AND starts_with(request_key,$2))")
+            .bind(case.id.0.to_string()).bind(retire::CASEFILE_INTENT).fetch_one(&mut **tx).await?)
+    }
     pub(crate) async fn managed_archive(
         &self,
         mut tx: Tx<'_>,
@@ -66,7 +91,11 @@ impl Session {
         }
         guard(case.address == actual.address && case.generation == actual.generation)?;
         let (managed, occupied) = self.fence(&mut tx, case, name, key).await?;
-        guard(managed)?;
+        guard(
+            managed
+                || matches!(name, "status" | "retire")
+                    && self.retained_intent(&mut tx, &actual).await?,
+        )?;
         let Some((request, context)) = command else {
             let cut = key.parse::<i64>().map_err(|_| Error::Invalid)?;
             flag(name == "status" && cut > 0)?;
@@ -203,6 +232,34 @@ impl CasefileClient<'_> {
     pub async fn export(&self, case: &Case, key: &str, cut: i64) -> Result<CommittedCall> {
         self.archive_write(case, "export", key, json!({"cut":cut}))
             .await
+    }
+    /// Retire only the sealed source named by a committed verifier report.
+    pub async fn retire(
+        &self,
+        case: &Case,
+        key: &str,
+        entry: &Entry,
+        report: &Value,
+    ) -> Result<CommittedCall> {
+        flag(
+            report["state"] == "restore-verified"
+                && report["case_id"] == json!(case.id)
+                && report["scope_id"] == scope_of(case)?
+                && report["cut"] == entry.cut.seq
+                && report["private_digest"] == entry.private_digest,
+        )?;
+        let mut terminal = entry.retirement_subject(scope_of(case)?);
+        let mut intent = terminal.clone();
+        intent["destination"] = report["destination"].clone();
+        intent["permit"] = report["activation_permit"].clone();
+        let call = self.archive_write(case, "retire", key, intent).await?;
+        terminal["id"] = json!(case.id);
+        terminal["generation"] = json!(case.generation);
+        terminal["address"] = json!(case.address);
+        terminal["state"] = json!("retired");
+        terminal["source_objects"] = json!("reclaimed-after-commit");
+        guard(call.value == terminal)?;
+        Ok(call)
     }
     pub async fn verify_archive(&self, case: &Case, key: &str, cut: i64) -> Result<CommittedCall> {
         self.archive_write(case, "verify", key, json!({"cut":cut}))
