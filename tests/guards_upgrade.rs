@@ -123,7 +123,7 @@ async fn live_native_predecessor() {
     drop(listener);
     let config = Setup::config(&app, &base);
     use std::os::unix::fs::PermissionsExt;
-    let archive = tempfile::tempdir_in("target").unwrap();
+    let archive = tempfile::tempdir().unwrap();
     let root = archive.path().canonicalize().unwrap();
     let key_file = root.join("key");
     std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -341,7 +341,7 @@ async fn guarded_predecessor_requires_exact_wire_and_function_before_v7() {
             .fetch_one(&mut admin)
             .await
             .unwrap(),
-        8
+        9
     );
     assert_eq!(stored, snapshot(&mut admin, &id).await);
     assert!(

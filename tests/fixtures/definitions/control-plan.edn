@@ -1,0 +1,4 @@
+(pim {:format :pim/document :version 1 :role :definition :id "bench"}
+  (namespace demonstration {:app issue}
+    (epic assemble {:title "Validate output contracts"}
+      (issue ticket {:title "Check materials" :process "jobs/leaf.edn" :hook "work"}))))

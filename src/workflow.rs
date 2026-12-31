@@ -374,8 +374,8 @@ impl Work<'_> {
             "decide-plan" => self.decide_plan(a),
             "claim" => self.claim(a),
             "heartbeat" | "release" | "complete" => self.finish(op, a),
-            "publish-definition" => self.publish(a),
-            "invoke-definition" => self.invoke(a),
+            "publish-definition" => self.publish(a, false),
+            "invoke-definition" => self.invoke(a, false),
             _ => Err(Error::Invalid),
         }
     }

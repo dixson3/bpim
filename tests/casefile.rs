@@ -33,7 +33,7 @@ async fn registry() {
             .await
             .is_err()
     );
-    assert_eq!(client.reflect().await.unwrap().len(), 36);
+    assert_eq!(client.reflect().await.unwrap().len(), 42);
     let request = Provision {
         key: "registry-test".into(),
         title: "Registry".into(),
@@ -465,6 +465,7 @@ async fn validate_contract(user: &Public, catalog: &Value) {
             "create-occurrence",
             "decide-plan",
             "decision",
+            "definition-profile",
             "enroll",
             "evidence",
             "expire",
@@ -474,12 +475,16 @@ async fn validate_contract(user: &Public, catalog: &Value) {
             "handoff",
             "heartbeat",
             "history",
+            "invoke-definition",
             "list",
             "open",
             "outcome",
+            "process-checkpoint",
+            "process-result",
             "proposal",
             "propose-plan",
             "provision",
+            "publish-definition",
             "put-revision",
             "ready",
             "redeem",
@@ -489,7 +494,8 @@ async fn validate_contract(user: &Public, catalog: &Value) {
             "revoke-run",
             "show",
             "submission",
-            "submission-context"
+            "submission-context",
+            "validate-definition"
         ]
     );
 }

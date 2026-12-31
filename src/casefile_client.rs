@@ -259,6 +259,74 @@ impl CasefileClient<'_> {
         )
     }
     /// Observe the submitter at an exact head. Acceptance checks authority again under lock.
+    pub async fn process_checkpoint(&self, case: &Case) -> Result<Value> {
+        self.verify_case(case)?;
+        let state: Value = self
+            .invoke("process-checkpoint", json!({"case":case}), None)
+            .await?;
+        check(
+            state["store"] == case.address
+                && state["case"] == json!(case.id)
+                && state["generation"] == case.generation,
+        )?;
+        Ok(state)
+    }
+    pub async fn definition_profile(&self, case: &Case) -> Result<Value> {
+        self.verify_case(case)?;
+        self.invoke("definition-profile", json!({"case":case}), None)
+            .await
+    }
+    async fn process_support(&self, case: &Case, format: &str, target: Option<&str>) -> Result<()> {
+        use crate::definitions::{self, portable};
+        let profile = self.definition_profile(case).await?;
+        let installed = if matches!(format, portable::FORMAT | portable::PLAN) {
+            portable::supports(&profile["mounted"], &case.address)
+                && target.is_none_or(|t| t == "process" && format == portable::FORMAT)
+        } else {
+            definitions::supports(&profile["native"], &case.address, format, target)
+        };
+        check(installed)
+    }
+    pub async fn validate_definition(
+        &self,
+        case: &Case,
+        definition: &crate::definitions::Definition,
+    ) -> Result<Value> {
+        self.process_support(case, &definition.format, None).await?;
+        let checked: Value = self
+            .invoke(
+                "validate-definition",
+                json!({"case":case,"definition":definition}),
+                None,
+            )
+            .await?;
+        check(checked == crate::definitions::portable::validate(definition)?)?;
+        Ok(checked)
+    }
+    pub async fn process_result(&self, case: &Case, pin: &Reference) -> Result<Resource> {
+        self.verify_case(case)?;
+        check(
+            pin.rev.is_some()
+                && pin
+                    .scope
+                    .as_ref()
+                    .is_none_or(|scope| scope == &case.address),
+        )?;
+        let resource: Resource = self
+            .invoke(
+                "process-result",
+                json!({"case":case,"reference":{"id":pin.id,"rev":pin.rev}}),
+                None,
+            )
+            .await?;
+        check(
+            resource.id.id == pin.id
+                && Some(resource.id.rev) == pin.rev
+                && resource.kind == "bpim/submission"
+                && !resource.body["dispatch"].is_null(),
+        )?;
+        Ok(resource)
+    }
     pub async fn submission_context(
         &self,
         case: &Case,
@@ -330,6 +398,25 @@ impl CasefileClient<'_> {
     ) -> Result<CommittedCall> {
         self.verify_case(&request.case)?;
         let normalized = request.normalize(name)?;
+        if name == "publish-definition" {
+            check(normalized["format"] != crate::definitions::portable::PLAN)?;
+            self.process_support(
+                &request.case,
+                normalized["format"].as_str().ok_or(Error::Invalid)?,
+                None,
+            )
+            .await?;
+        } else if name == "invoke-definition" {
+            let mut reference: Reference = read(normalized["definition"].clone())?;
+            reference.scope = Some(request.case.address.clone());
+            let edition = self.resolve_pin(&request.case, &reference).await?;
+            self.process_support(
+                &request.case,
+                edition.body["format"].as_str().ok_or(Error::Invalid)?,
+                Some(normalized["target"].as_str().ok_or(Error::Invalid)?),
+            )
+            .await?;
+        }
         let reply = self.exchange(name, json!(request), Some(key)).await?;
         let committed: CommittedCall = read(
             json!({"callId":reply["callId"],"cause":reply["cause"],"transaction":reply["transaction"],"value":reply["outcome"]["value"]}),

@@ -90,6 +90,33 @@ impl Work<'_> {
                 return Err(Error::Missing);
             }
         }
+        let dispatch = &body["dispatch"].clone();
+        let mut projection = Value::Null;
+        let mut mounted = false;
+        if !dispatch["definition"].is_null() {
+            let definition = self.pinned(&dispatch["definition"], "workflow-definition")?;
+            if definition.body["profile"] == definitions::portable::PROFILE {
+                mounted = true;
+                require(managed, "managed-required")?;
+                let graph = &definition.body["graph"]["provenance"];
+                let node = &graph["nodes"][string(&dispatch["step"])?];
+                let result = &submission["evidence"]["result"];
+                if passed || !result.is_null() {
+                    require(
+                        result.as_object().is_some_and(|m| m.len() == 4)
+                            && result["producer"] == *dispatch
+                            && result["attempt"] == attempt_ref
+                            && result["digest"] == definition.body["digest"],
+                        "stale-dispatch",
+                    )?;
+                    projection = definitions::portable::project(
+                        node,
+                        &graph["nodes"][string(&graph["end"])?]["outputs"],
+                        &result["outputs"],
+                    )?;
+                }
+            }
+        }
         let active = self.active().map(pin);
         let amendment = &submission["amendment"];
         if !amendment.is_null() {
@@ -109,6 +136,9 @@ impl Work<'_> {
             .ok_or(Error::Invalid)?;
         accepted["accepted_at"] = json!(self.now);
         // Extra packet resources belong to the negotiated profile. Keep the native signed inventory vocabulary stable.
+        if passed && !projection.is_null() {
+            accepted["projected"] = projection.clone();
+        }
         let record = if managed {
             self.write(&fresh("submission"), "submission", accepted)
         } else {
@@ -133,6 +163,19 @@ impl Work<'_> {
         let outcome = self.write(&fresh("outcome"), "outcome", outcome_body);
         body["state"] = json!(if passed { "completed" } else { "failed" });
         body["outcome"] = outcome.clone();
+        // A retry advances the task revision. The failed acquisition and its
+        // accepted submission stay immutable, with their own replay key.
+        let retry =
+            mounted && !passed && amendment.is_null() && body.get("prior_failure").is_none();
+        if retry {
+            body["prior_failure"] = body
+                .as_object_mut()
+                .ok_or(Error::Installation)?
+                .remove("outcome")
+                .ok_or(Error::Installation)?;
+            body["state"] = json!("open");
+            body["dispatch"]["ordinal"] = json!(2);
+        }
         let occurrence = self.write(id, "occurrence", body.clone());
         if let Some(run_id) = body["dispatch"]["run"].as_str() {
             let mut run = self.head(run_id, "process-run")?.body.clone();
@@ -144,7 +187,33 @@ impl Work<'_> {
             step["state"] = body["state"].clone();
             step["occurrence"] = occurrence.clone();
             step["outcome"] = outcome.clone();
-            self.write(run_id, "process-run", run);
+            if mounted {
+                step["attempts"].as_array_mut().ok_or(Error::Installation)?.push(json!({"attempt":attempt_ref,"submission":record,"outcome":outcome,"verdict":submission["verdict"],"digest":digest}));
+                if retry {
+                    step.as_object_mut()
+                        .ok_or(Error::Installation)?
+                        .remove("outcome");
+                }
+                if passed && let Some(fields) = projection.as_object() {
+                    for (key, value) in fields {
+                        run["outputs"][key] = json!({"producer":dispatch,"attempt":attempt_ref,"submission":record,"digest":digest,"value":value});
+                    }
+                }
+                run["state"] = json!(if !passed && !retry {
+                    "exhausted"
+                } else if run["steps"]
+                    .as_object()
+                    .is_some_and(|m| m.values().all(|v| v["state"] == "completed"))
+                {
+                    "completed"
+                } else {
+                    "open"
+                });
+            }
+            let updated = self.write(run_id, "process-run", run);
+            if mounted {
+                result["process_run"] = updated;
+            }
         }
         if managed {
             result["submission"] = record;

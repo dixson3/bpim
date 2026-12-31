@@ -158,6 +158,8 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         sqlx::query_scalar(include_str!("verify_v6.sql"))
     } else if version == 7 {
         sqlx::query_scalar(include_str!("verify_v7.sql"))
+    } else if version == 8 {
+        sqlx::query_scalar(include_str!("verify_v8.sql"))
     } else {
         sqlx::query_scalar(include_str!("verify.sql"))
     }
@@ -211,6 +213,8 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         statement = statement.bind(bodies.next().ok_or(Error::Installation)?);
         let function = if version == 6 {
             bodies.next()
+        } else if version == 9 {
+            include_str!("processes.sql").split("$$").nth(1)
         } else if version == 8 {
             include_str!("decisions.sql").split("$$").nth(1)
         } else {
@@ -312,7 +316,16 @@ pub async fn install(url: &str) -> Result<()> {
             .execute(&mut *tx)
             .await?;
     }
-    verify_schema(&mut tx, 8).await?;
+    if matches!(version, 1..=8) {
+        verify_schema(&mut tx, 8).await?;
+        if version == 8 {
+            wire_data::verify_eight(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("processes.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    verify_schema(&mut tx, 9).await?;
     if !sqlx::query_scalar::<_, bool>("SELECT to_regnamespace('bpim_wire') IS NOT NULL")
         .fetch_one(&mut *tx)
         .await?
@@ -442,7 +455,7 @@ impl Provider {
         {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
-            verify_schema(&mut db, 8).await?;
+            verify_schema(&mut db, 9).await?;
             wire_data::verify(&mut db, Some(&origin)).await?;
             provenance =
                 archive::restore::reopen(&mut db, &origin, &credentials, &config.humans).await?;

@@ -12,6 +12,8 @@ use fixture::Setup;
 use ownership::Assignment;
 #[path = "support/decision_orders.rs"]
 mod orders;
+#[path = "support/processes.rs"]
+mod processes;
 use serde_json::{Value, json};
 use snapshot::observe;
 use uuid::Uuid;

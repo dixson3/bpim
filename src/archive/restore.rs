@@ -206,7 +206,7 @@ pub struct RestoreReceipt {
 async fn connect(url: &str, role: &str) -> Result<PgConnection> {
     let mut db = PgConnection::connect_with(&database_options(url)?).await?;
     check_role(&mut db, Some(role)).await?;
-    verify_schema(&mut db, 8).await?;
+    verify_schema(&mut db, 9).await?;
     Ok(db)
 }
 async fn install_lock(tx: &mut Tx<'_>, exclusive: bool) -> Result<Uuid> {

@@ -8,6 +8,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     sync::LazyLock,
 };
+pub mod portable;
 mod reader;
 use reader::Node;
 
@@ -220,7 +221,7 @@ fn beads(root: &Node) -> Result<Value> {
     )
 }
 
-fn native(root: &Node) -> Result<Value> {
+fn native(root: &Node, mounted: bool) -> Result<Value> {
     let doc = root.form("pim", 3, 3)?;
     let h = doc[1].fields("pim", &["format", "version", "role", "id"], &[])?;
     check(
@@ -256,6 +257,7 @@ fn native(root: &Node) -> Result<Value> {
     let mut flows = Vec::new();
     let mut ids = BTreeSet::from([process]);
     let mut markers = BTreeMap::new();
+    let mut outputs = Value::Null;
     for child in &proc[3..] {
         let Node::List(form) = child else {
             return Err(bad("process", "invalid-form"));
@@ -265,6 +267,12 @@ fn native(root: &Node) -> Result<Value> {
         let name = alias(form[1].symbol(kind)?, kind)?;
         check(ids.insert(name), name, "duplicate-id")?;
         match kind {
+            "end" if mounted => {
+                child.form(kind, 3, 3)?;
+                outputs = portable::outputs(&form[2])?;
+                check(markers.insert(kind, name).is_none(), "end", "duplicate-end")?;
+                nodes[name] = json!({"kind":kind,"outputs":outputs});
+            }
             "start" | "end" => {
                 if form.len() == 3 {
                     form[2].fields(name, &[], &[])?;
@@ -276,6 +284,11 @@ fn native(root: &Node) -> Result<Value> {
                     "expected-one-start-and-end",
                 )?;
                 nodes[name] = json!({"kind":kind});
+            }
+            "task" if mounted => {
+                child.form(kind, 3, 3)?;
+                nodes[name] = portable::task(&form[2], name)?;
+                nodes[name]["id"] = json!(name);
             }
             "task" => {
                 child.form(kind, 3, 3)?;
@@ -342,6 +355,19 @@ fn native(root: &Node) -> Result<Value> {
         "process",
         "disconnected-or-empty",
     )?;
+    if mounted {
+        for (name, spec) in outputs.as_object().ok_or(Error::Invalid)? {
+            let from = spec["from"].as_str().ok_or(Error::Invalid)?;
+            check(
+                nodes.get(from).is_some_and(|v| {
+                    v["accepts"][name]["type"] == spec["type"]
+                        && v["accepts"][name]["required"] == true
+                }),
+                name,
+                "invalid-producer",
+            )?;
+        }
+    }
     Ok(
         json!({"steps":steps,"parameters":parameters,"description":"","provenance":{"document_id":doc_id,"namespace":namespace,"process":process,"title":title,"start":start,"end":end,"nodes":nodes,"flows":flows},"edges":edges}),
     )
@@ -367,7 +393,7 @@ pub fn validate(args: &Definition) -> Result<Value> {
     )?;
     let doc = reader::parse(&args.source, &args.format)?;
     let graph = if args.format == FORMATS[2] {
-        native(&doc)?
+        native(&doc, false)?
     } else {
         beads(&doc)?
     };

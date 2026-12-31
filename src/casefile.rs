@@ -37,6 +37,12 @@ pub(crate) const MEMBERS: &[&str] = &[
     "decision",
     "audit",
     "failed-submissions",
+    "process-checkpoint",
+    "definition-profile",
+    "validate-definition",
+    "publish-definition",
+    "invoke-definition",
+    "process-result",
     "enroll",
     "grant-worker",
     "put-revision",
@@ -123,6 +129,35 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                 ],
             )
         }
+        "process-checkpoint" => {
+            args = json!({"case":case});
+            record(
+                json!({"store":text,"case":uuid,"generation":{"type":"integer","minimum":1},"cursor":{"type":"integer","minimum":0},"heads":{"type":"array","items":pin}}),
+                &["store", "case", "generation", "cursor", "heads"],
+            )
+        }
+        "definition-profile" => {
+            args = json!({"case":case});
+            json!({"type":"object"})
+        }
+        "validate-definition" => {
+            args = json!({"case":case,"definition":record(json!({"name":text,"source_id":text,"format":text,"source":text}),&["name","source_id","format","source"])});
+            record(
+                json!({"profile":text,"format":text,"source_id":text,"source":text,"digest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"graph":{"type":"object"}}),
+                &[
+                    "profile",
+                    "format",
+                    "source_id",
+                    "source",
+                    "digest",
+                    "graph",
+                ],
+            )
+        }
+        "process-result" => {
+            args = json!({"case":case,"reference":pin});
+            resource
+        }
         "guard-state" => {
             args = json!({"case":case});
             json!({"type":"object"})
@@ -146,6 +181,12 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                     json!({"id":text,"plan":{"type":"object"},"inputs":{"type":"array","items":{"type":"object"}},"guidance":{"type":"array","items":{"type":"object"}}})
                 }
                 "add-dependency" => json!({"dependent":text,"prerequisite":text}),
+                "publish-definition" => {
+                    json!({"name":text,"source_id":text,"format":text,"source":text})
+                }
+                "invoke-definition" => {
+                    json!({"definition":pin,"plan":pin,"target":{"enum":["process","issue-graph"]},"bindings":{"type":"object","additionalProperties":text}})
+                }
                 op if decisions::WRITES.contains(&op) => decisions::contract::parameters(op),
                 op if ownership::OPS.contains(&op) => ownership::parameters(op),
                 _ => unreachable!(),
@@ -171,6 +212,10 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                 "enroll" => {
                     json!({"type":"object","required":["managed"],"properties":{"managed":{"const":true}}})
                 }
+                "invoke-definition" => record(
+                    json!({"invocation":pin,"target":text,"template":{"type":["object","null"]},"run":{"type":["object","null"]},"steps":{"type":"object"}}),
+                    &["invocation", "target", "template", "run", "steps"],
+                ),
                 "grant-worker" => record(json!({"worker":text}), &["worker"]),
                 op if decisions::WRITES.contains(&op) => {
                     decisions::contract::reply_schema(op, &pin)
@@ -200,7 +245,7 @@ pub(crate) fn member(name: &str) -> Value {
 }
 pub(crate) fn failure_schema() -> Value {
     record(
-        json!({"kind":{"const":"bpim.casefile"},"code":{"enum":["request-conflict","case-immutable","stale-generation","stale-head","enrollment-required","guard-required","resource-conflict","duplicate-dependency","dependency-cycle","occurrence-closed","stale-plan","generated-topology-locked","plan-not-active","unknown-head","stale-acquisition","stale-reservation","run-ineligible","run-conflict","lease-live","not-ready","wrong-recipient","stale-base","stale-policy","duplicate-proposal","pending-proposal","no-eligible-approver","plan-already-active","proposal-closed","stale-proposal","obligation-conflict","invalid-legacy-base","commit-mismatch","stale-dispatch","invalid-outcome"]},"retry":{"const":"after-state-change"}}),
+        json!({"kind":{"const":"bpim.casefile"},"code":{"enum":["request-conflict","case-immutable","stale-generation","stale-head","enrollment-required","guard-required","resource-conflict","duplicate-dependency","dependency-cycle","occurrence-closed","stale-plan","generated-topology-locked","plan-not-active","unknown-head","stale-acquisition","stale-reservation","run-ineligible","run-conflict","lease-live","not-ready","wrong-recipient","stale-base","stale-policy","duplicate-proposal","pending-proposal","no-eligible-approver","plan-already-active","proposal-closed","stale-proposal","obligation-conflict","invalid-legacy-base","commit-mismatch","stale-dispatch","run-conflict","invalid-outcome","formula-not-authorized","managed-required"]},"retry":{"const":"after-state-change"}}),
         &["kind", "code", "retry"],
     )
 }
@@ -228,6 +273,33 @@ fn example(name: &str) -> Value {
         "guard-state" => (
             json!({"case":case}),
             json!({"heads":{"casefile":pin["rev"]},"workers":[]}),
+        ),
+        "process-checkpoint" => (
+            json!({"case":case}),
+            json!({"store":case["address"],"case":case["id"],"generation":1,"cursor":1,"heads":[]}),
+        ),
+        "definition-profile" => (json!({"case":case}), process_profile(&case["address"])),
+        "process-result" => (
+            json!({"case":case,"reference":pin}),
+            json!({"id":pin,"type":"bpim/submission","body":{}}),
+        ),
+        "validate-definition" | "publish-definition" => {
+            let input = json!({"name":"example","source_id":"example.toml","format":"beads-toml","source":"formula = \"example\"\nversion = 1\ntype = \"workflow\"\n[[steps]]\nid = \"review\"\ntitle = \"Review\"\n"});
+            if name == "validate-definition" {
+                (
+                    json!({"case":case,"definition":input}),
+                    definitions::validate(&decode(&input).unwrap()).unwrap(),
+                )
+            } else {
+                (
+                    json!({"case":case,"expected":{"definition/example":null},"input":input}),
+                    pin,
+                )
+            }
+        }
+        "invoke-definition" => (
+            json!({"case":case,"expected":{"workflow/active-plan":pin["rev"]},"input":{"definition":pin,"plan":pin,"target":"issue-graph","bindings":{}}}),
+            json!({"invocation":pin,"target":"issue-graph","template":null,"run":null,"steps":{}}),
         ),
         "history" => (json!({"case":case,"id":"casefile"}), json!([])),
         "enroll" => (
@@ -339,6 +411,9 @@ pub(crate) fn catalog_body() -> Value {
             let (binding, lifecycle, profile) = match name {
                 op if decisions::READS.contains(&op)=>("visible case, immutable subject","authorized historical reads","decisions"),
                 op if decisions::WRITES.contains(&op)=>(if op=="complete"{"named submitter"}else if op=="decide-plan"{"eligible human"}else{"owner"},"open or private replay","decisions"),
+                "process-checkpoint"=>("owner","exact case generation","definitions"),
+                "definition-profile"|"validate-definition"|"process-result"=>("visible case","exact case generation","definitions"),
+                "publish-definition"|"invoke-definition"=>("owner","active or private replay","definitions"),
                 "reflect" => ("public", "installed", "registry"),
                 "provision" => ("authenticated principal", "new or replay", "registry"),
                 "list" | "open" => ("visible cases", "visible", "registry"),
@@ -366,7 +441,7 @@ pub(crate) fn catalog_body() -> Value {
     json!({
         "package":"bpim.casefile", "version":VERSION, "authority":authority(),
         "core":{"version":super::wire::VERSION,"revision":BDP_REVISION},
-        "required":["registry","reads","guards","ownership","decisions"], "optional":[],
+        "required":["registry","reads","guards","ownership","decisions"], "optional":["definitions",definitions::portable::PROFILE],"mounted":definitions::portable::FEATURES,"nativeDefinitions":definitions::PROFILE,
         "scope":"/casefile/", "data":"/scopes/{uuid}/",
         "limits":{"bytes":6291456,"contextBytes":16384,"key":"^[A-Za-z0-9_-]{1,200}$"},
         "transport":{
@@ -405,6 +480,9 @@ pub(crate) fn representation(id: &str) -> Option<Value> {
 fn decode<T: DeserializeOwned>(v: &Value) -> Result<T> {
     serde_json::from_value(v.clone()).map_err(|_| Error::Invalid)
 }
+fn process_profile(address: &Value) -> Value {
+    json!({"native":definitions::profile(address.as_str().unwrap_or_default()),"mounted":{"profile":definitions::portable::PROFILE,"features":definitions::portable::FEATURES,"format":definitions::portable::FORMAT,"plan_format":definitions::portable::PLAN,"target":"process","scope":address,"attempts":2,"maxBytes":definitions::MAX_BYTES}})
+}
 async fn dispatch(actor: &Session, name: &str, args: &Value, key: &str) -> Result<Value> {
     let value = match name {
         "provision" => json!(
@@ -432,6 +510,30 @@ async fn dispatch(actor: &Session, name: &str, args: &Value, key: &str) -> Resul
                 .decision_record(&decode(&args["case"])?, entry, &decode(&args["reference"])?)
                 .await?
         ),
+        "definition-profile" | "validate-definition" | "process-result" => {
+            let case: Case = decode(&args["case"])?;
+            let actual = actor.open(&case.id).await?;
+            if actual.generation != case.generation {
+                return Err(Error::Guard("stale-generation"));
+            }
+            if actual.address != case.address {
+                return Err(Error::Invalid);
+            }
+            match name {
+                "definition-profile" => process_profile(&args["case"]["address"]),
+                "validate-definition" => {
+                    definitions::portable::validate(&decode(&args["definition"])?)?
+                }
+                _ => {
+                    let r = actor.resolve(&case, &decode(&args["reference"])?).await?;
+                    if r.kind != "bpim/submission" || r.body["dispatch"].is_null() {
+                        return Err(Error::Missing);
+                    }
+                    json!(r)
+                }
+            }
+        }
+        "process-checkpoint" => actor.process_checkpoint(&decode(&args["case"])?).await?,
         "guard-state" => actor.guard_state(&decode(&args["case"])?).await?,
         "history" => json!(
             actor

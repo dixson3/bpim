@@ -3,6 +3,8 @@
 use super::*;
 
 pub(crate) const WRITES: &[&str] = &[
+    "publish-definition",
+    "invoke-definition",
     "enroll",
     "configure-policy",
     "propose-plan",
@@ -26,6 +28,9 @@ pub(crate) const READS: &[&str] = &["guard-state", "history"];
 
 /// The negotiated contract describes the same condition checked by normalize and compare.
 pub(crate) fn description(name: &str) -> Value {
+    if matches!(name, "publish-definition" | "invoke-definition") {
+        return json!({"role":"owner","subject":"observed name or active plan and exact authorized formula","scope":"canonical case address","generation":"current","receipt":"private key and intent"});
+    }
     if decisions::WRITES.contains(&name) {
         return decisions::describe(name);
     }
@@ -133,7 +138,23 @@ impl GuardedCommand {
         }
         let mut ids = BTreeSet::new();
         match name {
+            "publish-definition" => {
+                ids.insert(format!("definition/{}", string(&args["name"])?));
+            }
+            "invoke-definition" => {
+                ids.insert(ACTIVE.into());
+            }
             "put-revision" => {
+                if args["kind"] == "plan"
+                    && let Some(mount) = args["body"].get("mounted_plan")
+                {
+                    let plan: Definition =
+                        serde_json::from_value(mount.clone()).map_err(|_| Error::Invalid)?;
+                    flag(plan.format == definitions::portable::PLAN)?;
+                    let parsed = definitions::portable::validate(&plan)?;
+                    let issue = &parsed["graph"]["issues"][string(&args["body"]["subject"])?];
+                    flag(!issue.is_null() && issue["hook"] == args["body"]["hook"])?;
+                }
                 ids.insert(string(&args["id"])?.to_owned());
             }
             "create-occurrence" => {
@@ -220,6 +241,35 @@ impl Work<'_> {
     }
 }
 impl Session {
+    /// Capture the journal cut and process heads under the same lock as settlement.
+    pub async fn process_checkpoint(&self, case: &Case) -> Result<Value> {
+        let mut tx = self.locked(&case.id).await?;
+        let work = self.load_work(&mut tx, &case.id, false).await?;
+        work.bind_case(case, "history")?;
+        let cursor: i64 =
+            sqlx::query_scalar("SELECT coalesce(max(seq),0) FROM bpim.journal WHERE case_id=$1")
+                .bind(case.id.0.to_string())
+                .fetch_one(&mut *tx)
+                .await?;
+        let heads = work
+            .heads
+            .values()
+            .filter(|r| {
+                matches!(
+                    r.kind.as_str(),
+                    "bpim/workflow-definition"
+                        | "bpim/process-definition"
+                        | "bpim/invocation"
+                        | "bpim/process-run"
+                        | "bpim/submission"
+                )
+            })
+            .map(pin)
+            .collect::<Vec<_>>();
+        let cut = json!({"store":work.case.address,"case":work.case.id,"generation":work.case.generation,"cursor":cursor,"heads":heads});
+        tx.commit().await?;
+        Ok(cut)
+    }
     pub async fn guard_state(&self, case: &Case) -> Result<Value> {
         self.guard_read(case, None).await
     }
@@ -360,7 +410,12 @@ impl Session {
         if matches!(name, "propose-plan" | "complete") {
             work.review_pool(tx).await?;
         }
-        let value = if decisions::WRITES.contains(&name) {
+        let value = if name == "publish-definition" {
+            work.publish(&args, true)?
+        } else if name == "invoke-definition" {
+            require(work.active().is_some(), "plan-not-active")?;
+            work.invoke(&args, true)?
+        } else if decisions::WRITES.contains(&name) {
             work.adjudicate(name, &args)?
         } else if ownership::OPS.contains(&name) {
             work.transition(name, &args)?
