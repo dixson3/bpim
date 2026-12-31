@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
+import { capture, parents } from "./capture.mjs";
 import { session } from "./session.mjs";
 
 import { digest, mountStory, launch } from "./work.mjs";
@@ -194,11 +195,24 @@ async function story(retry, guarded = false) {
   assert.deepEqual(await call("outcome", { run }), observed);
   const inspection = await call("inspect");
   assert.deepEqual(inspection.store, opened.store);
+  if (process.env.STORY_SUITE === "offline") {
+    await capture({
+      driver,
+      inputs,
+      root: parent,
+      story: "work",
+      locator,
+      call,
+      links: observed,
+    });
+    await current.stop();
+    return;
+  }
   const path = locator + ".export";
-  await call("export", { path });
+  await call("export", { path, anchor: locator + ".anchor" });
   const exported = JSON.parse(readFileSync(path));
   assert.deepEqual(exported.document.heads, inspection.heads);
-  assert.deepEqual(exported.anchor.cursor, inspection.cursor);
+  assert.deepEqual(exported.document.cursor, inspection.cursor);
   await current.stop();
   console.log(
     "PASS",
@@ -214,10 +228,15 @@ try {
   const eof = start();
   await eof("probe");
   await current.stop(false);
-  await runControls({ driver, inputs, scratch, editions });
-  await story(false);
-  await story(true);
-  await story(false, true);
+  if (process.env.STORY_SUITE === "offline") {
+    await story(false);
+    await parents({ driver, inputs, root: parent });
+  } else {
+    await runControls({ driver, inputs, scratch, editions });
+    await story(false);
+    await story(true);
+    await story(false, true);
+  }
 } finally {
   current?.kill();
   rmSync(scratch, { recursive: true, force: true });

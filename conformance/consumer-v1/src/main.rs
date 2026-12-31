@@ -12,7 +12,9 @@ use std::{
 };
 use tokio::io::{AsyncBufReadExt, BufReader};
 use uuid::Uuid;
+mod delivery;
 mod lifecycle;
+mod offline;
 mod work;
 const ACTIVE: &str = "workflow/active-plan";
 const POLICY: &str = "workflow/policy";
@@ -239,6 +241,15 @@ impl Live {
         }
         let c = self.case.as_ref().ok_or("not_open")?;
         match op {
+            "delivery_story" => self.delivery_story(word(&a["route"])?).await,
+            "recovered" => self
+                .worker
+                .casefile()
+                .await
+                .map_err(refusal)?
+                .recover_case(&c.id)
+                .await
+                .map_err(refusal),
             "cursor" => {
                 let position = api.process_checkpoint(c).await.map_err(refusal)?;
                 Ok(json!({"store":c.id,"head":position["heads"],"seq":position["cursor"]}))
@@ -251,7 +262,17 @@ impl Live {
 }
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let mut session = Live::new().ok();
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    let mut offline = match args.as_slice() {
+        [] => None,
+        [flag, path] if flag == "--offline" => Some(offline::Offline::new(path.into())),
+        _ => std::process::exit(2),
+    };
+    let mut session = if offline.is_none() {
+        Live::new().ok()
+    } else {
+        None
+    };
     let mut input = BufReader::new(tokio::io::stdin()).lines();
     let mut output = io::stdout().lock();
     let mut last = None;
@@ -266,6 +287,9 @@ async fn main() {
             && !op.is_empty();
         let result = if !valid {
             Err("invalid_request")
+        } else if let Some(reader) = offline.as_mut() {
+            last = id;
+            reader.dispatch(op, &q["args"])
         } else if let Some(s) = session.as_mut() {
             last = id;
             tokio::time::timeout(Duration::from_millis(15000), s.dispatch(op, &q["args"]))

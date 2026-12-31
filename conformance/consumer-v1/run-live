@@ -52,3 +52,14 @@ STORY_SUBMITTER=$(credential outsider)
 STORY_REVIEWER=$(credential reviewer)
 unset BPIM_DATABASE_URL BPIM_CREDENTIALS BPIM_HUMANS
 node conformance/consumer-v1/check.mjs "$driver" "$inputs" "$work"
+
+if [[ ${STORY_SUITE:-} == offline ]]; then
+  kill -TERM "$service"
+  wait "$service" || true
+  service=
+  bash scripts/postgres stop
+  started=false
+  if curl --silent --output /dev/null --max-time 1 "$BPIM_BASE_URL/"; then exit 1; fi
+  unset BPIM_TOKEN BPIM_BASE_URL STORY_WORKER STORY_SUBMITTER STORY_REVIEWER STORY_ACTOR STORY_RECEIPTS
+  node conformance/consumer-v1/offline.mjs "$driver" "$inputs" "$work"
+fi

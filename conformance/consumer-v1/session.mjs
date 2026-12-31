@@ -4,11 +4,17 @@ import { createInterface } from "node:readline";
 import { once } from "node:events";
 import { resolve } from "node:path";
 
-export function session(driver, inputs, env = {}, deadline = 20000) {
-  const child = spawn(resolve(driver), [], {
-    stdio: ["pipe", "pipe", "inherit"],
-    env: { ...process.env, STORY_INPUTS: resolve(inputs), ...env },
-  });
+export function session(driver, inputs, env = {}, deadline = 20000, archive) {
+  const child = spawn(
+    resolve(driver),
+    archive ? ["--offline", resolve(archive)] : [],
+    {
+      stdio: ["pipe", "pipe", "inherit"],
+      env: archive
+        ? env
+        : { ...process.env, STORY_INPUTS: resolve(inputs), ...env },
+    },
+  );
   const exited = once(child, "exit");
   const lines = createInterface({ input: child.stdout })[
     Symbol.asyncIterator
