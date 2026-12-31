@@ -1,6 +1,6 @@
 # Core 0.2.3 HTTP qualification harness
 
-Use [the installed qualification procedure](QUALIFICATION.md) and `scripts/check --qualification` for the [installed release review](results/issue-6/RELEASE.md). The release claim is withheld. This guide covers development diagnostics and the historical red baseline.
+The [paired installation assessment](results/issue-6/INSTALLED.md) applies to the tested Issue 6 source and declared scopes. Follow [the qualification procedure](QUALIFICATION.md) and run `scripts/check --qualification` twice from clean inputs. **Both [supplementary clients](results/issue-6/INSTALLED.md#required-supplementary-installation-checks) must also pass before and after restart** on a fresh writable scope provisioned with selectors enabled. Repeat those checks for any merge candidate. The earlier [withheld review](results/issue-6/RELEASE.md) retains its original verdict.
 
 ## Run from the repository root
 

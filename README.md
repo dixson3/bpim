@@ -83,7 +83,7 @@ Follow [the call guide](docs/native-calls.md) to reflect the installed catalog, 
 
 Run `scripts/check` from a clean checkout with Rustfmt, Clippy, Git, Bash, tar, rootless Podman, the test image and Cargo dependencies available. It checks the locked workspace, packages the distribution, installs the binaries under a temporary prefix and compiles an independent Rust consumer against the extracted crate. It runs the installed programs outside the checkout with an empty executable search directory. Failed checks and leftover test containers fail the command. The check reports elapsed times and byte counts on stdout.
 
-Run `scripts/check --qualification` for the [installed wire checks](conformance/QUALIFICATION.md). **Qualification remains withheld.** Both installed runs passed the pinned gate and both kits. Two required Core keys remain open, and the pinned Core vocabulary rejects two query problem codes expected by the package. The [two-run report](conformance/results/issue-6/RELEASE.md) links every outstanding row to its next check.
+The [paired installation assessment](conformance/results/issue-6/INSTALLED.md) applies to the tested Issue 6 source and declared scopes. Follow [the qualification procedure](conformance/QUALIFICATION.md) and run `scripts/check --qualification` twice from clean inputs. **Both [supplementary clients](conformance/results/issue-6/INSTALLED.md#required-supplementary-installation-checks) must also pass before and after restart** on a fresh writable scope provisioned with selectors enabled. Repeat those checks for any merge candidate. The earlier [withheld review](conformance/results/issue-6/RELEASE.md) retains its original verdict.
 
 ## Protocol and license
 

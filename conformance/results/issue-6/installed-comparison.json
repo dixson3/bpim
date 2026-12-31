@@ -1,0 +1,52 @@
+{
+  "source": "6c6dbd3b93b5011cb8349340e7cb55c5dc3847b3",
+  "tree": "f9064619bbe16fb8f547840060c274f4cce5e94d",
+  "command": "scripts/check --qualification",
+  "release": true,
+  "filesDiffering": [
+    "identity.json"
+  ],
+  "binaryHashesDiffering": [
+    "client"
+  ],
+  "assessments": [
+    {
+      "key": "one",
+      "start": "2026-12-31T00:51:41Z",
+      "end": "2026-12-31T00:55:51Z",
+      "status": 0,
+      "payload": {
+        "checksums.json": "8662f57612ba4954dbc4b4dd9851b661c335953edf328d5d47b3e9eb20b5e80c",
+        "identity.json": "b6da668b630e55138b601680a144a663c1b6075df2c4a55f062f8fb90e19f3b5",
+        "process.json": "8899695d87c85d687ec84254ab86ac426e36f77dc6316c0f946ceaa5b6922534",
+        "receipts.json": "3efbfd24bab37774e41d1fbc7f2954f235176023d86bf127c006182871f5e217",
+        "results.json": "08d0242ab570c3a7d848420cc35579af80afd7f94e5b27f50605548070d6787d",
+        "review.tsv": "bb71955fd03bbf70858e692aed22b02657a5a7fdef1d5f7e0ac09bc67d83bd49",
+        "states.tsv": "ccc7590987b356ea850f089bdd0d70a7c77e14da999b1dc088c5ce5e14c36623",
+        "summary.json": "c0f90564237e215a3583b4e7efe2b025f817da573f71b82b5b18669a8e5d658c",
+        "tests.txt": "e36a5de2eac218c55eb0615a4d47a42aaf904d2804753991458031b0fb705607"
+      },
+      "cleanup": "private build and labelled containers removed",
+      "verdict": "passed"
+    },
+    {
+      "key": "two",
+      "start": "2026-12-31T00:55:51Z",
+      "end": "2026-12-31T01:00:00Z",
+      "status": 0,
+      "payload": {
+        "checksums.json": "8662f57612ba4954dbc4b4dd9851b661c335953edf328d5d47b3e9eb20b5e80c",
+        "identity.json": "6e67a0f737686e96ff665b74e20acdd4eddbdd2eb86664dc6b7d630c184903f4",
+        "process.json": "8899695d87c85d687ec84254ab86ac426e36f77dc6316c0f946ceaa5b6922534",
+        "receipts.json": "3efbfd24bab37774e41d1fbc7f2954f235176023d86bf127c006182871f5e217",
+        "results.json": "08d0242ab570c3a7d848420cc35579af80afd7f94e5b27f50605548070d6787d",
+        "review.tsv": "bb71955fd03bbf70858e692aed22b02657a5a7fdef1d5f7e0ac09bc67d83bd49",
+        "states.tsv": "ccc7590987b356ea850f089bdd0d70a7c77e14da999b1dc088c5ce5e14c36623",
+        "summary.json": "c0f90564237e215a3583b4e7efe2b025f817da573f71b82b5b18669a8e5d658c",
+        "tests.txt": "e36a5de2eac218c55eb0615a4d47a42aaf904d2804753991458031b0fb705607"
+      },
+      "cleanup": "private build and labelled containers removed",
+      "verdict": "passed"
+    }
+  ]
+}

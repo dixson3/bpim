@@ -1,6 +1,6 @@
 # Wire qualification and review
 
-**The release claim is withheld.** Use the evidence for the named profiles and scenarios. The upstream kit exits alone cannot establish every mandatory, conditional or advertised rule. The original failing subject remains in [baseline](baseline/). Historical handoffs describe the code at those milestones. See the [candidate results](results/issue-6/REASSESSMENT.md) for the precise source and remaining review.
+The [paired installation assessment](results/issue-6/INSTALLED.md) applies to the tested Issue 6 source and declared scopes. Follow [the qualification procedure](QUALIFICATION.md) and run `scripts/check --qualification` twice from clean inputs. **Both [supplementary clients](results/issue-6/INSTALLED.md#required-supplementary-installation-checks) must also pass before and after restart** on a fresh writable scope provisioned with selectors enabled. Repeat those checks for any merge candidate. The earlier [withheld review](results/issue-6/RELEASE.md) retains its original verdict.
 
 ## Reproduce
 
