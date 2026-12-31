@@ -225,6 +225,20 @@ async fn decode_reply(response: reqwest::Response, output_schema: &Value) -> Res
             Some("wrong-recipient") => Error::Guard("wrong-recipient"),
             Some("occurrence-closed") => Error::Guard("occurrence-closed"),
             Some("generated-topology-locked") => Error::Guard("generated-topology-locked"),
+            Some("stale-base") => Error::Guard("stale-base"),
+            Some("stale-policy") => Error::Guard("stale-policy"),
+            Some("duplicate-proposal") => Error::Guard("duplicate-proposal"),
+            Some("pending-proposal") => Error::Guard("pending-proposal"),
+            Some("no-eligible-approver") => Error::Guard("no-eligible-approver"),
+            Some("plan-already-active") => Error::Guard("plan-already-active"),
+            Some("proposal-closed") => Error::Guard("proposal-closed"),
+            Some("stale-proposal") => Error::Guard("stale-proposal"),
+            Some("obligation-conflict") => Error::Guard("obligation-conflict"),
+            Some("invalid-legacy-base") => Error::Guard("invalid-legacy-base"),
+            Some("commit-mismatch") => Error::Guard("commit-mismatch"),
+            Some("stale-dispatch") => Error::Guard("stale-dispatch"),
+            Some("plan-not-active") => Error::Guard("plan-not-active"),
+            Some("invalid-outcome") => Error::Guard("invalid-outcome"),
             Some("stale-head") => Error::Guard("stale-head"),
             Some("enrollment-required") => Error::Guard("enrollment-required"),
             Some("case-immutable") => Error::Guard("case-immutable"),
@@ -265,6 +279,35 @@ impl CasefileClient<'_> {
                 && result["generation"] == case.generation,
         )?;
         Ok(result)
+    }
+    /// Resolve a specific immutable revision through a negotiated decision read.
+    pub async fn decision_record(
+        &self,
+        case: &Case,
+        name: &str,
+        reference: &Reference,
+    ) -> Result<Resource> {
+        self.verify_case(case)?;
+        if !crate::workflow::decisions::READS.contains(&name)
+            || reference.rev.is_none()
+            || reference.scope.as_ref().is_some_and(|s| s != &case.address)
+        {
+            return Err(Error::Invalid);
+        }
+        let resource: Resource = self
+            .invoke(name, json!({"case":case,"reference":reference}), None)
+            .await?;
+        let ty = if name == "failed-submissions" {
+            "submission"
+        } else {
+            name
+        };
+        check(
+            resource.id.id == reference.id
+                && Some(resource.id.rev) == reference.rev
+                && resource.kind == format!("bpim/{ty}"),
+        )?;
+        Ok(resource)
     }
     pub async fn guard_state(&self, case: &Case) -> Result<Value> {
         self.verify_case(case)?;

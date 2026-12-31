@@ -57,7 +57,7 @@ fn lease(a: &Value) -> Result<()> {
             && valid(string(&a["token"])?, 200),
     )
 }
-fn validate_submission(s: &mut Value, address: (&str, Option<&str>)) -> Result<()> {
+pub(super) fn validate_submission(s: &mut Value, address: (&str, Option<&str>)) -> Result<()> {
     fields(s, "verdict commit evidence refs amendment")?;
     let commit = string(&s["commit"])?;
     flag(

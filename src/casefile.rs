@@ -1,10 +1,13 @@
 //! The compiled registry is the allowlist for both reflection and dispatch.
 use super::{wire::*, wire_calls::*, wire_ops::fingerprint, wire_values::*, *};
 use crate::workflow::guards::{READS, WRITES};
-use crate::workflow::ownership;
+use crate::workflow::{decisions, ownership};
 use axum::{http::HeaderMap, response::Response};
 use serde::de::DeserializeOwned;
 fn safe(name: &str) -> bool {
+    if decisions::READS.contains(&name) {
+        return true;
+    }
     name != "provision" && !WRITES.contains(&name)
 }
 
@@ -23,6 +26,17 @@ pub(crate) const MEMBERS: &[&str] = &[
     "guard-state",
     "history",
     "submission-context",
+    "configure-policy",
+    "propose-plan",
+    "decide-plan",
+    "complete",
+    "submission",
+    "evidence",
+    "outcome",
+    "proposal",
+    "decision",
+    "audit",
+    "failed-submissions",
     "enroll",
     "grant-worker",
     "put-revision",
@@ -113,6 +127,10 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
             args = json!({"case":case});
             json!({"type":"object"})
         }
+        k if decisions::READS.contains(&k) => {
+            args = json!({"case":case,"reference":record(json!({"id":text,"rev":uuid,"scope":text}),&["id","rev"])});
+            resource
+        }
         "history" => {
             args = json!({"case":case,"id":text});
             json!({"type":"array","items":resource})
@@ -128,6 +146,7 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                     json!({"id":text,"plan":{"type":"object"},"inputs":{"type":"array","items":{"type":"object"}},"guidance":{"type":"array","items":{"type":"object"}}})
                 }
                 "add-dependency" => json!({"dependent":text,"prerequisite":text}),
+                op if decisions::WRITES.contains(&op) => decisions::contract::parameters(op),
                 op if ownership::OPS.contains(&op) => ownership::parameters(op),
                 _ => unreachable!(),
             };
@@ -153,6 +172,9 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                     json!({"type":"object","required":["managed"],"properties":{"managed":{"const":true}}})
                 }
                 "grant-worker" => record(json!({"worker":text}), &["worker"]),
+                op if decisions::WRITES.contains(&op) => {
+                    decisions::contract::reply_schema(op, &pin)
+                }
                 op if ownership::OPS.contains(&op) && op != "authorize-run" => {
                     ownership::reply_schema(op, &pin)
                 }
@@ -178,7 +200,7 @@ pub(crate) fn member(name: &str) -> Value {
 }
 pub(crate) fn failure_schema() -> Value {
     record(
-        json!({"kind":{"const":"bpim.casefile"},"code":{"enum":["request-conflict","case-immutable","stale-generation","stale-head","enrollment-required","guard-required","resource-conflict","duplicate-dependency","dependency-cycle","occurrence-closed","stale-plan","generated-topology-locked","plan-not-active","unknown-head","stale-acquisition","stale-reservation","run-ineligible","run-conflict","lease-live","not-ready","wrong-recipient"]},"retry":{"const":"after-state-change"}}),
+        json!({"kind":{"const":"bpim.casefile"},"code":{"enum":["request-conflict","case-immutable","stale-generation","stale-head","enrollment-required","guard-required","resource-conflict","duplicate-dependency","dependency-cycle","occurrence-closed","stale-plan","generated-topology-locked","plan-not-active","unknown-head","stale-acquisition","stale-reservation","run-ineligible","run-conflict","lease-live","not-ready","wrong-recipient","stale-base","stale-policy","duplicate-proposal","pending-proposal","no-eligible-approver","plan-already-active","proposal-closed","stale-proposal","obligation-conflict","invalid-legacy-base","commit-mismatch","stale-dispatch","invalid-outcome"]},"retry":{"const":"after-state-change"}}),
         &["kind", "code", "retry"],
     )
 }
@@ -228,6 +250,19 @@ fn example(name: &str) -> Value {
             json!({"case":case,"expected":{"work":pin["rev"],"prior":pin["rev"]},"input":{"dependent":"work","prerequisite":"prior"}}),
             json!({"id":"dependency/00000000-0000-4000-8000-000000000008","rev":pin["rev"]}),
         ),
+        op if decisions::WRITES.contains(&op) => decisions::contract::example(op, &case, &pin),
+        op if decisions::READS.contains(&op) => {
+            let kind = if op == "failed-submissions" {
+                "submission"
+            } else {
+                op
+            };
+            let key = json!({"id":format!("{kind}/00000000-0000-4000-8000-000000000012"),"rev":pin["rev"]});
+            (
+                json!({"case":case,"reference":key}),
+                json!({"id":key,"type":format!("bpim/{kind}"),"body":{"generation":1}}),
+            )
+        }
         op if ownership::OPS.contains(&op) => ownership::example(op, &case, &pin),
         _ => unreachable!(),
     };
@@ -242,19 +277,37 @@ pub(crate) fn conforms(schema: &Value, v: &Value) -> bool {
     if let Some(items) = schema["enum"].as_array() {
         return items.contains(v);
     }
+    if let Some(types) = schema["type"].as_array() {
+        return types.iter().any(|ty| {
+            let mut one = schema.clone();
+            one["type"] = ty.clone();
+            conforms(&one, v)
+        });
+    }
     match schema["type"].as_str() {
+        Some("null") => v.is_null(),
+        Some("boolean") => v.is_boolean(),
         None => schema == &json!({}),
         Some("object") => v.as_object().is_some_and(|map| {
             let Some(props) = schema["properties"].as_object() else {
-                return true;
+                return schema["minProperties"]
+                    .as_u64()
+                    .is_none_or(|n| map.len() >= n as usize)
+                    && (!schema["additionalProperties"].is_object()
+                        || map
+                            .values()
+                            .all(|item| conforms(&schema["additionalProperties"], item)));
             };
             schema["required"].as_array().is_some_and(|required| {
                 required
                     .iter()
                     .all(|k| k.as_str().is_some_and(|k| map.contains_key(k)))
-            }) && map
-                .iter()
-                .all(|(k, v)| props.get(k).is_some_and(|ty| conforms(ty, v)))
+            }) && map.iter().all(|(k, v)| {
+                props.get(k).map_or_else(
+                    || schema["additionalProperties"] == true,
+                    |ty| conforms(ty, v),
+                )
+            })
         }),
         Some("integer") => v.as_i64().is_some_and(|i| {
             let min = schema["minimum"].as_i64().unwrap_or(i64::MIN);
@@ -284,6 +337,8 @@ pub(crate) fn catalog_body() -> Value {
                 "correlation only"
             };
             let (binding, lifecycle, profile) = match name {
+                op if decisions::READS.contains(&op)=>("visible case, immutable subject","authorized historical reads","decisions"),
+                op if decisions::WRITES.contains(&op)=>(if op=="complete"{"named submitter"}else if op=="decide-plan"{"eligible human"}else{"owner"},"open or private replay","decisions"),
                 "reflect" => ("public", "installed", "registry"),
                 "provision" => ("authenticated principal", "new or replay", "registry"),
                 "list" | "open" => ("visible cases", "visible", "registry"),
@@ -311,7 +366,7 @@ pub(crate) fn catalog_body() -> Value {
     json!({
         "package":"bpim.casefile", "version":VERSION, "authority":authority(),
         "core":{"version":super::wire::VERSION,"revision":BDP_REVISION},
-        "required":["registry","reads","guards","ownership"], "optional":[],
+        "required":["registry","reads","guards","ownership","decisions"], "optional":[],
         "scope":"/casefile/", "data":"/scopes/{uuid}/",
         "limits":{"bytes":6291456,"contextBytes":16384,"key":"^[A-Za-z0-9_-]{1,200}$"},
         "transport":{
@@ -372,6 +427,11 @@ async fn dispatch(actor: &Session, name: &str, args: &Value, key: &str) -> Resul
                 )
                 .await?
         }
+        entry if decisions::READS.contains(&entry) => json!(
+            actor
+                .decision_record(&decode(&args["case"])?, entry, &decode(&args["reference"])?)
+                .await?
+        ),
         "guard-state" => actor.guard_state(&decode(&args["case"])?).await?,
         "history" => json!(
             actor

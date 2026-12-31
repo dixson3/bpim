@@ -156,7 +156,37 @@ impl Work<'_> {
             body["dependencies"] = json!([edge]);
             obligations.push(self.write(retest, "occurrence", body));
         }
-        let proposal=self.write(&id,"proposal",json!({"state":"pending","generation":self.case.generation,"base":base,"plan":plan,"policy":policy_ref,"gate":gate,"obligations":obligations,"evidence":evidence,"attempt":attempt}));
+        let actor = &self.session.principal;
+        let acquisition = attempt["id"].as_str().and_then(|id| self.heads.get(id));
+        let worker = acquisition
+            .map(|r| r.body["worker"].clone())
+            .unwrap_or_default();
+        let submitter = acquisition
+            .and_then(|r| r.body.get("submitter").cloned())
+            .unwrap_or_else(|| worker.clone());
+        let eligible = array(&gate["approvers"])?
+            .iter()
+            .filter(|who| {
+                **who != *actor
+                    && **who != worker
+                    && **who != submitter
+                    && who.as_str().is_some_and(|p| {
+                        self.eligible_humans
+                            .as_ref()
+                            .is_some_and(|set| set.contains(p))
+                    })
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        require(
+            gate["required"] == false || !eligible.is_empty(),
+            "no-eligible-approver",
+        )?;
+        let subject = json!({"case":self.case.id,"generation":self.case.generation,"base":base,"plan":plan,"policy":policy_ref,"gate":gate,"attempt":attempt,"evidence":evidence,"proposer":actor,"worker":worker,"submitter":submitter,"obligations":obligations,"eligible":eligible});
+        let mut snapshot = subject.clone();
+        snapshot["state"] = json!("pending");
+        snapshot["subject"] = json!(hash(&subject.to_string()));
+        let proposal = self.write(&id, "proposal", snapshot);
         if gate["required"] == false {
             return self.decide(&id, "approve");
         }
@@ -178,7 +208,17 @@ impl Work<'_> {
         let mut body = row.body.clone();
         self.base(&body["base"])?;
         require(body["state"] == "pending", "proposal-closed")?;
-        let verdict=self.write(&fresh("decision"),"decision",json!({"proposal":proposal,"base":body["base"],"plan":body["plan"],"gate":body["gate"],"generation":self.case.generation,"principal":self.session.principal,"decision":decision}));
+        let automatic = body["gate"]["required"] == false;
+        let principal = if automatic {
+            Value::Null
+        } else {
+            json!(self.session.principal)
+        };
+        let verdict=self.write(&fresh("decision"),"decision",json!({
+            "proposal":proposal,"base":body["base"],"plan":body["plan"],"gate":body["gate"],"generation":self.case.generation,
+            "principal":principal,"decision":decision,"mode":if automatic{"automatic"}else{"human"},"subject":body["subject"],
+            "eligible":body["eligible"],"policy":body["policy"],"proposer":body["proposer"],"submitter":body["submitter"],"worker":body["worker"],"attempt":body["attempt"],"evidence":body["evidence"],"at":self.now
+        }));
         let accepted = decision == "approve";
         let active = if accepted {
             self.write(

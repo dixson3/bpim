@@ -56,11 +56,19 @@ impl Work<'_> {
                 Ok(json!({"attempt_id":lease.attempt,"deadline":extend(lease.deadline,args)?}))
             }
             "release" => Ok(json!({"attempt_id":lease.attempt,"released":true})),
-            "complete" => self.complete(id, string(&args["attempt_id"])?, &args["submission"]),
+            "complete" => {
+                self.complete(id, string(&args["attempt_id"])?, &args["submission"], false)
+            }
             _ => Err(Error::Invalid),
         }
     }
-    fn complete(&mut self, id: &str, attempt_id: &str, submission: &Value) -> Result<Value> {
+    pub(super) fn complete(
+        &mut self,
+        id: &str,
+        attempt_id: &str,
+        submission: &Value,
+        managed: bool,
+    ) -> Result<Value> {
         let row = self.occurrence(id)?;
         require(
             row.body["state"] == "open" && !self.blocked(row),
@@ -90,7 +98,23 @@ impl Work<'_> {
                 "stale-base",
             )?
         }
-        let evidence=self.write(&fresh("evidence"),"evidence",json!({"attempt":attempt_ref,"commit":submission["commit"],"verdict":submission["verdict"],"data":submission["evidence"],"refs":submission["refs"]}));
+        let packet = json!({"request":submission,"acquisition":attempt_ref,"generation":self.case.generation,"occurrence":attempt.body["occurrence"],"actor":self.session.principal,"worker":attempt.body["worker"],"submitter":self.session.principal,"run":attempt.body["run"],"plan":attempt.body["plan"],"inputs":attempt.body["inputs"],"guidance":attempt.body["guidance"],"dispatch":attempt.body["dispatch"],"active":attempt.body["active"]});
+        let digest = hash(&submission.to_string());
+        let mut accepted = packet.clone();
+        accepted["digest"] = json!(digest);
+        accepted["submission"] = accepted
+            .as_object_mut()
+            .ok_or(Error::Invalid)?
+            .remove("request")
+            .ok_or(Error::Invalid)?;
+        accepted["accepted_at"] = json!(self.now);
+        // Extra packet resources belong to the negotiated profile. Keep the native signed inventory vocabulary stable.
+        let record = if managed {
+            self.write(&fresh("submission"), "submission", accepted)
+        } else {
+            Value::Null
+        };
+        let evidence=self.write(&fresh("evidence"),"evidence",json!({"attempt":attempt_ref,"submission":record,"digest":digest,"commit":submission["commit"],"verdict":submission["verdict"],"data":submission["evidence"],"refs":submission["refs"]}));
         let mut result = if !amendment.is_null() {
             self.propose(
                 &active.ok_or(Error::Guard("stale-base"))?,
@@ -102,7 +126,7 @@ impl Work<'_> {
         } else {
             json!({"proposal":null,"active":active,"decision":null})
         };
-        let mut outcome_body = json!({"attempt":attempt_ref,"commit":submission["commit"],"verdict":submission["verdict"],"evidence":evidence,"proposal":result["proposal"]});
+        let mut outcome_body = json!({"attempt":attempt_ref,"actor":self.session.principal,"worker":packet["worker"],"submitter":packet["submitter"],"generation":self.case.generation,"run":packet["run"],"occurrence":packet["occurrence"],"digest":digest,"submission":record,"commit":submission["commit"],"verdict":submission["verdict"],"evidence":evidence,"proposal":result["proposal"]});
         if let Some(dispatch) = body.get("dispatch") {
             outcome_body["dispatch"] = dispatch.clone()
         }
@@ -121,6 +145,10 @@ impl Work<'_> {
             step["occurrence"] = occurrence.clone();
             step["outcome"] = outcome.clone();
             self.write(run_id, "process-run", run);
+        }
+        if managed {
+            result["submission"] = record;
+            result["digest"] = json!(digest);
         }
         result["outcome"] = outcome;
         result["occurrence"] = occurrence;

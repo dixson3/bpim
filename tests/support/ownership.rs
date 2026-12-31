@@ -30,7 +30,7 @@ impl<'a> Contention<'a> {
     pub async fn waiters(&mut self, n: i64) {
         tokio::time::timeout(Duration::from_secs(10),async {
             loop {
-                let waiting:i64=sqlx::query_scalar("WITH RECURSIVE waiting(pid) AS (SELECT $1::integer UNION SELECT a.pid FROM pg_stat_activity a JOIN waiting w ON w.pid=ANY(pg_blocking_pids(a.pid))) SELECT count(*)-1 FROM waiting").bind(self.pid).fetch_one(&mut *self.lock).await.unwrap();
+                let waiting:i64=sqlx::query_scalar("WITH RECURSIVE waiting(pid) AS (SELECT $1::integer UNION SELECT a.pid FROM (SELECT DISTINCT pid FROM pg_locks WHERE NOT granted) a JOIN waiting w ON w.pid=ANY(pg_blocking_pids(a.pid))) SELECT count(*)-1 FROM waiting").bind(self.pid).fetch_one(&mut *self.lock).await.unwrap();
                 if waiting>=n{break;}
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod commands;
 pub(crate) mod guards;
 pub use guards::{CommittedCall, GuardedCommand};
+pub(crate) mod decisions;
 mod execution;
 mod instances;
 pub(crate) mod ownership;
@@ -212,6 +213,7 @@ struct Work<'a> {
     history: HashMap<(String, Uuid), Resource>,
     leases: HashMap<String, Lease>,
     writes: Vec<Resource>,
+    eligible_humans: Option<BTreeSet<String>>,
 }
 impl Work<'_> {
     fn write(&mut self, id: &str, kind: &str, body: Value) -> Value {
@@ -299,6 +301,7 @@ impl Work<'_> {
             ready,
         })
     }
+    // Read current principal capabilities before looking at any private receipt.
     fn authorize(&self, op: &str, args: &Value) -> Result<()> {
         match op {
             "claim" | "heartbeat" | "release" | "complete" => {
@@ -473,6 +476,7 @@ impl Session {
             history,
             leases,
             writes: vec![],
+            eligible_humans: None,
             now: DateTime::from_timestamp_micros(micros).ok_or(Error::Installation)?,
         })
     }
@@ -620,6 +624,9 @@ impl Session {
             (&work.case.address, original.as_deref()),
         )?;
         work.authorize(operation, &args)?;
+        if matches!(operation, "propose-plan" | "complete") {
+            work.review_pool(&mut tx).await?;
+        }
         if !managed
             && operation == "put-revision"
             && work

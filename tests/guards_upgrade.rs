@@ -341,7 +341,7 @@ async fn guarded_predecessor_requires_exact_wire_and_function_before_v7() {
             .fetch_one(&mut admin)
             .await
             .unwrap(),
-        7
+        8
     );
     assert_eq!(stored, snapshot(&mut admin, &id).await);
     assert!(

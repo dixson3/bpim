@@ -4,6 +4,10 @@ use super::*;
 
 pub(crate) const WRITES: &[&str] = &[
     "enroll",
+    "configure-policy",
+    "propose-plan",
+    "decide-plan",
+    "complete",
     "grant-worker",
     "put-revision",
     "create-occurrence",
@@ -22,6 +26,9 @@ pub(crate) const READS: &[&str] = &["guard-state", "history"];
 
 /// The negotiated contract describes the same condition checked by normalize and compare.
 pub(crate) fn description(name: &str) -> Value {
+    if decisions::WRITES.contains(&name) {
+        return decisions::describe(name);
+    }
     let target = match name {
         "enroll" => "owner-observed heads and sorted workers, once",
         "grant-worker" => "named worker must be unassigned",
@@ -94,6 +101,9 @@ impl GuardedCommand {
     pub(crate) fn normalize(&self, name: &str) -> Result<Value> {
         flag(self.case.generation > 0 && WRITES.contains(&name))?;
         commands::clean(&self.expected)?;
+        if decisions::WRITES.contains(&name) {
+            return decisions::normalize(self, name);
+        }
         if ownership::OPS.contains(&name) {
             return ownership::normalize(self, name);
         }
@@ -157,7 +167,10 @@ impl Work<'_> {
             self.case.generation == target.generation,
             "stale-generation",
         )?;
-        if !self.owner && !ownership::OPS.contains(&operation) && operation != "submission-context"
+        if !self.owner
+            && !ownership::OPS.contains(&operation)
+            && operation != "submission-context"
+            && !matches!(operation, "complete" | "decide-plan")
         {
             return Err(Error::Refused("owner-required"));
         }
@@ -293,9 +306,12 @@ impl Session {
         let case = &command.case;
         let id = case.id.0.to_string();
         let mut work = self.load_work(tx, &case.id, false).await?;
+        // Authorization uses pinned subjects, before receipt recovery and before any mutable head comparison.
         work.bind_case(case, name)?;
         let mut args = command.normalize(name)?;
-        if ownership::OPS.contains(&name) {
+        if decisions::WRITES.contains(&name) {
+            work.decision_access(name, &args)?;
+        } else if ownership::OPS.contains(&name) {
             work.ownership_role(tx, name, &args).await?;
         } else if name != "enroll" {
             work.authorize(name, &args)?;
@@ -306,12 +322,13 @@ impl Session {
         }
         let identity = json!({"id":id,"generation":case.generation,"scope":case.address,"actor":self.principal,"operation":name,"key":key,"expected":command.expected,"context":context});
         let prior: Option<(Value, Value)> =
-            sqlx::query_as("SELECT args,result FROM bpim.receipt($1,$2,$3,$4,$5,NULL)")
+            sqlx::query_as("SELECT args,result FROM bpim.receipt($1,$2,$3,$4,$5,$6)")
                 .bind(&id)
                 .bind(case.generation)
                 .bind(&self.principal)
                 .bind(name)
                 .bind(key)
+                .bind(args["attempt_id"].as_str())
                 .fetch_optional(&mut **tx)
                 .await?;
         if let Some((mut stored, result)) = prior {
@@ -319,7 +336,11 @@ impl Session {
                 .as_object_mut()
                 .and_then(|m| m.remove("_casefile"))
                 .ok_or(Error::Conflict)?;
-            if stored != args || metadata["identity"] != identity {
+            let mut replay = identity.clone();
+            if name == "complete" {
+                replay["key"] = metadata["identity"]["key"].clone();
+            }
+            if stored != args || metadata["identity"] != replay {
                 return Err(Error::Conflict);
             }
             let mut reply = metadata["reply"].clone();
@@ -328,12 +349,20 @@ impl Session {
         }
         require(managed == (name != "enroll"), "enrollment-required")?;
         require(work.case.state == "active", "case-immutable")?;
+        if decisions::WRITES.contains(&name) {
+            work.decision_guards(name, &args, &command.expected)?;
+        }
         work.compare(tx, name, &args, &command.expected).await?;
         if matches!(name, "heartbeat" | "release" | "handoff") {
             let attempt = string(&args["attempt_id"])?;
             require(work.head(attempt, "attempt").is_ok(), "stale-acquisition")?;
         }
-        let value = if ownership::OPS.contains(&name) {
+        if matches!(name, "propose-plan" | "complete") {
+            work.review_pool(tx).await?;
+        }
+        let value = if decisions::WRITES.contains(&name) {
+            work.adjudicate(name, &args)?
+        } else if ownership::OPS.contains(&name) {
             work.transition(name, &args)?
         } else if name == "enroll" {
             json!({"managed":true})
