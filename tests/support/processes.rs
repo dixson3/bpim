@@ -1,7 +1,8 @@
 use super::*;
 use bpim::definitions::{Definition, FORMATS, portable};
-const LEAF: &str = include_str!("../fixtures/definitions/momotron-original.edn");
-const ADAPTED: &str = include_str!("../fixtures/definitions/momotron-adapted.edn");
+#[path = "casefile_mounts.rs"]
+pub(crate) mod casefile_mounts;
+use casefile_mounts::{ADAPTED, LEAF, PLAN_A, PLAN_B, REVIEW, editions, work_source};
 fn mount(source: &str, format: &str) -> Definition {
     Definition {
         name: "leaf".into(),
@@ -26,10 +27,6 @@ async fn publish(
     .unwrap()
     .value
 }
-const PLAN_A: &str = include_str!("../fixtures/definitions/casefile/plan-a.edn");
-const PLAN_B: &str = include_str!("../fixtures/definitions/casefile/plan-b.edn");
-const REVIEW: &str = include_str!("../fixtures/definitions/casefile/review.edn");
-
 #[test]
 fn casefile_plans_and_selectors() {
     let parse = |source| portable::validate(&mount(source, portable::CASEFILE_PLAN)).unwrap();
@@ -78,16 +75,7 @@ fn casefile_independent_declarations() {
     }
     for accepts in [true, false] {
         for projects in [true, false] {
-            let mut source = LEAF.to_owned();
-            if !accepts {
-                source = source.replace(
-                    ":accepts {:summary {:type :string :required true} :artifacts {:type :array}}",
-                    "",
-                );
-            }
-            if !projects {
-                source = source.replace("{:outputs {:summary {:type :string :from :do}}}", "");
-            }
+            let source = work_source(accepts, projects);
             assert_eq!(
                 portable::validate(&mount(&source, portable::FORMAT)).is_ok(),
                 accepts && projects
@@ -104,18 +92,19 @@ async fn casefile_mount_inventory() {
     let c = &s.case;
     let owner = s.http.casefile().await.unwrap();
 
-    let sources = [
-        ("leaf", LEAF, portable::CASEFILE),
-        ("a", PLAN_A, portable::CASEFILE_PLAN),
-        ("b", PLAN_B, portable::CASEFILE_PLAN),
-        ("checks", REVIEW, portable::CASEFILE),
-    ];
     let mut expected = std::collections::BTreeMap::new();
-    for (alias, source, format) in sources {
-        let mut d = mount(source, format);
-        d.name = alias.to_owned();
-        d.source_id = format!("cases/{alias}.edn");
+    for d in editions(LEAF) {
+        let alias = d.name.as_str();
         let body = owner.validate_definition(c, &d).await.unwrap();
+        assert_eq!(body["source"], d.source);
+        assert_eq!(
+            body["digest"],
+            format!(
+                "{:x}",
+                <sha2::Sha256 as sha2::Digest>::digest(d.source.as_bytes())
+            )
+        );
+        assert_eq!(body["source_id"], d.source_id);
         let id = format!("definition/{alias}");
         let pin = owner
             .guarded(
@@ -143,6 +132,32 @@ async fn casefile_mount_inventory() {
                     .await
                     .unwrap();
                 assert_eq!(selected["graph"], body["graph"]["processes"][selector]);
+                let record = &selected["graph"]["provenance"];
+                assert_eq!(record["process"], selector);
+                let steps = selected["graph"]["steps"].as_array().unwrap();
+                assert_eq!(steps.len(), 1);
+                let node = &record["nodes"][steps[0]["id"].as_str().unwrap()];
+                let output = &record["nodes"][record["end"].as_str().unwrap()]["outputs"];
+                assert_eq!(selected["definition"]["rev"], pin["rev"]);
+                assert_eq!(selected["source_id"], body["source_id"]);
+                if selector == "inspect" {
+                    assert_eq!(
+                        node["executor"],
+                        json!({"kind":"agent","role":"roles/audit.md"})
+                    );
+                    assert_eq!(node["policy"], json!({"required":true,"max_cycles":0}));
+                } else {
+                    assert_eq!(
+                        node["executor"],
+                        json!({"kind":"observer","role":"roles/observer.md"})
+                    );
+                    assert_eq!(output.as_object().unwrap().len(), 4);
+                    for (key, field) in output.as_object().unwrap() {
+                        assert_eq!(field["from"], steps[0]["id"]);
+                        assert_eq!(node["accepts"][key]["type"], field["type"]);
+                    }
+                }
+
                 assert_eq!(selected["digest"], body["digest"]);
             }
             for missing in ["", "missing"] {
@@ -188,318 +203,618 @@ async fn casefile_mount_inventory() {
     assert!(expected.is_empty());
 }
 
+/// Install the four editions once in an enrolled case, through authenticated calls.
+/// Both proposals use the same work and hook pins, role inputs and sibling identifiers.
+pub(crate) async fn casefile_pair(
+    owner: &CasefileClient<'_>,
+    c: &Case,
+    work_source: &str,
+) -> [Value; 2] {
+    let [leaf, a, b, review] = editions(work_source);
+    let mut pins = Vec::new();
+    for edition in [&leaf, &a, &b, &review] {
+        let id = format!("definition/{}", edition.name);
+        let reference = owner
+            .guarded(
+                "publish-definition",
+                &format!("mount-{}", edition.name),
+                &cmd(c, json!({(id.clone()):null}), json!(edition)),
+            )
+            .await
+            .unwrap()
+            .value;
+        assert_eq!(reference["id"], id);
+        pins.push(reference);
+    }
+    let [first, a_pin, b_pin, hooks]: [Value; 4] = pins.try_into().unwrap();
+    let checked = owner.validate_definition(c, &leaf).await.unwrap();
+    let role = checked["graph"]["provenance"]["nodes"]["do"]["executor"]["role"]
+        .as_str()
+        .unwrap();
+    let mut roles = json!({});
+    for (id, role) in [
+        ("role-input", role),
+        ("agent-input", "roles/audit.md"),
+        ("human-input", "roles/observer.md"),
+    ] {
+        let note = "Observe the synthetic case.";
+        let digest = format!(
+            "{:x}",
+            <sha2::Sha256 as sha2::Digest>::digest(note.as_bytes())
+        );
+        let reference = owner
+            .guarded(
+                "put-revision",
+                id,
+                &cmd(
+                    c,
+                    json!({(id):null}),
+                    json!({"id":id,"kind":"input","body":{"path":role,"source":note}}),
+                ),
+            )
+            .await
+            .unwrap()
+            .value;
+        roles[role] = json!({"pin":reference,"digest":digest});
+    }
+
+    [(a,a_pin),(b,b_pin)].map(|(plan_source,a_pin)| {
+json!({"id":"plan","kind":"plan","body":{"formula_pins":[first,hooks],"closure":{"review":hooks,"approval":hooks,"reviewer":"reviewer"},"plan_pin":a_pin,"hook_bindings":{"review":{"definition":hooks,"selector":"inspect"},"approval":{"definition":hooks,"selector":"signoff"}},"role_pins":roles,"mounted_plan":plan_source,"dependent":"publish","work_binding":{"definition":first,"selector":"task","hook":"work"},"owner":"controller","subject":"ticket","hook":"work"}})
+    })
+}
+
+fn declared_result(graph: &Value) -> std::result::Result<(), &'static str> {
+    let declaration = &graph["nodes"]["do"]["accepts"];
+    if declaration.is_null() {
+        return Err("missing accepts declaration at do");
+    }
+    assert_eq!(
+        *declaration,
+        json!({"summary":{"type":"string","required":true},"artifacts":{"type":"array","required":false}})
+    );
+    Ok(())
+}
+
+fn projected_result(
+    run: &Value,
+    caller: &Value,
+    attempt: &Value,
+    record: &Value,
+) -> std::result::Result<(), &'static str> {
+    let Some(field) = run["outputs"].get("summary") else {
+        return Err("missing summary projection at done");
+    };
+    assert_eq!(field["producer"], *caller);
+    assert_eq!(field["attempt"], *attempt);
+    assert_eq!(field["submission"], *record);
+    assert_eq!(field["value"], "verified");
+    Ok(())
+}
+
+async fn reject_drift(
+    db: &mut sqlx::PgConnection,
+    owner: &CasefileClient<'_>,
+    c: &Case,
+    proposal: &Value,
+    revision_b: &Value,
+    role: &str,
+) {
+    let first = proposal["body"]["work_binding"]["definition"].clone();
+    let hooks = proposal["body"]["hook_bindings"]["review"]["definition"].clone();
+    let b_pin = revision_b["body"]["plan_pin"].clone();
+    let wrong_role = format!("/body/role_pins/{}/digest", role.replace('/', "~1"));
+
+    for (key, field, wrong) in [
+        (
+            "absent-selector",
+            "/body/work_binding/selector",
+            Value::Null,
+        ),
+        (
+            "edition-swap",
+            "/body/work_binding/definition",
+            hooks.clone(),
+        ),
+        (
+            "swapped-policy",
+            "/body/hook_bindings",
+            json!({"review":{"definition":hooks,"selector":"signoff"},"approval":{"definition":hooks,"selector":"inspect"}}),
+        ),
+        (
+            "pin-ambiguity",
+            "/body/formula_pins",
+            json!([first, hooks, first]),
+        ),
+        ("role-substitution", "/body/role_pins", json!({})),
+        (
+            "unsupported-hook",
+            "/body/work_binding/hook",
+            json!("approval"),
+        ),
+        (
+            "external-path",
+            "/body/mounted_plan/source_id",
+            json!("../outside"),
+        ),
+        (
+            "policy-swap",
+            "/body/closure",
+            json!({"review":first,"approval":hooks}),
+        ),
+        ("role-drift", wrong_role.as_str(), json!("altered")),
+        ("pin-drift", "/body/plan_pin", b_pin),
+        ("edge-drift", "/body/dependent", json!("unrelated")),
+        (
+            "selector-drift",
+            "/body/work_binding/selector",
+            json!("unrelated"),
+        ),
+        (
+            "missing-hook",
+            "/body/hook_bindings/approval/selector",
+            json!("absent"),
+        ),
+        (
+            "duplicate-hook",
+            "/body/hook_bindings/approval/selector",
+            json!("inspect"),
+        ),
+    ] {
+        let mut changed = proposal.clone();
+        *changed.pointer_mut(field).unwrap() = wrong;
+        let before = observe(db, c).await;
+        assert!(
+            owner
+                .guarded("put-revision", key, &cmd(c, json!({"plan":null}), changed))
+                .await
+                .is_err(),
+            "{key}"
+        );
+        assert_eq!(before, observe(db, c).await);
+    }
+}
+
 #[tokio::test]
 async fn casefile_work_declarations() {
-    for accepts in [true, false] {
-        for projects in [true, false] {
-            let mut s = Setup::start().await;
-            let base = stage(&s, false).await;
-            let c = &s.case;
-            let owner = s.http.casefile().await.unwrap();
-            let profile = owner.definition_profile(c).await.unwrap();
+    for (accepts, projects) in [(true, true), (false, true), (true, false), (false, false)] {
+        // Never let acceptance of a result stand in for schema discovery.
+        work_session(accepts, projects, true).await;
+        work_session(accepts, projects, false).await;
+    }
+}
 
-            assert!(portable::supports_casefile(
-                &profile["casefile"],
-                &c.address
-            ));
-            let mut incomplete = profile["casefile"].clone();
-            incomplete["features"].as_array_mut().unwrap().pop();
-            assert!(!portable::supports_casefile(&incomplete, &c.address));
-            assert!(!portable::supports_casefile(
-                &profile["mounted"],
-                &c.address
-            ));
-            let mut source = LEAF.to_owned();
-            if !accepts {
-                source = source.replace(
-                    ":accepts {:summary {:type :string :required true} :artifacts {:type :array}}",
-                    "",
-                );
-            }
-            if !projects {
-                source = source.replace("{:outputs {:summary {:type :string :from :do}}}", "");
-            }
-            assert_eq!(source == LEAF, accepts && projects);
-            let leaf = mount(&source, portable::CASEFILE);
-            let checked = owner.validate_definition(c, &leaf).await.unwrap();
-            let graph = &checked["graph"]["provenance"];
-            assert_eq!(
-                graph["nodes"]["do"]["accepts"]["summary"]["required"] == true,
-                accepts,
-                "accepts declaration"
-            );
-            assert_eq!(
-                graph["nodes"]["done"]["outputs"]["summary"]["from"] == "do",
-                projects,
-                "summary projection declaration"
-            );
-            if !accepts || !projects {
-                assert!(
-                    owner
-                        .validate_definition(c, &mount(&source, portable::FORMAT))
-                        .await
-                        .is_err()
-                );
-            }
-            let first = publish(&owner, c, "mount", &Value::Null, &leaf).await;
-            let publish_casefile = |alias: &str, source: &str, format: &str| {
-                let mut d = mount(source, format);
-                d.name = alias.into();
-                d.source_id = format!("cases/{alias}.edn");
-                cmd(c, json!({(format!("definition/{alias}")):null}), json!(d))
-            };
-            let a = publish_casefile("a", PLAN_A, portable::CASEFILE_PLAN);
-            let b = publish_casefile("b", PLAN_B, portable::CASEFILE_PLAN);
-            let review = publish_casefile("checks", REVIEW, portable::CASEFILE);
-            let a_pin = owner
-                .guarded("publish-definition", "mount-a", &a)
-                .await
-                .unwrap()
-                .value;
-            let b_pin = owner
-                .guarded("publish-definition", "mount-b", &b)
-                .await
-                .unwrap()
-                .value;
-            let hooks = owner
-                .guarded("publish-definition", "mount-checks", &review)
-                .await
-                .unwrap()
-                .value;
-            let mut plan_source = mount(PLAN_A, portable::CASEFILE_PLAN);
-            plan_source.name = "a".into();
-            plan_source.source_id = "cases/a.edn".into();
-            let parsed = owner.validate_definition(c, &plan_source).await.unwrap();
-            assert_eq!(parsed["graph"]["dependency"]["owner"], "ticket");
-            assert!(
-                owner
-                    .validate_definition(c, &mount(&plan_source.source, portable::PLAN))
-                    .await
-                    .is_err()
-            );
-            let role = checked["graph"]["provenance"]["nodes"]["do"]["executor"]["role"]
-                .as_str()
-                .unwrap();
-            let mut roles = json!({});
-            for (id, role) in [
-                ("role-input", role),
-                ("agent-input", "roles/audit.md"),
-                ("human-input", "roles/observer.md"),
-            ] {
-                let reference=owner.guarded("put-revision",id,&cmd(c,json!({(id):null}),json!({"id":id,"kind":"input","body":{"path":role,"source":"Observe the synthetic case."}}))).await.unwrap().value;
-                roles[role] = json!({"pin":reference,"digest":"3cdde34418260cdb66360adf380f48d3d14385d485f7c9f9fc48f07d3ad44751"});
-            }
-            let wrong_role = format!("/body/role_pins/{}/digest", role.replace('/', "~1"));
-            let proposal = json!({"id":"plan","kind":"plan","body":{"formula_pins":[first,hooks],"plan_pin":a_pin,"hook_bindings":{"review":{"definition":hooks,"selector":"inspect"},"approval":{"definition":hooks,"selector":"signoff"}},"role_pins":roles,"mounted_plan":plan_source,"dependent":"publish","work_binding":{"definition":first,"selector":"task","hook":"work"},"owner":"controller","subject":"ticket","hook":"work"}});
-            for (key, field, wrong) in [
-                ("role-drift", wrong_role.as_str(), json!("altered")),
-                ("pin-drift", "/body/plan_pin", b_pin),
-                ("edge-drift", "/body/dependent", json!("unrelated")),
-                (
-                    "selector-drift",
-                    "/body/work_binding/selector",
-                    json!("unrelated"),
-                ),
-                (
-                    "missing-hook",
-                    "/body/hook_bindings/approval/selector",
-                    json!("absent"),
-                ),
-                (
-                    "duplicate-hook",
-                    "/body/hook_bindings/approval/selector",
-                    json!("inspect"),
-                ),
-            ] {
-                let mut changed = proposal.clone();
-                *changed.pointer_mut(field).unwrap() = wrong;
-                let before = observe(&mut s.admin, c).await;
-                assert!(
-                    owner
-                        .guarded("put-revision", key, &cmd(c, json!({"plan":null}), changed))
-                        .await
-                        .is_err(),
-                    "{key}"
-                );
-                assert_eq!(before, observe(&mut s.admin, c).await);
-            }
-            let plan = owner
-                .guarded(
-                    "put-revision",
-                    "plan",
-                    &cmd(c, json!({"plan":null}), proposal),
-                )
-                .await
-                .unwrap()
-                .value;
+async fn work_session(accepts: bool, projects: bool, schema_only: bool) {
+    let mut s = Setup::start().await;
+    let base = stage(&s, false).await;
+    let c = &s.case;
+    let owner = s.http.casefile().await.unwrap();
+    let profile = owner.definition_profile(c).await.unwrap();
 
-            let installed = owner
-                .guarded(
-                    "propose-plan",
-                    "active",
-                    &cmd(
-                        c,
-                        json!({(ACTIVE):base["active"]["rev"],(POLICY):base["policy"]["rev"]}),
-                        json!({"base":base["active"],"plan":plan}),
-                    ),
-                )
+    assert!(portable::supports_casefile(
+        &profile["casefile"],
+        &c.address
+    ));
+    let mut incomplete = profile["casefile"].clone();
+    incomplete["features"].as_array_mut().unwrap().pop();
+    assert!(!portable::supports_casefile(&incomplete, &c.address));
+    assert!(!portable::supports_casefile(
+        &profile["mounted"],
+        &c.address
+    ));
+    let source = work_source(accepts, projects);
+    assert_eq!(source == LEAF, accepts && projects);
+    let [leaf, _, _, _] = editions(&source);
+    let checked = owner.validate_definition(c, &leaf).await.unwrap();
+    if !accepts || !projects {
+        assert!(
+            owner
+                .validate_definition(c, &mount(&source, portable::FORMAT))
                 .await
-                .unwrap()
-                .value;
-            let launch = |definition: &Value| {
-                cmd(
-                    c,
-                    json!({(ACTIVE):installed["active"]["rev"]}),
-                    json!({"definition":definition,"plan":plan,"target":"process","bindings":{}}),
-                )
-            };
-            let before = observe(&mut s.admin, c).await;
-            assert!(
-                owner
-                    .guarded("invoke-definition", "unauthorized-hook", &launch(&hooks))
-                    .await
-                    .is_err()
-            );
-            assert_eq!(before, observe(&mut s.admin, c).await);
-            let create = |id: &str| {
-                cmd(
-                    c,
-                    json!({(id):null,(ACTIVE):installed["active"]["rev"]}),
-                    json!({"id":id,"plan":plan,"inputs":[],"guidance":[]}),
-                )
-            };
-            let work = owner
-                .guarded("create-occurrence", "make-owner", &create("ticket"))
-                .await
-                .unwrap()
-                .value;
-            let dependent = owner
-                .guarded("create-occurrence", "make-dependent", &create("publish"))
-                .await
-                .unwrap()
-                .value;
-            let before = observe(&mut s.admin, c).await;
-            assert!(
-                owner
-                    .guarded("invoke-definition", "missing-edge", &launch(&first))
-                    .await
-                    .is_err()
-            );
-            assert_eq!(before, observe(&mut s.admin, c).await);
-            let edge = owner
-                .guarded(
-                    "add-dependency",
-                    "real-edge",
-                    &cmd(
-                        c,
-                        json!({"ticket":work["rev"],"publish":dependent["rev"]}),
-                        json!({"dependent":"publish","prerequisite":"ticket"}),
-                    ),
-                )
-                .await
-                .unwrap()
-                .value;
-            let one = owner
-                .guarded("invoke-definition", "one", &launch(&first))
-                .await
-                .unwrap()
-                .value;
-            let row = &one["steps"]["do"]["occurrence"];
-            let dispatch = owner
-                .show(c, row["id"].as_str().unwrap(), None)
-                .await
-                .unwrap()
-                .body["dispatch"]
-                .clone();
-            assert_eq!(dispatch["plan"], plan);
-            assert_eq!(dispatch["consumer_subject"], parsed["digest"]);
-            assert_eq!(dispatch["dependency"], parsed["graph"]["dependency"]);
-            assert_eq!(dispatch["dependency_pin"], edge);
-            assert_eq!(dispatch["owner_pin"], work);
-            assert_eq!(dispatch["definition"], first);
-            assert_eq!(dispatch["selector"], "task");
-            assert_eq!(dispatch["role_pin"], roles[role]);
-            assert_eq!(dispatch["mount"], leaf.source_id);
-            assert_eq!(dispatch["subject"], "ticket");
-            assert_eq!(dispatch["generation"], c.generation);
-            assert_eq!(dispatch["hook"], "work");
-            let (a, grant) = acquire(&s, row).await;
-            let http = Client::new(&s.base, "other-key".into()).unwrap();
-            let delegate = http.casefile().await.unwrap();
-            let mut done = finish(&a, &grant, &installed, "passed", Value::Null);
-            done.expected[one["run"]["id"].as_str().unwrap()] = one["run"]["rev"].clone();
+                .is_err()
+        );
+    }
+    let [_, plan_source, _, _] = editions(&source);
+    let [proposal, revision_b] = casefile_pair(&owner, c, &source).await;
+    let first = proposal["body"]["work_binding"]["definition"].clone();
+    let hooks = proposal["body"]["hook_bindings"]["review"]["definition"].clone();
+    let a_pin = proposal["body"]["plan_pin"].clone();
+    let roles = proposal["body"]["role_pins"].clone();
+    let parsed = owner.validate_definition(c, &plan_source).await.unwrap();
+    let role = checked["graph"]["provenance"]["nodes"]["do"]["executor"]["role"]
+        .as_str()
+        .unwrap();
+    let reference: Reference =
+        serde_json::from_value(json!({"scope":c.address,"id":first["id"],"rev":first["rev"]}))
+            .unwrap();
+    let description = owner
+        .describe_casefile_process(c, &reference, "task")
+        .await
+        .unwrap();
+    assert_eq!(description["digest"], checked["digest"]);
+    assert_eq!(description["graph"], checked["graph"]);
+    assert_eq!(description["source_id"], leaf.source_id);
+    let graph = &description["graph"]["provenance"];
+    assert_eq!(
+        graph["nodes"]["done"]["outputs"]["summary"]["from"] == "do",
+        projects,
+        "projection declaration"
+    );
+    let mut stale = reference.clone();
+    stale.rev = Some(Uuid::new_v4());
+    let before = owner.process_checkpoint(c).await.unwrap();
+    assert!(
+        owner
+            .describe_casefile_process(c, &stale, "task")
+            .await
+            .is_err()
+    );
+    assert!(
+        owner
+            .describe_casefile_process(c, &reference, "missing")
+            .await
+            .is_err()
+    );
+    assert_eq!(before, owner.process_checkpoint(c).await.unwrap());
+    reject_drift(&mut s.admin, &owner, c, &proposal, &revision_b, role).await;
+    let plan = owner
+        .guarded(
+            "put-revision",
+            "plan",
+            &cmd(c, json!({"plan":null}), proposal),
+        )
+        .await
+        .unwrap()
+        .value;
 
-            done.input["submission"]["evidence"]["result"] = json!({"producer":dispatch,"attempt":grant["attempt"],"digest":checked["digest"],"outputs":{"summary":"verified","artifacts":["report.md"]}});
-            for (key, field, substitute) in [
-                ("wrong-edition", "digest", parsed["digest"].clone()),
-                ("wrong-producer", "producer", hooks.clone()),
-                ("wrong-attempt", "attempt", first.clone()),
-            ] {
-                let mut changed = done.clone();
-                changed.input["submission"]["evidence"]["result"][field] = substitute;
-                let before = observe(&mut s.admin, c).await;
-                assert!(delegate.guarded("complete", key, &changed).await.is_err());
-                assert_eq!(before, observe(&mut s.admin, c).await);
+    let installed = owner
+        .guarded(
+            "propose-plan",
+            "active",
+            &cmd(
+                c,
+                json!({(ACTIVE):base["active"]["rev"],(POLICY):base["policy"]["rev"]}),
+                json!({"base":base["active"],"plan":plan}),
+            ),
+        )
+        .await
+        .unwrap()
+        .value;
+    let launch = |definition: &Value| {
+        cmd(
+            c,
+            json!({(ACTIVE):installed["active"]["rev"]}),
+            json!({"definition":definition,"plan":plan,"target":"process","bindings":{}}),
+        )
+    };
+    let before = observe(&mut s.admin, c).await;
+    assert!(
+        owner
+            .guarded("invoke-definition", "unauthorized-hook", &launch(&hooks))
+            .await
+            .is_err()
+    );
+    assert_eq!(before, observe(&mut s.admin, c).await);
+    for (key, mut changed) in [
+        ("substituted-selector", launch(&first)),
+        ("unscoped-guard", launch(&hooks)),
+        ("bad-revision", launch(&first)),
+    ] {
+        match key {
+            "substituted-selector" => changed.input["selector"] = json!("inspect"),
+            "unscoped-guard" => {
+                changed.input["_guard"] = json!({"hook":"review","owner":"ticket","cycle":1})
             }
-            if accepts || projects {
-                let mut wrong = done.clone();
-                wrong.input["submission"]["evidence"]["result"]["outputs"]["summary"] =
-                    json!(false);
-                let before = observe(&mut s.admin, c).await;
-                assert!(
-                    delegate
-                        .guarded("complete", "wrong-type", &wrong)
-                        .await
-                        .is_err()
-                );
-                assert_eq!(before, observe(&mut s.admin, c).await);
-            }
-            let ack = delegate.guarded("complete", "accept", &done).await.unwrap();
-            assert_eq!(
-                delegate.guarded("complete", "again", &done).await.unwrap(),
-                ack
-            );
-            let pin = serde_json::from_value(ack.value["submission"].clone()).unwrap();
-            s.restart_with(Setup::config(&s.app, &s.base)).await;
-            let c = &s.case;
-            let owner = s.http.casefile().await.unwrap();
-            let restored = owner
-                .show(c, row["id"].as_str().unwrap(), None)
-                .await
-                .unwrap();
-            assert_eq!(restored.body["dispatch"], dispatch);
-            let stored = owner.process_result(c, &pin).await.unwrap();
-            assert_eq!(
-                stored.body["submission"]["evidence"]["result"]["outputs"],
-                done.input["submission"]["evidence"]["result"]["outputs"]
-            );
-
-            assert_eq!(
-                stored.body["projected"],
-                if projects {
-                    json!({"summary":"verified"})
-                } else {
-                    json!({})
-                }
-            );
-            assert_eq!(stored.body["dispatch"], dispatch);
-            assert_eq!(stored.body["acquisition"], grant["attempt"]);
-            let public = owner
-                .show(c, one["run"]["id"].as_str().unwrap(), None)
-                .await
-                .unwrap();
-            assert_eq!(public.body["state"], "completed");
-
-            let output = &public.body["outputs"]["summary"];
-            if projects {
-                assert_eq!(output["producer"], dispatch);
-                assert_eq!(output["attempt"], grant["attempt"]);
-                assert_eq!(output["submission"], ack.value["submission"]);
-                assert_eq!(output["value"], "verified");
-            } else {
-                assert!(output.is_null());
-            }
+            _ => changed.input["definition"]["rev"] = json!(Uuid::new_v4()),
         }
+        let before = observe(&mut s.admin, c).await;
+        assert!(
+            owner
+                .guarded("invoke-definition", key, &changed)
+                .await
+                .is_err(),
+            "{key}"
+        );
+        assert_eq!(before, observe(&mut s.admin, c).await);
+    }
+    let create = |id: &str| {
+        cmd(
+            c,
+            json!({(id):null,(ACTIVE):installed["active"]["rev"]}),
+            json!({"id":id,"plan":plan,"inputs":[],"guidance":[]}),
+        )
+    };
+    let work = owner
+        .guarded("create-occurrence", "make-owner", &create("ticket"))
+        .await
+        .unwrap()
+        .value;
+    let dependent = owner
+        .guarded("create-occurrence", "make-dependent", &create("publish"))
+        .await
+        .unwrap()
+        .value;
+    let before = observe(&mut s.admin, c).await;
+    assert!(
+        owner
+            .guarded("invoke-definition", "missing-edge", &launch(&first))
+            .await
+            .is_err()
+    );
+    assert_eq!(before, observe(&mut s.admin, c).await);
+    let edge = owner
+        .guarded(
+            "add-dependency",
+            "real-edge",
+            &cmd(
+                c,
+                json!({"ticket":work["rev"],"publish":dependent["rev"]}),
+                json!({"dependent":"publish","prerequisite":"ticket"}),
+            ),
+        )
+        .await
+        .unwrap()
+        .value;
+    let one = owner
+        .guarded("invoke-definition", "one", &launch(&first))
+        .await
+        .unwrap()
+        .value;
+    let row = &one["steps"]["do"]["occurrence"];
+    let dispatch = owner
+        .show(c, row["id"].as_str().unwrap(), None)
+        .await
+        .unwrap()
+        .body["dispatch"]
+        .clone();
+    assert_eq!(dispatch["plan"], plan);
+    assert_eq!(dispatch["consumer_subject"], parsed["digest"]);
+    assert_eq!(dispatch["dependency"], parsed["graph"]["dependency"]);
+    assert_eq!(dispatch["dependency_pin"], edge);
+    assert_eq!(dispatch["owner_pin"], work);
+    assert_eq!(dispatch["definition"], first);
+    assert_eq!(dispatch["selector"], "task");
+    assert_eq!(dispatch["role_pin"], roles[role]);
+    assert_eq!(dispatch["mount"], leaf.source_id);
+    assert_eq!(dispatch["subject"], "ticket");
+    assert_eq!(dispatch["generation"], c.generation);
+    assert_eq!(dispatch["hook"], "work");
+    assert_eq!(dispatch["owner"], "owner");
+    assert_eq!(dispatch["caller"], "owner");
+    assert_eq!(dispatch["step"], "do");
+    assert_eq!(dispatch["plan_pin"], a_pin);
+    assert_eq!(dispatch["plan_mount"], plan_source.source_id);
+    assert_eq!(dispatch["approved"], installed["active"]);
+    assert_eq!(
+        dispatch["executor"],
+        checked["graph"]["provenance"]["nodes"]["do"]["executor"]
+    );
+    assert_eq!(dispatch["alias"], leaf.name);
+    assert_eq!(dispatch["parameters"], json!({}));
+    assert_eq!(dispatch["digest"], checked["digest"]);
+    assert_eq!(dispatch["ordinal"], 1);
+    assert_eq!(dispatch["dependent_pin"]["id"], dependent["id"]);
+    assert_ne!(dispatch["dependent_pin"]["rev"], dependent["rev"]);
+    assert_eq!(dispatch["invocation"], one["invocation"]["id"]);
+    assert_eq!(dispatch["run"], one["run"]["id"]);
+    let (a, grant) = acquire(&s, row).await;
+    let probe = declared_result(&description["graph"]["provenance"]);
+    assert_eq!(
+        probe,
+        if accepts {
+            Ok(())
+        } else {
+            Err("missing accepts declaration at do")
+        }
+    );
+    let inputs = &description["graph"]["provenance"]["nodes"]["done"]["outputs"];
+    assert_eq!(
+        *inputs,
+        if projects {
+            json!({"summary":{"type":"string","from":"do"}})
+        } else {
+            json!({})
+        }
+    );
+    if schema_only {
+        return;
+    }
+
+    let http = Client::new(&s.base, "other-key".into()).unwrap();
+    let delegate = http.casefile().await.unwrap();
+    let mut done = finish(&a, &grant, &installed, "passed", Value::Null);
+    done.expected[one["run"]["id"].as_str().unwrap()] = one["run"]["rev"].clone();
+
+    done.input["submission"]["evidence"]["result"] = json!({"producer":dispatch,"attempt":grant["attempt"],"digest":checked["digest"],"outputs":{"summary":"verified","artifacts":["report.md"]}});
+    for (key, field, substitute) in [
+        ("wrong-edition", "digest", parsed["digest"].clone()),
+        ("wrong-producer", "producer", hooks.clone()),
+        ("wrong-attempt", "attempt", first.clone()),
+    ] {
+        let mut changed = done.clone();
+        changed.input["submission"]["evidence"]["result"][field] = substitute;
+        let before = observe(&mut s.admin, c).await;
+        assert!(delegate.guarded("complete", key, &changed).await.is_err());
+        assert_eq!(before, observe(&mut s.admin, c).await);
+    }
+    if accepts || projects {
+        let mut wrong = done.clone();
+        wrong.input["submission"]["evidence"]["result"]["outputs"]["summary"] = json!(false);
+        let before = observe(&mut s.admin, c).await;
+        assert!(
+            delegate
+                .guarded("complete", "wrong-type", &wrong)
+                .await
+                .is_err()
+        );
+        assert_eq!(before, observe(&mut s.admin, c).await);
+    }
+    let ack = delegate.guarded("complete", "accept", &done).await.unwrap();
+    assert_eq!(
+        delegate.guarded("complete", "again", &done).await.unwrap(),
+        ack
+    );
+    let pin = serde_json::from_value(ack.value["submission"].clone()).unwrap();
+    s.restart_with(Setup::config(&s.app, &s.base)).await;
+    let c = &s.case;
+    let owner = s.http.casefile().await.unwrap();
+    let restored = owner
+        .show(c, row["id"].as_str().unwrap(), None)
+        .await
+        .unwrap();
+    assert_eq!(restored.body["dispatch"], dispatch);
+    let caller = owner
+        .show(c, one["invocation"]["id"].as_str().unwrap(), None)
+        .await
+        .unwrap();
+    for field in [
+        "owner",
+        "subject",
+        "hook",
+        "selector",
+        "alias",
+        "approved",
+        "plan_pin",
+        "plan",
+        "consumer_subject",
+        "dependency_pin",
+        "parameters",
+        "generation",
+        "definition",
+    ] {
+        assert_eq!(caller.body[field], dispatch[field], "{field}");
+    }
+    let prerequisite = owner
+        .show(c, edge["id"].as_str().unwrap(), None)
+        .await
+        .unwrap();
+    assert_eq!(json!(prerequisite.id.rev), edge["rev"]);
+    assert_eq!(
+        prerequisite.body["prerequisite"],
+        dispatch["owner_pin"]["id"]
+    );
+    assert_eq!(
+        prerequisite.body["dependent"],
+        dispatch["dependent_pin"]["id"]
+    );
+    let dependent_row = owner
+        .show(c, dispatch["dependent_pin"]["id"].as_str().unwrap(), None)
+        .await
+        .unwrap();
+    assert_eq!(dependent_row.body["dependencies"], json!([edge]));
+    let stored = owner.process_result(c, &pin).await.unwrap();
+    assert_eq!(
+        stored.body["submission"]["evidence"]["result"]["outputs"],
+        done.input["submission"]["evidence"]["result"]["outputs"]
+    );
+
+    assert_eq!(
+        stored.body["projected"],
+        if projects {
+            json!({"summary":"verified"})
+        } else {
+            json!({})
+        }
+    );
+    assert_eq!(stored.body["dispatch"], dispatch);
+    assert_eq!(stored.body["acquisition"], grant["attempt"]);
+    let public = owner
+        .show(c, one["run"]["id"].as_str().unwrap(), None)
+        .await
+        .unwrap();
+    assert_eq!(public.body["state"], "completed");
+
+    let projected = projected_result(
+        &public.body,
+        &dispatch,
+        &grant["attempt"],
+        &ack.value["submission"],
+    );
+    assert_eq!(
+        projected,
+        if projects {
+            Ok(())
+        } else {
+            Err("missing summary projection at done")
+        }
+    );
+    let attempts = public.body["steps"]["do"]["attempts"].as_array().unwrap();
+    assert_eq!(attempts.len(), 1);
+    assert_eq!(attempts[0]["attempt"], grant["attempt"]);
+    assert_eq!(attempts[0]["submission"], ack.value["submission"]);
+    assert_eq!(
+        public.body["outputs"].as_object().unwrap().len(),
+        usize::from(projects)
+    );
+    // Both revisions bind the same immutable prerequisite, even after a restart.
+    if accepts && projects {
+        let plan_b = owner
+            .guarded(
+                "put-revision",
+                "revision-b",
+                &cmd(c, json!({"plan":plan["rev"]}), revision_b),
+            )
+            .await
+            .unwrap()
+            .value;
+        let next = owner
+            .guarded(
+                "propose-plan",
+                "activate-b",
+                &cmd(
+                    c,
+                    json!({(ACTIVE):installed["active"]["rev"],(POLICY):base["policy"]["rev"]}),
+                    json!({"base":installed["active"],"plan":plan_b}),
+                ),
+            )
+            .await
+            .unwrap()
+            .value;
+        let launch_b = |candidate: &Value| {
+            cmd(
+                c,
+                json!({(ACTIVE):next["active"]["rev"]}),
+                json!({"definition":first,"plan":candidate,"target":"process","bindings":{}}),
+            )
+        };
+        let checkpoint = owner.process_checkpoint(c).await.unwrap();
+        assert!(
+            owner
+                .guarded("invoke-definition", "prior-plan", &launch_b(&plan))
+                .await
+                .is_err()
+        );
+        assert_eq!(checkpoint, owner.process_checkpoint(c).await.unwrap());
+        let second = owner
+            .guarded("invoke-definition", "two", &launch_b(&plan_b))
+            .await
+            .unwrap()
+            .value;
+        let work_b = &second["steps"]["do"]["occurrence"];
+        let live = owner
+            .show(c, work_b["id"].as_str().unwrap(), None)
+            .await
+            .unwrap();
+        let caller = &live.body["dispatch"];
+        assert_ne!(caller["plan"], plan);
+        assert_eq!(caller["plan"], plan_b);
+        assert_eq!(caller["approved"], next["active"]);
+        assert_eq!(caller["owner_pin"], work);
+        assert_eq!(caller["dependent_pin"], dispatch["dependent_pin"]);
+        assert_eq!(caller["dependency_pin"], edge);
+        assert_eq!(caller["definition"], first);
+        assert_eq!(caller["selector"], "task");
+        assert_eq!(caller["template"], dispatch["template"]);
+        assert_ne!(caller["plan_pin"], dispatch["plan_pin"]);
+        assert_ne!(caller["consumer_subject"], dispatch["consumer_subject"]);
+        assert_eq!(
+            caller["consumer_subject"],
+            format!(
+                "{:x}",
+                <sha2::Sha256 as sha2::Digest>::digest(PLAN_B.as_bytes())
+            )
+        );
+        let old = owner.process_result(c, &pin).await.unwrap();
+        assert_eq!(old.body, stored.body);
     }
 }
 

@@ -385,14 +385,7 @@ impl CasefileClient<'_> {
         let name = pin.id.strip_prefix("definition/").ok_or(Error::Invalid)?;
         let stored = self.resolve_pin(case, pin).await?;
         Self::check_mount(name, &stored)?;
-        check(stored.body["format"] == portable::CASEFILE)?;
-        let source = &stored.body["graph"];
-        let graph = if let Some(processes) = source.get("processes") {
-            processes.get(selector).ok_or(Error::Invalid)?
-        } else {
-            source
-        };
-        check(graph["provenance"]["process"] == selector)?;
+        let graph = portable::select_process(&stored.body, selector)?;
         Ok(
             json!({"definition":pin,"selector":selector,"digest":stored.body["digest"],"source_id":stored.body["source_id"],"graph":graph}),
         )

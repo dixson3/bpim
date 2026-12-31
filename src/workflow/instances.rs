@@ -24,6 +24,97 @@ impl Work<'_> {
         }
         Ok(self.write(&id, "workflow-definition", body))
     }
+    /// Bind an approved source revision to the witnessed, immutable prerequisite.
+    /// A later approval can reuse the original occurrences, but cannot rename
+    /// either endpoint or replace their edge with an equal-looking document.
+    fn casefile_context(
+        &self,
+        approved: &Value,
+        plan: &Value,
+        gate: Option<&Value>,
+    ) -> Result<Value> {
+        let source = self.pinned(&approved["plan_pin"], "workflow-definition")?;
+        let dependency = &source.body["graph"]["dependency"];
+        let mut dispatch = json!({"plan_pin":approved["plan_pin"],"plan_mount":source.body["source_id"],"plan_digest":source.body["digest"],"consumer_subject":source.body["digest"],"dependency":dependency});
+        let parent = string(&dependency["owner"])?;
+        let child = string(&dependency["dependent"])?;
+        let owner = self.occurrence(parent)?;
+        let dependent = self.occurrence(child)?;
+        require(
+            owner.body["plan"] == dependent.body["plan"],
+            "formula-not-authorized",
+        )?;
+        if owner.body["plan"] != *plan {
+            let prior = self.pinned(&owner.body["plan"], "plan")?;
+            require(
+                prior.body["mounted_plan"]["format"] == definitions::portable::CASEFILE_PLAN
+                    && prior.body["subject"] == parent
+                    && prior.body["dependent"] == child
+                    && prior.body["hook"] == approved["hook"],
+                "formula-not-authorized",
+            )?;
+        }
+        if let Some(guard) = gate {
+            require(
+                guard["owner"] == parent
+                    && guard["cycle"].as_u64().is_some_and(|n| n > 0)
+                    && guard["subject"].is_string(),
+                "formula-not-authorized",
+            )?;
+            dispatch["cycle"] = guard["cycle"].clone();
+        } else {
+            require(
+                owner.body["state"] == "open"
+                    && dependent.body["state"] == "open"
+                    && !self.blocked(owner),
+                "formula-not-authorized",
+            )?;
+        }
+        let edges = array(&dependent.body["dependencies"])?;
+        require(
+            edges.len() == 1 && array(&owner.body["dependencies"])?.is_empty(),
+            "formula-not-authorized",
+        )?;
+        let edge = self.pinned(&edges[0], "dependency")?;
+        require(
+            edge.body["dependent"] == child
+                && edge.body["prerequisite"] == parent
+                && pin(edge) == edges[0],
+            "formula-not-authorized",
+        )?;
+        dispatch["dependency_pin"] = pin(edge);
+        dispatch["owner_pin"] = pin(owner);
+        dispatch["dependent_pin"] = pin(dependent);
+
+        Ok(dispatch)
+    }
+    fn casefile_selector<'a>(
+        policy: &'a Value,
+        definition: &Value,
+        source: &Value,
+        gate: Option<&Value>,
+    ) -> Result<&'a str> {
+        let binding = if let Some(guard) = gate {
+            let hook = string(&guard["hook"])?;
+            require(
+                matches!(hook, "review" | "approval") && source["processes"].is_object(),
+                "formula-not-authorized",
+            )?;
+            &policy["hook_bindings"][hook]
+        } else {
+            require(
+                source.get("processes").is_none()
+                    && policy["work_binding"]["hook"] == policy["hook"],
+                "formula-not-authorized",
+            )?;
+            &policy["work_binding"]
+        };
+        require(
+            binding["definition"] == *definition,
+            "formula-not-authorized",
+        )?;
+        string(&binding["selector"])
+    }
     pub(super) fn invoke(&mut self, args: &Value, managed: bool) -> Result<Value> {
         let definition = &args["definition"];
         let plan = &args["plan"];
@@ -48,32 +139,51 @@ impl Work<'_> {
             return Err(Error::Parameter("unsupported-profile"));
         }
         let source_graph = &edition["graph"];
-        let selection = if let Some(processes) = source_graph.get("processes") {
-            let hook = string(&args["_guard"]["hook"])?;
-            let binding = &approved.body["hook_bindings"][hook];
-            let selector = string(&binding["selector"])?.to_owned();
-            require(
-                edition["format"] == definitions::portable::CASEFILE
-                    && binding["definition"] == *definition
-                    && processes.get(&selector).is_some(),
-                "formula-not-authorized",
-            )?;
-            Some(selector)
-        } else {
-            None
-        };
         require(
             edition["format"] != definitions::portable::CASEFILE_PLAN,
             "formula-not-authorized",
         )?;
-        let graph = selection.as_deref().map_or(source_graph, |selector| {
-            &source_graph["processes"][selector]
-        });
+        let casefile = edition["format"] == definitions::portable::CASEFILE;
+        let selection = if casefile {
+            Some(
+                Self::casefile_selector(
+                    &approved.body,
+                    definition,
+                    source_graph,
+                    args.get("_guard"),
+                )?
+                .to_owned(),
+            )
+        } else {
+            None
+        };
+        let graph = match selection.as_deref() {
+            Some(selector) => definitions::portable::select_process(&edition, selector)?,
+            None => source_graph,
+        };
         if mounted {
             require(managed && target == "process", "formula-not-authorized")?;
         }
-        let bindings =
+        let mut bindings: BTreeMap<String, String> =
             serde_json::from_value(args["bindings"].clone()).map_err(|_| Error::Invalid)?;
+        let mut context = Value::Null;
+        if casefile {
+            let policy = &approved.body;
+            require(
+                policy["mounted_plan"]["format"] == definitions::portable::CASEFILE_PLAN,
+                "formula-not-authorized",
+            )?;
+            self.check_roles(graph, &role_pins)?;
+            context = self.casefile_context(policy, plan, args.get("_guard"))?;
+            if graph["parameters"].get("subject").is_some() {
+                let subject = string(&context["consumer_subject"])?;
+                require(
+                    bindings.get("subject").is_none_or(|given| given == subject),
+                    "formula-not-authorized",
+                )?;
+                bindings.insert("subject".to_owned(), subject.to_owned());
+            }
+        }
         let bound = definitions::bind(graph, string(&edition["format"])?, &bindings)?;
         let invocation_id = format!("invocation-{}", Uuid::new_v4());
         let mut template = Value::Null;
@@ -92,14 +202,18 @@ impl Work<'_> {
                         .unwrap_or_default()
                 ))
             );
+            let mut compiled =
+                json!({"compiler":definitions::COMPILER,"definition":definition,"graph":graph});
+            if let Some(selector) = &selection {
+                compiled["selector"] = json!(selector);
+            }
             template = if let Some(previous) = self.heads.get(&name) {
+                if casefile {
+                    require(previous.body == compiled, "formula-not-authorized")?;
+                }
                 pin(previous)
             } else {
-                self.write(
-                    &name,
-                    "process-definition",
-                    json!({"compiler":definitions::COMPILER,"definition":definition,"graph":graph}),
-                )
+                self.write(&name, "process-definition", compiled)
             };
             run_id = Some(format!("run-{}", Uuid::new_v4()));
         }
@@ -128,22 +242,27 @@ impl Work<'_> {
             dispatch["subject"] = approved.body["subject"].clone();
             dispatch["hook"] = approved.body["hook"].clone();
             dispatch["plan"] = plan.clone();
-            if edition["format"] == definitions::portable::CASEFILE {
-                let mount = &approved.body["mounted_plan"];
-                require(
-                    mount["format"] == definitions::portable::CASEFILE_PLAN,
-                    "formula-not-authorized",
-                )?;
-                self.check_roles(graph, &role_pins)?;
-            }
-            if let Some(selector) = selection {
-                dispatch["selector"] = json!(selector);
+            if let Some(fields) = context.as_object() {
+                dispatch
+                    .as_object_mut()
+                    .ok_or(Error::Invalid)?
+                    .extend(fields.clone());
+                dispatch["selector"] = graph["provenance"]["process"].clone();
+                dispatch["alias"] = json!(
+                    string(&definition["id"])?
+                        .strip_prefix("definition/")
+                        .ok_or(Error::Invalid)?
+                );
             }
             if let Some(gate) = args.get("_guard") {
                 dispatch["guard"] = gate.clone();
                 dispatch["subject"] = gate["owner"].clone();
                 dispatch["hook"] = gate["hook"].clone();
-            } else if let Some(mount) = approved.body.get("mounted_plan") {
+            } else if let Some(mount) = approved
+                .body
+                .get("mounted_plan")
+                .filter(|_| context.is_null())
+            {
                 let request: Definition =
                     serde_json::from_value(mount.clone()).map_err(|_| Error::Invalid)?;
                 // Bind the human-approved mount to one immutable edition. Two
@@ -157,60 +276,20 @@ impl Work<'_> {
                 }
                 require(candidates == 1, "formula-not-authorized")?;
                 let parsed = definitions::portable::validate(&request)?;
-                if request.format == definitions::portable::CASEFILE_PLAN {
-                    let binding = &approved.body["work_binding"];
-                    let dependency = &parsed["graph"]["dependency"];
-                    let provenance = &graph["provenance"];
-                    require(
-                        edition["format"] == definitions::portable::CASEFILE
-                            && binding["definition"] == *definition
-                            && binding["selector"] == provenance["process"]
-                            && binding["hook"] == dispatch["hook"]
-                            && dispatch["subject"] == dependency["owner"]
-                            && approved.body["dependent"] == dependency["dependent"],
-                        "formula-not-authorized",
-                    )?;
-                    dispatch["selector"] = binding["selector"].clone();
-                    let parent = string(&dependency["owner"])?;
-                    let child = string(&dependency["dependent"])?;
-                    let owner = self.occurrence(parent)?;
-                    let dependent = self.occurrence(child)?;
-                    require(
-                        owner.body["plan"] == *plan && dependent.body["plan"] == *plan,
-                        "formula-not-authorized",
-                    )?;
-                    let mut matches = self.heads.values().filter(|edge| {
-                        edge.kind == "bpim/dependency"
-                            && edge.body["dependent"] == child
-                            && edge.body["prerequisite"] == parent
-                    });
-                    let edge = matches
-                        .next()
-                        .ok_or(Error::Guard("formula-not-authorized"))?;
-                    require(
-                        matches.next().is_none()
-                            && array(&dependent.body["dependencies"])?.contains(&pin(edge)),
-                        "formula-not-authorized",
-                    )?;
-                    dispatch["dependency_pin"] = pin(edge);
-                    dispatch["owner_pin"] = pin(owner);
-                    dispatch["dependent_pin"] = pin(dependent);
-                    dispatch["dependency"] = dependency.clone();
-                    dispatch["consumer_subject"] = parsed["digest"].clone();
-                } else {
-                    require(
-                        request.format == definitions::portable::PLAN,
-                        "formula-not-authorized",
-                    )?;
-                    let item = &parsed["graph"]["issues"][string(&dispatch["subject"])?];
-                    require(
-                        item["process"] == edition["source_id"]
-                            && edition["format"] == definitions::portable::FORMAT
-                            && item["hook"] == dispatch["hook"]
-                            && !item.is_null(),
-                        "formula-not-authorized",
-                    )?;
-                }
+
+                require(
+                    request.format == definitions::portable::PLAN,
+                    "formula-not-authorized",
+                )?;
+                let item = &parsed["graph"]["issues"][string(&dispatch["subject"])?];
+                require(
+                    item["process"] == edition["source_id"]
+                        && edition["format"] == definitions::portable::FORMAT
+                        && item["hook"] == dispatch["hook"]
+                        && !item.is_null(),
+                    "formula-not-authorized",
+                )?;
+
                 dispatch["plan_digest"] = parsed["digest"].clone();
                 dispatch["plan_mount"] = parsed["source_id"].clone();
             }
@@ -236,7 +315,7 @@ impl Work<'_> {
             linkage["step"] = json!(name);
             if mounted {
                 linkage["executor"] = graph["provenance"]["nodes"][name]["executor"].clone();
-                if edition["format"] == definitions::portable::CASEFILE {
+                if casefile {
                     let role = string(&linkage["executor"]["role"])?;
                     linkage["role_pin"] = role_pins[role].clone();
                 }

@@ -40,6 +40,29 @@ pub fn supports(cap: &Value, scope: &str) -> bool {
 }
 pub const FEATURES: [&str; 5] = ["plan", "process", "role-reference", "accepts", "projection"];
 
+/// Resolve only a declared process, including when the source has a single graph.
+/// The caller supplies the immutable edition, never a mutable definition head.
+pub(crate) fn select_process<'a>(edition: &'a Value, selector: &str) -> Result<&'a Value> {
+    check(
+        edition["profile"] == CASEFILE_PROFILE && edition["format"] == CASEFILE,
+        "format",
+        "expected-casefile-process",
+    )?;
+    let source = &edition["graph"];
+    let graph = match source.get("processes") {
+        Some(processes) => processes
+            .get(selector)
+            .ok_or_else(|| bad("selector", "unknown-process"))?,
+        None => source,
+    };
+    check(
+        graph["provenance"]["process"] == selector,
+        "selector",
+        "unknown-process",
+    )?;
+    Ok(graph)
+}
+
 pub fn validate(request: &Definition) -> Result<Value> {
     if !matches!(
         request.format.as_str(),
