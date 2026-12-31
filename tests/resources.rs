@@ -383,12 +383,12 @@ async fn public_catalog_is_stable_across_principals_and_restart() {
     let initial = sent(f.http("GET", &service, catalog, ""), 200).await;
     let tag = initial.headers()["etag"].clone();
     let template = initial.json::<Value>().await.unwrap();
-    let names: std::collections::BTreeSet<_> = template["body"]["members"]
-        .as_array()
-        .unwrap()
+    let members = template["body"]["members"].as_array().unwrap();
+    let names: std::collections::BTreeMap<_, _> = members
         .iter()
-        .map(|op| op["name"].as_str().unwrap())
+        .map(|m| (m["name"].as_str().unwrap(), m))
         .collect();
+    assert_eq!(names.len(), members.len());
     for op in [
         "start-child",
         "recover-start",
@@ -403,7 +403,37 @@ async fn public_catalog_is_stable_across_principals_and_restart() {
         "activate",
         "retire",
     ] {
-        assert!(names.contains(op), "catalog missing {op}");
+        assert!(names.contains_key(op), "catalog missing {op}");
+    }
+    // Discovery describes the role and replay class; fetching a description
+    // never dispatches the operation represented by that member.
+    for (name, role, read_only) in [
+        ("reflect", "public", true),
+        ("case-recovery", "owner or participating worker", true),
+        ("recover-start", "original worker", true),
+        ("process-checkpoint", "owner", true),
+        ("restore-status", "owner", true),
+        ("start-child", "parent worker", false),
+        ("complete", "named submitter", false),
+        ("decide-plan", "eligible human", false),
+        ("activate", "owner", false),
+        ("retire", "source owner", false),
+    ] {
+        let entry = names[name];
+        assert_eq!(entry["binding"], role, "{name}");
+        assert_eq!(entry["safe"], read_only, "{name}");
+        assert_eq!(entry["key"] == "correlation only", read_only, "{name}");
+        let command = success(
+            f.http(
+                "GET",
+                &service,
+                &format!("sys/packages/bpim.casefile/{name}"),
+                "",
+            ),
+            200,
+        )
+        .await;
+        assert_eq!(command["id"]["rev"], entry["rev"], "{name}");
     }
     let title = uuid::Uuid::new_v4().to_string();
     f.put("work", json!({"title":title,"status":"open"})).await;
@@ -421,6 +451,70 @@ async fn public_catalog_is_stable_across_principals_and_restart() {
         assert!(cached.bytes().await.unwrap().is_empty());
     }
     assert_eq!(f.get("work").await["body"]["title"], title);
+    f.close().await;
+}
+
+// Ordinary use of the three registry operations advertised at this origin.
+// Only each provisioner's own descriptors are opened. No provider model or
+// private storage is needed to check the two independent visible-case sets.
+#[tokio::test]
+async fn provider_registry_preserves_ordinary_owner_membership() {
+    let mut f = Fixture::start().await;
+    let root = format!("{}/casefile/", f.origin);
+    let installed = success(
+        f.http("GET", &root, "sys/packages/bpim.casefile/catalog", ""),
+        200,
+    )
+    .await;
+    let catalog = installed["body"]["members"].as_array().unwrap();
+    for (name, flag) in [("provision", false), ("list", true), ("open", true)] {
+        let spec = catalog
+            .iter()
+            .find(|member| member["name"] == name)
+            .unwrap();
+        assert_eq!(spec["safe"], flag);
+        let member = success(f.http("GET", &root, spec["id"].as_str().unwrap(), ""), 200).await;
+        assert_eq!(member["id"]["rev"], spec["rev"]);
+    }
+    let call = |server: &Fixture, who: &str, name: &str, args: Value| {
+        let spec = catalog.iter().find(|m| m["name"] == name).unwrap();
+        let path = format!("{}/-/call", spec["id"].as_str().unwrap());
+        let input = json!({"idempotencyKey":format!("schedule-{name}"),"arguments":args});
+        let request = server
+            .http("POST", &root, &path, who)
+            .header("accept", "application/json")
+            .json(&input);
+        success(request, 200)
+    };
+    let (mut a, mut b) = tokio::join!(
+        call(&f, "owner", "list", json!({})),
+        call(&f, "editor", "list", json!({}))
+    );
+    let mut visible = [a["outcome"]["value"].take(), b["outcome"]["value"].take()];
+    for (idx, who) in ["owner", "editor"].into_iter().enumerate() {
+        let args = json!({"title":"Release review"});
+        let issued = call(&f, who, "provision", args.clone()).await;
+        let case = &issued["outcome"]["value"];
+        assert_eq!(case["state"], "active");
+        assert!(case["id"].is_string());
+        let repeat = call(&f, who, "provision", args).await;
+        assert!(repeat["outcome"]["value"] == *case);
+        visible[idx].as_array_mut().unwrap().push(case.clone());
+    }
+    f.restart().await;
+    for (idx, who) in ["owner", "editor"].into_iter().enumerate() {
+        let mut reply = call(&f, who, "list", json!({})).await;
+        let listed = reply["outcome"]["value"].as_array_mut().unwrap();
+        let expected = visible[idx].as_array_mut().unwrap();
+        let local = expected.last().unwrap().clone();
+        for rows in [&mut *listed, &mut *expected] {
+            rows.sort_by_key(|row| row["id"].as_str().unwrap().to_owned());
+        }
+        assert!(listed == expected, "owner-visible case set changed");
+        assert!(
+            call(&f, who, "open", json!({"id":local["id"]})).await["outcome"]["value"] == local
+        );
+    }
     f.close().await;
 }
 

@@ -153,7 +153,7 @@ fn same_snapshot(expected: &[Value], observed: &[Value]) -> bool {
 
 #[test]
 fn export_comparison_requires_exact_content_and_total() {
-    let mut expected = vec![
+    let expected = vec![
         json!({"kind":"export-begin","scope":"https://example.invalid/","cursor":"one","changeOrdinal":1}),
         line("task"),
         json!({"kind":"export-end","count":1}),
@@ -163,9 +163,78 @@ fn export_comparison_requires_exact_content_and_total() {
     assert!(same_snapshot(&expected, &repeated));
     repeated[1]["body"]["title"] = json!("new edition");
     assert!(!same_snapshot(&expected, &repeated));
-    expected.insert(1, line("additional"));
-    expected[3]["count"] = json!(2);
+    repeated[1] = expected[1].clone();
+    assert!(same_snapshot(&expected, &repeated));
+    repeated[2]["count"] = json!(2);
     assert!(!same_snapshot(&expected, &repeated));
+    repeated[2] = expected[2].clone();
+    repeated[0]["changeOrdinal"] = json!(2);
+    assert!(!same_snapshot(&expected, &repeated));
+    repeated[0] = expected[0].clone();
+    repeated.insert(1, line("additional"));
+    assert!(!same_snapshot(&expected, &repeated));
+}
+
+#[tokio::test]
+async fn reader_and_writer_follow_the_grant_of_each_scope() {
+    let f = Fixture::start().await;
+    let issue = "work";
+    let shared = &f.main.address;
+    let separate = &f.other.address;
+    let base = json!({"title":"Planning","status":"open"});
+    let first = f.put(issue, base.clone()).await;
+    let local = f.get(issue).await;
+    let separate_body = json!({"title":"Maintenance","status":"open"});
+    success(
+        f.http("PUT", separate, issue, "owner")
+            .json(&json!({"type":"Issue","body":separate_body})),
+        200,
+    )
+    .await;
+    let neighbor = success(f.http("GET", separate, issue, "owner"), 200).await;
+    assert_eq!(neighbor["body"], separate_body);
+    let archive = "-/export?revisions=true";
+    let (_, independent) = stream(f.http("GET", separate, archive, "owner")).await;
+    let (_, baseline) = stream(f.http("GET", shared, archive, "owner")).await;
+    for actor in ["observer", "editor"] {
+        let authorized = success(f.http("GET", shared, issue, actor), 200).await;
+        assert!(authorized == local);
+        problem(
+            f.http("GET", separate, issue, actor),
+            404,
+            "resource-not-found",
+        )
+        .await;
+    }
+    let update = json!({"type":"Issue","body":{"title":"In review","status":"open"}});
+    problem(
+        f.http("PUT", shared, issue, "observer").json(&update),
+        403,
+        "forbidden",
+    )
+    .await;
+    let (_, unchanged) = stream(f.http("GET", shared, archive, "owner")).await;
+    assert!(same_snapshot(&baseline, &unchanged));
+    let change = success(f.http("PUT", shared, issue, "editor").json(&update), 200).await;
+    assert_ne!(change["rev"], first);
+    let visible = success(f.http("GET", shared, issue, "observer"), 200).await;
+    assert_eq!(visible["id"]["rev"], change["rev"]);
+    assert_eq!(visible["body"], update["body"]);
+    let prior = success(
+        f.http(
+            "GET",
+            shared,
+            &format!("{issue}?revision={first}"),
+            "observer",
+        ),
+        200,
+    )
+    .await;
+    assert!(prior == local);
+    let (_, still_independent) = stream(f.http("GET", separate, archive, "owner")).await;
+    assert!(same_snapshot(&independent, &still_independent));
+    assert!(success(f.http("GET", separate, issue, "owner"), 200).await == neighbor);
+    f.close().await;
 }
 
 #[tokio::test]
@@ -190,12 +259,17 @@ async fn history_survives_editor_rotation_and_neighbor_updates() {
     let (_, history) = stream(f.http("GET", &here, "-/export?revisions=true", "owner")).await;
     let (_, events) = stream(f.http("GET", &here, "-/changes", "owner")).await;
     let before = f.counts().await;
+    // Discovery is static. Rights are evaluated when the provider serves the edit.
+    let capabilities = success(f.http("GET", &here, "sys/capabilities", "editor"), 200).await;
+    assert!(capabilities["body"]["core"]["put"].is_object());
     // A normal editor saves an update before an operator rotates credentials.
     let issue = json!({"type":"Issue","body":{"title":"Scheduled edit","status":"open"}});
     let queued = f.http("PUT", &here, local, "editor").json(&issue);
     f.credentials
         .insert("editor".into(), Uuid::new_v4().to_string());
     f.restart().await;
+    let fresh = success(f.http("GET", &here, "sys/capabilities", ""), 200).await;
+    assert!(fresh == capabilities);
     let adjacent = json!({"type":"Issue","body":{"title":"Adjacent update","status":"open"}});
     let (expired, readonly, commit) = tokio::join!(
         problem(queued, 401, "unauthenticated"),
