@@ -479,7 +479,7 @@ pub(crate) fn catalog_body() -> Value {
     json!({
         "package":"bpim.casefile", "version":VERSION, "authority":authority(),
         "core":{"version":super::wire::VERSION,"revision":BDP_REVISION},
-        "required":["registry","reads","guards","ownership","decisions","generations"], "optional":["definitions",definitions::portable::PROFILE],"mounted":definitions::portable::FEATURES,"nativeDefinitions":definitions::PROFILE,
+        "required":["registry","reads","guards","ownership","decisions","generations"], "optional":["definitions",definitions::portable::PROFILE,definitions::portable::CASEFILE_PROFILE],"mounted":definitions::portable::FEATURES,"nativeDefinitions":definitions::PROFILE,
         "scope":"/casefile/", "data":"/scopes/{uuid}/",
         "limits":{"bytes":6291456,"contextBytes":16384,"key":"^[A-Za-z0-9_-]{1,200}$"},
         "transport":{
@@ -519,7 +519,7 @@ fn decode<T: DeserializeOwned>(v: &Value) -> Result<T> {
     serde_json::from_value(v.clone()).map_err(|_| Error::Invalid)
 }
 pub(crate) fn process_profile(address: &Value) -> Value {
-    json!({"native":definitions::profile(address.as_str().unwrap_or_default()),"mounted":{"profile":definitions::portable::PROFILE,"features":definitions::portable::FEATURES,"format":definitions::portable::FORMAT,"plan_format":definitions::portable::PLAN,"target":"process","scope":address,"attempts":2,"maxBytes":definitions::MAX_BYTES}})
+    json!({"native":definitions::profile(address.as_str().unwrap_or_default()),"casefile":{"profile":definitions::portable::CASEFILE_PROFILE,"features":definitions::portable::CASEFILE_FEATURES,"format":definitions::portable::CASEFILE,"plan_format":definitions::portable::CASEFILE_PLAN,"target":"process","scope":address,"attempts":2,"maxBytes":definitions::MAX_BYTES},"mounted":{"profile":definitions::portable::PROFILE,"features":definitions::portable::FEATURES,"format":definitions::portable::FORMAT,"plan_format":definitions::portable::PLAN,"target":"process","scope":address,"attempts":2,"maxBytes":definitions::MAX_BYTES}})
 }
 async fn dispatch(actor: &Session, name: &str, args: &Value, key: &str) -> Result<Value> {
     let value = match name {

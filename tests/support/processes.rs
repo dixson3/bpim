@@ -26,6 +26,483 @@ async fn publish(
     .unwrap()
     .value
 }
+const PLAN_A: &str = include_str!("../fixtures/definitions/casefile/plan-a.edn");
+const PLAN_B: &str = include_str!("../fixtures/definitions/casefile/plan-b.edn");
+const REVIEW: &str = include_str!("../fixtures/definitions/casefile/review.edn");
+
+#[test]
+fn casefile_plans_and_selectors() {
+    let parse = |source| portable::validate(&mount(source, portable::CASEFILE_PLAN)).unwrap();
+    let a = parse(PLAN_A);
+    let b = parse(PLAN_B);
+    assert_ne!(a["digest"], b["digest"]);
+    assert_eq!(a["graph"]["dependency"], b["graph"]["dependency"]);
+    assert_eq!(a["graph"]["issues"].as_object().unwrap().len(), 2);
+    let dangling = PLAN_A.replace("publish ticket)", "publish absent)");
+    assert!(portable::validate(&mount(&dangling, portable::CASEFILE_PLAN)).is_err());
+    let checked = portable::validate(&mount(REVIEW, portable::CASEFILE)).unwrap();
+    assert_eq!(checked["source"], REVIEW);
+    let processes = &checked["graph"]["processes"];
+    assert_eq!(processes.as_object().unwrap().len(), 2);
+    let audit = &processes["inspect"]["provenance"]["nodes"]["audit"];
+    assert_eq!(audit["policy"], json!({"required":true,"max_cycles":0}));
+    assert_eq!(audit["executor"]["role"], "roles/audit.md");
+    let approval = &processes["signoff"]["provenance"]["nodes"];
+    assert_eq!(approval["decide"]["executor"]["kind"], "observer");
+    assert_eq!(approval["done"]["outputs"].as_object().unwrap().len(), 4);
+    assert!(portable::validate(&mount(REVIEW, portable::FORMAT)).is_err());
+    let duplicate = REVIEW.replace("process signoff", "process inspect");
+    assert!(portable::validate(&mount(&duplicate, portable::CASEFILE)).is_err());
+}
+
+#[test]
+fn casefile_independent_declarations() {
+    let analogue = r#"(pim {:format :pim/document :version 1 :role :definition :id "sample"}
+    (namespace checks {:app process}
+      (process verify {:title "Verify"}
+        (start entry)
+        (task measure {:title "Measure" :executor {:kind :agent :role "roles/audit.md"}})
+        (end exit {:outputs {:count {:type :integer :from :measure}}})
+        (sequence-flow left entry measure) (sequence-flow right measure exit))))"#;
+    let parsed = portable::validate(&mount(analogue, portable::CASEFILE)).unwrap();
+    assert_eq!(
+        parsed["graph"]["provenance"]["nodes"]["exit"]["outputs"]["count"]["from"],
+        "measure"
+    );
+    for invalid in [
+        analogue.replace(":measure}", ":entry}"),
+        analogue.replace("roles/audit.md", "../audit.md"),
+        analogue.replace(":integer", ":unknown"),
+    ] {
+        assert!(portable::validate(&mount(&invalid, portable::CASEFILE)).is_err());
+    }
+    for accepts in [true, false] {
+        for projects in [true, false] {
+            let mut source = LEAF.to_owned();
+            if !accepts {
+                source = source.replace(
+                    ":accepts {:summary {:type :string :required true} :artifacts {:type :array}}",
+                    "",
+                );
+            }
+            if !projects {
+                source = source.replace("{:outputs {:summary {:type :string :from :do}}}", "");
+            }
+            assert_eq!(
+                portable::validate(&mount(&source, portable::FORMAT)).is_ok(),
+                accepts && projects
+            );
+            assert!(portable::validate(&mount(&source, portable::CASEFILE)).is_ok());
+        }
+    }
+}
+
+#[tokio::test]
+async fn casefile_mount_inventory() {
+    let s = Setup::start().await;
+    stage(&s, false).await;
+    let c = &s.case;
+    let owner = s.http.casefile().await.unwrap();
+
+    let sources = [
+        ("leaf", LEAF, portable::CASEFILE),
+        ("a", PLAN_A, portable::CASEFILE_PLAN),
+        ("b", PLAN_B, portable::CASEFILE_PLAN),
+        ("checks", REVIEW, portable::CASEFILE),
+    ];
+    let mut expected = std::collections::BTreeMap::new();
+    for (alias, source, format) in sources {
+        let mut d = mount(source, format);
+        d.name = alias.to_owned();
+        d.source_id = format!("cases/{alias}.edn");
+        let body = owner.validate_definition(c, &d).await.unwrap();
+        let id = format!("definition/{alias}");
+        let pin = owner
+            .guarded(
+                "publish-definition",
+                alias,
+                &cmd(c, json!({(id.clone()):null}), json!(d)),
+            )
+            .await
+            .unwrap()
+            .value;
+        assert_eq!(pin["id"], id);
+        expected.insert(id, (pin, body));
+    }
+    let inventory = owner.casefile_mounts(c).await.unwrap();
+    assert_eq!(inventory.len(), 4);
+    for row in inventory {
+        let (pin, body) = expected.remove(&row.id.id).unwrap();
+        if row.id.id == "definition/checks" {
+            let reference =
+                serde_json::from_value(json!({"scope":c.address,"id":pin["id"],"rev":pin["rev"]}))
+                    .unwrap();
+            for selector in ["inspect", "signoff"] {
+                let selected = owner
+                    .describe_casefile_process(c, &reference, selector)
+                    .await
+                    .unwrap();
+                assert_eq!(selected["graph"], body["graph"]["processes"][selector]);
+                assert_eq!(selected["digest"], body["digest"]);
+            }
+            for missing in ["", "missing"] {
+                assert!(
+                    owner
+                        .describe_casefile_process(c, &reference, missing)
+                        .await
+                        .is_err()
+                );
+            }
+            let mut wrong = reference.clone();
+            wrong.rev = Some(uuid::Uuid::new_v4());
+            assert!(
+                owner
+                    .describe_casefile_process(c, &wrong, "inspect")
+                    .await
+                    .is_err()
+            );
+            let mut revision = mount(&format!("{REVIEW}\n"), portable::CASEFILE);
+            revision.name = "checks".into();
+            revision.source_id = body["source_id"].as_str().unwrap().into();
+            let new_pin = owner
+                .guarded(
+                    "publish-definition",
+                    "new-review",
+                    &cmd(c, json!({(row.id.id.clone()):pin["rev"]}), json!(revision)),
+                )
+                .await
+                .unwrap()
+                .value;
+            assert_ne!(new_pin["rev"], pin["rev"]);
+            let pinned = owner
+                .describe_casefile_process(c, &reference, "inspect")
+                .await
+                .unwrap();
+            assert_eq!(pinned["digest"], body["digest"]);
+            assert_eq!(pinned["graph"], body["graph"]["processes"]["inspect"]);
+            assert_eq!(owner.casefile_mounts(c).await.unwrap().len(), 4);
+        }
+        assert_eq!(pin["rev"], json!(row.id.rev));
+        assert_eq!(body, row.body);
+    }
+    assert!(expected.is_empty());
+}
+
+#[tokio::test]
+async fn casefile_work_declarations() {
+    for accepts in [true, false] {
+        for projects in [true, false] {
+            let mut s = Setup::start().await;
+            let base = stage(&s, false).await;
+            let c = &s.case;
+            let owner = s.http.casefile().await.unwrap();
+            let profile = owner.definition_profile(c).await.unwrap();
+
+            assert!(portable::supports_casefile(
+                &profile["casefile"],
+                &c.address
+            ));
+            let mut incomplete = profile["casefile"].clone();
+            incomplete["features"].as_array_mut().unwrap().pop();
+            assert!(!portable::supports_casefile(&incomplete, &c.address));
+            assert!(!portable::supports_casefile(
+                &profile["mounted"],
+                &c.address
+            ));
+            let mut source = LEAF.to_owned();
+            if !accepts {
+                source = source.replace(
+                    ":accepts {:summary {:type :string :required true} :artifacts {:type :array}}",
+                    "",
+                );
+            }
+            if !projects {
+                source = source.replace("{:outputs {:summary {:type :string :from :do}}}", "");
+            }
+            assert_eq!(source == LEAF, accepts && projects);
+            let leaf = mount(&source, portable::CASEFILE);
+            let checked = owner.validate_definition(c, &leaf).await.unwrap();
+            let graph = &checked["graph"]["provenance"];
+            assert_eq!(
+                graph["nodes"]["do"]["accepts"]["summary"]["required"] == true,
+                accepts,
+                "accepts declaration"
+            );
+            assert_eq!(
+                graph["nodes"]["done"]["outputs"]["summary"]["from"] == "do",
+                projects,
+                "summary projection declaration"
+            );
+            if !accepts || !projects {
+                assert!(
+                    owner
+                        .validate_definition(c, &mount(&source, portable::FORMAT))
+                        .await
+                        .is_err()
+                );
+            }
+            let first = publish(&owner, c, "mount", &Value::Null, &leaf).await;
+            let publish_casefile = |alias: &str, source: &str, format: &str| {
+                let mut d = mount(source, format);
+                d.name = alias.into();
+                d.source_id = format!("cases/{alias}.edn");
+                cmd(c, json!({(format!("definition/{alias}")):null}), json!(d))
+            };
+            let a = publish_casefile("a", PLAN_A, portable::CASEFILE_PLAN);
+            let b = publish_casefile("b", PLAN_B, portable::CASEFILE_PLAN);
+            let review = publish_casefile("checks", REVIEW, portable::CASEFILE);
+            let a_pin = owner
+                .guarded("publish-definition", "mount-a", &a)
+                .await
+                .unwrap()
+                .value;
+            let b_pin = owner
+                .guarded("publish-definition", "mount-b", &b)
+                .await
+                .unwrap()
+                .value;
+            let hooks = owner
+                .guarded("publish-definition", "mount-checks", &review)
+                .await
+                .unwrap()
+                .value;
+            let mut plan_source = mount(PLAN_A, portable::CASEFILE_PLAN);
+            plan_source.name = "a".into();
+            plan_source.source_id = "cases/a.edn".into();
+            let parsed = owner.validate_definition(c, &plan_source).await.unwrap();
+            assert_eq!(parsed["graph"]["dependency"]["owner"], "ticket");
+            assert!(
+                owner
+                    .validate_definition(c, &mount(&plan_source.source, portable::PLAN))
+                    .await
+                    .is_err()
+            );
+            let role = checked["graph"]["provenance"]["nodes"]["do"]["executor"]["role"]
+                .as_str()
+                .unwrap();
+            let mut roles = json!({});
+            for (id, role) in [
+                ("role-input", role),
+                ("agent-input", "roles/audit.md"),
+                ("human-input", "roles/observer.md"),
+            ] {
+                let reference=owner.guarded("put-revision",id,&cmd(c,json!({(id):null}),json!({"id":id,"kind":"input","body":{"path":role,"source":"Observe the synthetic case."}}))).await.unwrap().value;
+                roles[role] = json!({"pin":reference,"digest":"3cdde34418260cdb66360adf380f48d3d14385d485f7c9f9fc48f07d3ad44751"});
+            }
+            let wrong_role = format!("/body/role_pins/{}/digest", role.replace('/', "~1"));
+            let proposal = json!({"id":"plan","kind":"plan","body":{"formula_pins":[first,hooks],"plan_pin":a_pin,"hook_bindings":{"review":{"definition":hooks,"selector":"inspect"},"approval":{"definition":hooks,"selector":"signoff"}},"role_pins":roles,"mounted_plan":plan_source,"dependent":"publish","work_binding":{"definition":first,"selector":"task","hook":"work"},"owner":"controller","subject":"ticket","hook":"work"}});
+            for (key, field, wrong) in [
+                ("role-drift", wrong_role.as_str(), json!("altered")),
+                ("pin-drift", "/body/plan_pin", b_pin),
+                ("edge-drift", "/body/dependent", json!("unrelated")),
+                (
+                    "selector-drift",
+                    "/body/work_binding/selector",
+                    json!("unrelated"),
+                ),
+                (
+                    "missing-hook",
+                    "/body/hook_bindings/approval/selector",
+                    json!("absent"),
+                ),
+                (
+                    "duplicate-hook",
+                    "/body/hook_bindings/approval/selector",
+                    json!("inspect"),
+                ),
+            ] {
+                let mut changed = proposal.clone();
+                *changed.pointer_mut(field).unwrap() = wrong;
+                let before = observe(&mut s.admin, c).await;
+                assert!(
+                    owner
+                        .guarded("put-revision", key, &cmd(c, json!({"plan":null}), changed))
+                        .await
+                        .is_err(),
+                    "{key}"
+                );
+                assert_eq!(before, observe(&mut s.admin, c).await);
+            }
+            let plan = owner
+                .guarded(
+                    "put-revision",
+                    "plan",
+                    &cmd(c, json!({"plan":null}), proposal),
+                )
+                .await
+                .unwrap()
+                .value;
+
+            let installed = owner
+                .guarded(
+                    "propose-plan",
+                    "active",
+                    &cmd(
+                        c,
+                        json!({(ACTIVE):base["active"]["rev"],(POLICY):base["policy"]["rev"]}),
+                        json!({"base":base["active"],"plan":plan}),
+                    ),
+                )
+                .await
+                .unwrap()
+                .value;
+            let launch = |definition: &Value| {
+                cmd(
+                    c,
+                    json!({(ACTIVE):installed["active"]["rev"]}),
+                    json!({"definition":definition,"plan":plan,"target":"process","bindings":{}}),
+                )
+            };
+            let before = observe(&mut s.admin, c).await;
+            assert!(
+                owner
+                    .guarded("invoke-definition", "unauthorized-hook", &launch(&hooks))
+                    .await
+                    .is_err()
+            );
+            assert_eq!(before, observe(&mut s.admin, c).await);
+            let create = |id: &str| {
+                cmd(
+                    c,
+                    json!({(id):null,(ACTIVE):installed["active"]["rev"]}),
+                    json!({"id":id,"plan":plan,"inputs":[],"guidance":[]}),
+                )
+            };
+            let work = owner
+                .guarded("create-occurrence", "make-owner", &create("ticket"))
+                .await
+                .unwrap()
+                .value;
+            let dependent = owner
+                .guarded("create-occurrence", "make-dependent", &create("publish"))
+                .await
+                .unwrap()
+                .value;
+            let before = observe(&mut s.admin, c).await;
+            assert!(
+                owner
+                    .guarded("invoke-definition", "missing-edge", &launch(&first))
+                    .await
+                    .is_err()
+            );
+            assert_eq!(before, observe(&mut s.admin, c).await);
+            let edge = owner
+                .guarded(
+                    "add-dependency",
+                    "real-edge",
+                    &cmd(
+                        c,
+                        json!({"ticket":work["rev"],"publish":dependent["rev"]}),
+                        json!({"dependent":"publish","prerequisite":"ticket"}),
+                    ),
+                )
+                .await
+                .unwrap()
+                .value;
+            let one = owner
+                .guarded("invoke-definition", "one", &launch(&first))
+                .await
+                .unwrap()
+                .value;
+            let row = &one["steps"]["do"]["occurrence"];
+            let dispatch = owner
+                .show(c, row["id"].as_str().unwrap(), None)
+                .await
+                .unwrap()
+                .body["dispatch"]
+                .clone();
+            assert_eq!(dispatch["plan"], plan);
+            assert_eq!(dispatch["consumer_subject"], parsed["digest"]);
+            assert_eq!(dispatch["dependency"], parsed["graph"]["dependency"]);
+            assert_eq!(dispatch["dependency_pin"], edge);
+            assert_eq!(dispatch["owner_pin"], work);
+            assert_eq!(dispatch["definition"], first);
+            assert_eq!(dispatch["selector"], "task");
+            assert_eq!(dispatch["role_pin"], roles[role]);
+            assert_eq!(dispatch["mount"], leaf.source_id);
+            assert_eq!(dispatch["subject"], "ticket");
+            assert_eq!(dispatch["generation"], c.generation);
+            assert_eq!(dispatch["hook"], "work");
+            let (a, grant) = acquire(&s, row).await;
+            let http = Client::new(&s.base, "other-key".into()).unwrap();
+            let delegate = http.casefile().await.unwrap();
+            let mut done = finish(&a, &grant, &installed, "passed", Value::Null);
+            done.expected[one["run"]["id"].as_str().unwrap()] = one["run"]["rev"].clone();
+
+            done.input["submission"]["evidence"]["result"] = json!({"producer":dispatch,"attempt":grant["attempt"],"digest":checked["digest"],"outputs":{"summary":"verified","artifacts":["report.md"]}});
+            for (key, field, substitute) in [
+                ("wrong-edition", "digest", parsed["digest"].clone()),
+                ("wrong-producer", "producer", hooks.clone()),
+                ("wrong-attempt", "attempt", first.clone()),
+            ] {
+                let mut changed = done.clone();
+                changed.input["submission"]["evidence"]["result"][field] = substitute;
+                let before = observe(&mut s.admin, c).await;
+                assert!(delegate.guarded("complete", key, &changed).await.is_err());
+                assert_eq!(before, observe(&mut s.admin, c).await);
+            }
+            if accepts || projects {
+                let mut wrong = done.clone();
+                wrong.input["submission"]["evidence"]["result"]["outputs"]["summary"] =
+                    json!(false);
+                let before = observe(&mut s.admin, c).await;
+                assert!(
+                    delegate
+                        .guarded("complete", "wrong-type", &wrong)
+                        .await
+                        .is_err()
+                );
+                assert_eq!(before, observe(&mut s.admin, c).await);
+            }
+            let ack = delegate.guarded("complete", "accept", &done).await.unwrap();
+            assert_eq!(
+                delegate.guarded("complete", "again", &done).await.unwrap(),
+                ack
+            );
+            let pin = serde_json::from_value(ack.value["submission"].clone()).unwrap();
+            s.restart_with(Setup::config(&s.app, &s.base)).await;
+            let c = &s.case;
+            let owner = s.http.casefile().await.unwrap();
+            let restored = owner
+                .show(c, row["id"].as_str().unwrap(), None)
+                .await
+                .unwrap();
+            assert_eq!(restored.body["dispatch"], dispatch);
+            let stored = owner.process_result(c, &pin).await.unwrap();
+            assert_eq!(
+                stored.body["submission"]["evidence"]["result"]["outputs"],
+                done.input["submission"]["evidence"]["result"]["outputs"]
+            );
+
+            assert_eq!(
+                stored.body["projected"],
+                if projects {
+                    json!({"summary":"verified"})
+                } else {
+                    json!({})
+                }
+            );
+            assert_eq!(stored.body["dispatch"], dispatch);
+            assert_eq!(stored.body["acquisition"], grant["attempt"]);
+            let public = owner
+                .show(c, one["run"]["id"].as_str().unwrap(), None)
+                .await
+                .unwrap();
+            assert_eq!(public.body["state"], "completed");
+
+            let output = &public.body["outputs"]["summary"];
+            if projects {
+                assert_eq!(output["producer"], dispatch);
+                assert_eq!(output["attempt"], grant["attempt"]);
+                assert_eq!(output["submission"], ack.value["submission"]);
+                assert_eq!(output["value"], "verified");
+            } else {
+                assert!(output.is_null());
+            }
+        }
+    }
+}
+
 #[tokio::test]
 async fn mounted_result_and_retry() {
     let mut s = Setup::start().await;

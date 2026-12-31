@@ -95,10 +95,21 @@ impl Work<'_> {
         let mut mounted = false;
         if !dispatch["definition"].is_null() {
             let definition = self.pinned(&dispatch["definition"], "workflow-definition")?;
-            if definition.body["profile"] == definitions::portable::PROFILE {
+            if matches!(
+                definition.body["profile"].as_str(),
+                Some(definitions::portable::PROFILE | definitions::portable::CASEFILE_PROFILE)
+            ) {
                 mounted = true;
                 require(managed, "managed-required")?;
-                let graph = &definition.body["graph"]["provenance"];
+                let source = &definition.body["graph"];
+                let selected = if let Some(processes) = source.get("processes") {
+                    processes
+                        .get(string(&dispatch["selector"])?)
+                        .ok_or(Error::Invalid)?
+                } else {
+                    source
+                };
+                let graph = &selected["provenance"];
                 let node = &graph["nodes"][string(&dispatch["step"])?];
                 let result = &submission["evidence"]["result"];
                 if passed || !result.is_null() {

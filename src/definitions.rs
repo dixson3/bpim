@@ -221,7 +221,9 @@ fn beads(root: &Node) -> Result<Value> {
     )
 }
 
-fn native(root: &Node, mounted: bool) -> Result<Value> {
+fn native(root: &Node, format: &str) -> Result<Value> {
+    let mounted = matches!(format, portable::FORMAT | portable::CASEFILE);
+    let independent = format == portable::CASEFILE;
     let doc = root.form("pim", 3, 3)?;
     let h = doc[1].fields("pim", &["format", "version", "role", "id"], &[])?;
     check(
@@ -236,7 +238,8 @@ fn native(root: &Node, mounted: bool) -> Result<Value> {
         "unsupported-version",
     )?;
     let doc_id = h["id"].string("pim.id")?;
-    let ns = doc[2].form("namespace", 4, 4)?;
+    let count = if independent { 5 } else { 4 };
+    let ns = doc[2].form("namespace", 4, count)?;
     let namespace = ns[1].symbol("namespace")?;
     check(
         namespace.split('.').all(part) && !namespace.ends_with(".lock"),
@@ -248,7 +251,33 @@ fn native(root: &Node, mounted: bool) -> Result<Value> {
         "namespace.app",
         "unsupported-app",
     )?;
-    let proc = ns[3].form("process", 4, usize::MAX)?;
+    if ns.len() == 5 {
+        let mut processes = json!({});
+        for source in &ns[3..] {
+            let graph = process_graph(source, doc_id, namespace, mounted, independent)?;
+            let selector = graph["provenance"]["process"]
+                .as_str()
+                .ok_or(Error::Invalid)?;
+            check(
+                processes.get(selector).is_none(),
+                selector,
+                "duplicate-process",
+            )?;
+            processes[selector] = graph.clone();
+        }
+        return Ok(json!({"processes": processes}));
+    }
+    process_graph(&ns[3], doc_id, namespace, mounted, independent)
+}
+
+fn process_graph(
+    source: &Node,
+    doc_id: &str,
+    namespace: &str,
+    mounted: bool,
+    independent: bool,
+) -> Result<Value> {
+    let proc = source.form("process", 4, usize::MAX)?;
     let process = alias(proc[1].symbol("process")?, "process")?;
     let props = proc[2].fields("process", &["title"], &["parameters"])?;
     let parameters = declarations(props.get("parameters"), true)?;
@@ -257,7 +286,7 @@ fn native(root: &Node, mounted: bool) -> Result<Value> {
     let mut flows = Vec::new();
     let mut ids = BTreeSet::from([process]);
     let mut markers = BTreeMap::new();
-    let mut outputs = Value::Null;
+    let mut outputs = if independent { json!({}) } else { Value::Null };
     for child in &proc[3..] {
         let Node::List(form) = child else {
             return Err(bad("process", "invalid-form"));
@@ -267,7 +296,7 @@ fn native(root: &Node, mounted: bool) -> Result<Value> {
         let name = alias(form[1].symbol(kind)?, kind)?;
         check(ids.insert(name), name, "duplicate-id")?;
         match kind {
-            "end" if mounted => {
+            "end" if mounted && (!independent || form.len() == 3) => {
                 child.form(kind, 3, 3)?;
                 outputs = portable::outputs(&form[2])?;
                 check(markers.insert(kind, name).is_none(), "end", "duplicate-end")?;
@@ -284,10 +313,13 @@ fn native(root: &Node, mounted: bool) -> Result<Value> {
                     "expected-one-start-and-end",
                 )?;
                 nodes[name] = json!({"kind":kind});
+                if independent && kind == "end" {
+                    nodes[name]["outputs"] = json!({});
+                }
             }
             "task" if mounted => {
                 child.form(kind, 3, 3)?;
-                nodes[name] = portable::task(&form[2], name)?;
+                nodes[name] = portable::task(&form[2], name, independent)?;
                 nodes[name]["id"] = json!(name);
             }
             "task" => {
@@ -360,8 +392,10 @@ fn native(root: &Node, mounted: bool) -> Result<Value> {
             let from = spec["from"].as_str().ok_or(Error::Invalid)?;
             check(
                 nodes.get(from).is_some_and(|v| {
-                    v["accepts"][name]["type"] == spec["type"]
-                        && v["accepts"][name]["required"] == true
+                    v["kind"] == "task"
+                        && ((independent && v["accepts"].is_null())
+                            || (v["accepts"][name]["type"] == spec["type"]
+                                && (independent || v["accepts"][name]["required"] == true)))
                 }),
                 name,
                 "invalid-producer",
@@ -393,7 +427,7 @@ pub fn validate(args: &Definition) -> Result<Value> {
     )?;
     let doc = reader::parse(&args.source, &args.format)?;
     let graph = if args.format == FORMATS[2] {
-        native(&doc, false)?
+        native(&doc, &args.format)?
     } else {
         beads(&doc)?
     };

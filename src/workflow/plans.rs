@@ -11,6 +11,12 @@ impl Work<'_> {
         {
             return Err(Error::Guard("resource-conflict"));
         }
+        let plan_body = &a["body"];
+        if kind == "plan"
+            && plan_body["mounted_plan"]["format"] == definitions::portable::CASEFILE_PLAN
+        {
+            self.check_casefile_plan(plan_body)?;
+        }
         if kind == "plan"
             && let Some(pins) = a["body"].get("formula_pins")
         {
@@ -19,6 +25,98 @@ impl Work<'_> {
             }
         }
         Ok(self.write(id, kind, a["body"].clone()))
+    }
+    pub(super) fn check_roles(&self, graph: &Value, roles: &Value) -> Result<()> {
+        let nodes = graph["provenance"]["nodes"]
+            .as_object()
+            .ok_or(Error::Invalid)?;
+        for node in nodes.values().filter(|node| node["kind"] == "task") {
+            let role = string(&node["executor"]["role"])?;
+            let reference = &roles[role];
+            let input = self.pinned(&reference["pin"], "input")?;
+            require(
+                input.body["path"] == role
+                    && reference["digest"] == hash(string(&input.body["source"])?),
+                "formula-not-authorized",
+            )?;
+        }
+        Ok(())
+    }
+
+    fn check_casefile_plan(&self, plan_body: &Value) -> Result<()> {
+        let mount = &plan_body["mounted_plan"];
+        let plan = self.pinned(&plan_body["plan_pin"], "workflow-definition")?;
+        require(
+            plan.body["format"] == definitions::portable::CASEFILE_PLAN
+                && plan.body["source_id"] == mount["source_id"]
+                && plan.body["source"] == mount["source"]
+                && plan_body["plan_pin"]["id"] == format!("definition/{}", string(&mount["name"])?),
+            "formula-not-authorized",
+        )?;
+        let work = &plan_body["work_binding"];
+        let leaf = self.pinned(&work["definition"], "workflow-definition")?;
+        require(
+            leaf.body["format"] == definitions::portable::CASEFILE
+                && leaf.body["graph"]["provenance"]["process"] == work["selector"]
+                && !work["selector"].is_null(),
+            "formula-not-authorized",
+        )?;
+        self.check_roles(&leaf.body["graph"], &plan_body["role_pins"])?;
+        let mut aliases = BTreeSet::new();
+        for reference in array(&plan_body["formula_pins"])? {
+            let source = self.pinned(reference, "workflow-definition")?;
+            require(
+                aliases.insert(string(&source.body["source_id"])?),
+                "formula-not-authorized",
+            )?;
+        }
+        require(
+            array(&plan_body["formula_pins"])?.contains(&work["definition"]),
+            "formula-not-authorized",
+        )?;
+        let mut seen = BTreeSet::new();
+        let bindings = plan_body["hook_bindings"]
+            .as_object()
+            .ok_or(Error::Invalid)?;
+        require(bindings.len() == 2, "formula-not-authorized")?;
+        for hook in ["review", "approval"] {
+            let binding = bindings.get(hook).ok_or(Error::Invalid)?;
+            let selector = string(&binding["selector"])?;
+            let review = self.pinned(&binding["definition"], "workflow-definition")?;
+            require(
+                review.body["format"] == definitions::portable::CASEFILE
+                    && bindings["review"]["definition"] == bindings["approval"]["definition"]
+                    && array(&plan_body["formula_pins"])?.contains(&binding["definition"])
+                    && seen.insert(selector)
+                    && review.body["graph"]["processes"].get(selector).is_some(),
+                "formula-not-authorized",
+            )?;
+            let selected = &review.body["graph"]["processes"][selector];
+            let step = string(&selected["steps"][0]["id"])?;
+            let evidence = &selected["provenance"];
+            let task = &evidence["nodes"][step];
+            let outputs = &evidence["nodes"][string(&evidence["end"])?]["outputs"];
+            require(
+                array(&selected["steps"])?.len() == 1,
+                "formula-not-authorized",
+            )?;
+            if hook == "review" {
+                require(
+                    task["executor"]["kind"] == "agent"
+                        && task["policy"]["required"] == true
+                        && task["policy"]["max_cycles"] == 0,
+                    "formula-not-authorized",
+                )?;
+            } else {
+                require(
+                    task["executor"]["kind"] == "observer"
+                        && outputs.as_object().is_some_and(|m| m.len() == 4),
+                    "formula-not-authorized",
+                )?;
+            }
+            self.check_roles(selected, &plan_body["role_pins"])?;
+        }
+        Ok(())
     }
     pub(super) fn create(&mut self, a: &Value) -> Result<Value> {
         let id = string(&a["id"])?;

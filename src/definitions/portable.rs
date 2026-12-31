@@ -3,6 +3,24 @@ use super::*;
 
 pub const PROFILE: &str = "bpim.mounted-process/1";
 pub const FORMAT: &str = "mounted-process-edn";
+pub const CASEFILE: &str = "casefile-process-edn";
+pub const CASEFILE_PLAN: &str = "casefile-plan-edn";
+pub const CASEFILE_PROFILE: &str = "bpim.casefile-process/1";
+pub const CASEFILE_FEATURES: [&str; 3] = [
+    "role-reference",
+    "independent-accepts",
+    "independent-projection",
+];
+pub fn supports_casefile(cap: &Value, scope: &str) -> bool {
+    cap["profile"] == CASEFILE_PROFILE
+        && cap["scope"] == scope
+        && cap["format"] == CASEFILE
+        && cap["plan_format"] == CASEFILE_PLAN
+        && cap["target"] == "process"
+        && cap["maxBytes"] == MAX_BYTES
+        && cap["attempts"] == 2
+        && cap["features"] == json!(CASEFILE_FEATURES)
+}
 pub const PLAN: &str = "mounted-plan-edn";
 /// Client-side compatibility check. No part of the mounted dialect is inferred
 /// from successful negotiation of the native format.
@@ -23,7 +41,10 @@ pub fn supports(cap: &Value, scope: &str) -> bool {
 pub const FEATURES: [&str; 5] = ["plan", "process", "role-reference", "accepts", "projection"];
 
 pub fn validate(request: &Definition) -> Result<Value> {
-    if request.format != FORMAT && request.format != PLAN {
+    if !matches!(
+        request.format.as_str(),
+        FORMAT | PLAN | CASEFILE | CASEFILE_PLAN
+    ) {
         return super::validate(request);
     }
     alias(&request.name, "name")?;
@@ -36,13 +57,13 @@ pub fn validate(request: &Definition) -> Result<Value> {
         "invalid-source",
     )?;
     let doc = reader::parse(&request.source, &request.format)?;
-    let graph = if request.format == PLAN {
-        plan(&doc)?
+    let graph = if matches!(request.format.as_str(), PLAN | CASEFILE_PLAN) {
+        plan(&doc, request.format == CASEFILE_PLAN)?
     } else {
-        native(&doc, true)?
+        native(&doc, &request.format)?
     };
     Ok(
-        json!({"profile":PROFILE,"format":request.format,"source_id":request.source_id,"source":request.source,"digest":format!("{:x}",Sha256::digest(request.source.as_bytes())),"graph":graph}),
+        json!({"profile":if matches!(request.format.as_str(),CASEFILE | CASEFILE_PLAN) { CASEFILE_PROFILE } else { PROFILE },"format":request.format,"source_id":request.source_id,"source":request.source,"digest":format!("{:x}",Sha256::digest(request.source.as_bytes())),"graph":graph}),
     )
 }
 
@@ -83,12 +104,41 @@ fn declarations(node: &Node, output: bool) -> Result<Value> {
     Ok(fields)
 }
 
-pub(super) fn task(node: &Node, name: &str) -> Result<Value> {
-    let fields = node.fields(name, &["title", "executor", "accepts"], &[])?;
+pub(super) fn task(node: &Node, name: &str, independent: bool) -> Result<Value> {
+    let fields = node.fields(
+        name,
+        &["title", "executor"],
+        if independent {
+            &["accepts", "required", "max_cycles"]
+        } else {
+            &["accepts"]
+        },
+    )?;
+    let accepts = match fields.get("accepts") {
+        Some(spec) => declarations(spec, false)?,
+        None if independent => Value::Null,
+        None => return Err(bad(name, "missing-accepts")),
+    };
+    let mut policy = json!({});
+    if let Some(value) = fields.get("required") {
+        let Node::Bool(required) = value else {
+            return Err(bad(name, "invalid-required"));
+        };
+        policy["required"] = json!(required);
+    }
+    if let Some(value) = fields.get("max_cycles") {
+        check(
+            matches!(value, Node::Integer(0)),
+            name,
+            "unsupported-cycles",
+        )?;
+        policy["max_cycles"] = json!(0);
+    }
     let executor = fields["executor"].fields(name, &["kind", "role"], &[])?;
+    let kind = executor["kind"].keyword(name)?;
     let role = executor["role"].string(name)?;
     check(
-        executor["kind"].keyword(name)? == "agent"
+        (kind == "agent" || (independent && kind == "observer"))
             && role.len() <= 256
             && role.split('/').all(|component| {
                 !matches!(component, "" | "." | "..")
@@ -99,52 +149,57 @@ pub(super) fn task(node: &Node, name: &str) -> Result<Value> {
         name,
         "invalid-role",
     )?;
-    Ok(
-        json!({"kind":"task","title":fields["title"].string(name)?,"executor":{"kind":"agent","role":role},"accepts":declarations(fields["accepts"],false)?}),
-    )
+    let mut task = json!({"kind":"task","title":fields["title"].string(name)?,"executor":{"kind":kind,"role":role},"accepts":accepts});
+    if independent {
+        task["policy"] = policy;
+    }
+    Ok(task)
 }
 pub(super) fn outputs(node: &Node) -> Result<Value> {
     declarations(node.fields("end", &["outputs"], &[])?["outputs"], true)
 }
 
 pub(crate) fn project(node: &Value, outputs: &Value, values: &Value) -> Result<Value> {
-    let accepted = node["accepts"].as_object().ok_or(Error::Invalid)?;
+    let accepted = node["accepts"].as_object();
     let given = values.as_object().ok_or(Error::Invalid)?;
     check(
-        given.keys().all(|k| accepted.contains_key(k)),
+        accepted.is_none_or(|schema| given.keys().all(|k| schema.contains_key(k))),
         "result",
         "undeclared-output",
     )?;
-    for (name, spec) in accepted {
+    for (name, spec) in accepted.into_iter().flatten() {
         let Some(v) = given.get(name) else {
             check(spec["required"] != true, name, "missing-output")?;
             continue;
         };
-        let ok = match spec["type"].as_str() {
-            Some("string") => v.is_string(),
-            Some("array") => v.is_array(),
-            Some("boolean") => v.is_boolean(),
-            Some("integer") => v.is_i64(),
-            Some("object") => v.is_object(),
-            _ => false,
-        };
-        check(ok, name, "wrong-output-type")?;
+        check(matches_type(spec, v), name, "wrong-output-type")?;
     }
     let mut projected = json!({});
     for (name, spec) in outputs.as_object().ok_or(Error::Invalid)? {
         if spec["from"] == node["id"] {
-            projected[name] = given
+            let value = given
                 .get(name)
-                .ok_or_else(|| bad(name, "missing-projection"))?
-                .clone();
+                .ok_or_else(|| bad(name, "missing-projection"))?;
+            check(matches_type(spec, value), name, "wrong-output-type")?;
+            projected[name] = value.clone();
         }
     }
     Ok(projected)
 }
+fn matches_type(spec: &Value, v: &Value) -> bool {
+    match spec["type"].as_str() {
+        Some("string") => v.is_string(),
+        Some("array") => v.is_array(),
+        Some("boolean") => v.is_boolean(),
+        Some("integer") => v.is_i64(),
+        Some("object") => v.is_object(),
+        _ => false,
+    }
+}
 
 /// Flat leaf plans explicitly name the logical process mount. The owner of the
 /// case still has to publish and approve the revision containing this data.
-fn plan(root: &Node) -> Result<Value> {
+fn plan(root: &Node, siblings: bool) -> Result<Value> {
     let document = root.form("pim", 3, 3)?;
     let h = document[1].fields("pim", &["format", "version", "role", "id"], &[])?;
     check(
@@ -154,12 +209,46 @@ fn plan(root: &Node) -> Result<Value> {
         "plan",
         "invalid-document",
     )?;
-    let ns = document[2].form("namespace", 4, 4)?;
+    let ns = document[2].form(
+        "namespace",
+        if siblings { 6 } else { 4 },
+        if siblings { 6 } else { 4 },
+    )?;
     check(
         ns[2].fields("namespace", &["app"], &[])?["app"].symbol("app")? == "issue",
         "namespace",
         "unsupported-app",
     )?;
+    if siblings {
+        let mut issues = json!({});
+        for child in &ns[3..5] {
+            let task = child.form("issue", 3, 3)?;
+            let name = alias(task[1].symbol("issue")?, "issue")?;
+            check(issues.get(name).is_none(), name, "duplicate-id")?;
+            let data = task[2].fields(name, &["title"], &["description", "acceptance"])?;
+            issues[name] = json!({"title":data["title"].string(name)?});
+            for field in ["description", "acceptance"] {
+                if let Some(value) = data.get(field) {
+                    issues[name][field] = json!(value.string(field)?);
+                }
+            }
+        }
+        let edge = ns[5].form("depends-on", 4, 4)?;
+        let id = alias(edge[1].symbol("dependency")?, "dependency")?;
+        let dependent = edge[2].symbol("dependent")?;
+        let owner = edge[3].symbol("owner")?;
+        check(
+            owner != dependent
+                && issues.get(owner).is_some()
+                && issues.get(dependent).is_some()
+                && issues.get(id).is_none(),
+            "dependency",
+            "invalid-dependency",
+        )?;
+        return Ok(
+            json!({"document":h["id"].string("id")?,"namespace":alias(ns[1].symbol("namespace")?,"namespace")?,"issues":issues,"dependency":{"id":id,"dependent":dependent,"owner":owner}}),
+        );
+    }
     let epic = ns[3].form("epic", 4, 67)?;
     let fields = epic[2].fields("epic", &["title"], &["description"])?;
     let mut issues = json!({});

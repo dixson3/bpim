@@ -163,10 +163,26 @@ impl GuardedCommand {
                 {
                     let plan: Definition =
                         serde_json::from_value(mount.clone()).map_err(|_| Error::Invalid)?;
-                    flag(plan.format == definitions::portable::PLAN)?;
                     let parsed = definitions::portable::validate(&plan)?;
-                    let issue = &parsed["graph"]["issues"][string(&args["body"]["subject"])?];
-                    flag(!issue.is_null() && issue["hook"] == args["body"]["hook"])?;
+                    if plan.format == definitions::portable::CASEFILE_PLAN {
+                        let body = &args["body"];
+                        let edge = &parsed["graph"]["dependency"];
+                        let work = &body["work_binding"];
+                        flag(
+                            edge["owner"] == body["subject"]
+                                && edge["dependent"] == body["dependent"]
+                                && work["hook"] == body["hook"]
+                                && work["hook"].as_str().is_some_and(|v| !v.is_empty())
+                                && work["selector"].as_str().is_some_and(|v| !v.is_empty())
+                                && body["formula_pins"]
+                                    .as_array()
+                                    .is_some_and(|pins| pins.contains(&work["definition"])),
+                        )?;
+                    } else {
+                        flag(plan.format == definitions::portable::PLAN)?;
+                        let issue = &parsed["graph"]["issues"][string(&args["body"]["subject"])?];
+                        flag(!issue.is_null() && issue["hook"] == args["body"]["hook"])?;
+                    }
                 }
                 ids.insert(string(&args["id"])?.to_owned());
             }

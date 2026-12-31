@@ -306,7 +306,10 @@ impl CasefileClient<'_> {
     async fn process_support(&self, case: &Case, format: &str, target: Option<&str>) -> Result<()> {
         use crate::definitions::{self, portable};
         let profile = self.definition_profile(case).await?;
-        let installed = if matches!(format, portable::FORMAT | portable::PLAN) {
+        let installed = if matches!(format, portable::CASEFILE | portable::CASEFILE_PLAN) {
+            portable::supports_casefile(&profile["casefile"], &case.address)
+                && target.is_none_or(|t| t == "process" && format == portable::CASEFILE)
+        } else if matches!(format, portable::FORMAT | portable::PLAN) {
             portable::supports(&profile["mounted"], &case.address)
                 && target.is_none_or(|t| t == "process" && format == portable::FORMAT)
         } else {
@@ -329,6 +332,70 @@ impl CasefileClient<'_> {
             .await?;
         check(checked == crate::definitions::portable::validate(definition)?)?;
         Ok(checked)
+    }
+    /// Resolve the negotiated mounts at one checkpoint, even if a later
+    /// publication moves a head during the individual revision reads.
+    pub async fn casefile_mounts(&self, case: &Case) -> Result<Vec<Resource>> {
+        use crate::definitions::portable;
+        self.process_support(case, portable::CASEFILE, None).await?;
+        let checkpoint = self.process_checkpoint(case).await?;
+        let mut mounts = Vec::new();
+        for item in checkpoint["heads"].as_array().ok_or(Error::Installation)? {
+            let pin: Reference = read(item.clone())?;
+            let Some(name) = pin.id.strip_prefix("definition/") else {
+                continue;
+            };
+            check(
+                pin.rev.is_some()
+                    && pin
+                        .scope
+                        .as_ref()
+                        .is_none_or(|address| address == &case.address),
+            )?;
+            let stored = self.show(case, &pin.id, pin.rev).await?;
+            if stored.body["profile"] == portable::CASEFILE_PROFILE {
+                Self::check_mount(name, &stored)?;
+                mounts.push(stored);
+            }
+        }
+        Ok(mounts)
+    }
+    fn check_mount(name: &str, stored: &Resource) -> Result<()> {
+        use crate::definitions::portable;
+        let source = &stored.body;
+        let definition = read(
+            json!({"name":name,"source_id":source["source_id"],"source":source["source"],"format":source["format"]}),
+        )?;
+        check(
+            source["profile"] == portable::CASEFILE_PROFILE
+                && portable::validate(&definition)? == *source,
+        )
+    }
+
+    /// Select within a pinned edition. A shared source requires an explicit selector.
+    pub async fn describe_casefile_process(
+        &self,
+        case: &Case,
+        pin: &Reference,
+        selector: &str,
+    ) -> Result<Value> {
+        use crate::definitions::portable;
+        self.process_support(case, portable::CASEFILE, Some("process"))
+            .await?;
+        let name = pin.id.strip_prefix("definition/").ok_or(Error::Invalid)?;
+        let stored = self.resolve_pin(case, pin).await?;
+        Self::check_mount(name, &stored)?;
+        check(stored.body["format"] == portable::CASEFILE)?;
+        let source = &stored.body["graph"];
+        let graph = if let Some(processes) = source.get("processes") {
+            processes.get(selector).ok_or(Error::Invalid)?
+        } else {
+            source
+        };
+        check(graph["provenance"]["process"] == selector)?;
+        Ok(
+            json!({"definition":pin,"selector":selector,"digest":stored.body["digest"],"source_id":stored.body["source_id"],"graph":graph}),
+        )
     }
     pub async fn process_result(&self, case: &Case, pin: &Reference) -> Result<Resource> {
         self.verify_case(case)?;
