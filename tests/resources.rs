@@ -275,6 +275,7 @@ fn plain_problem(status: u16, code: &str) -> Value {
     json!({"status":status,"code":code,"title":code,"detail":code,"type":format!("tag:bdp.dev,2026:problem/{code}"),"retry":"never"})
 }
 fn standard_fields(
+    received: StatusCode,
     headers: &reqwest::header::HeaderMap,
     body: &Value,
     status: u16,
@@ -294,7 +295,8 @@ fn standard_fields(
                 | "bdp-cause"
         ) && headers.get_all(h).iter().count() == 1
     });
-    allowed
+    received.as_u16() == status
+        && allowed
         && headers
             .get("content-type")
             .is_some_and(|v| v == "application/problem+json")
@@ -316,6 +318,7 @@ fn standard_fields(
         && body == &plain_problem(status, code)
 }
 async fn standard_problem(res: Response, status: u16, code: &str) -> Option<Value> {
+    let received = res.status();
     let headers = res.headers().clone();
     let data = res.bytes().await.ok()?;
     if headers
@@ -325,7 +328,7 @@ async fn standard_problem(res: Response, status: u16, code: &str) -> Option<Valu
         return None;
     }
     let doc = serde_json::from_slice::<Value>(&data).ok()?;
-    standard_fields(&headers, &doc, status, code).then_some(doc)
+    standard_fields(received, &headers, &doc, status, code).then_some(doc)
 }
 
 #[test]
@@ -341,9 +344,18 @@ fn problem_contract_detects_added_fields_and_links() {
     headers.insert("bdp-cause", Uuid::new_v4().to_string().parse().unwrap());
     let problem = plain_problem(404, "resource-not-found");
     let accepted = |h: &reqwest::header::HeaderMap, b: &Value| {
-        standard_fields(h, b, 404, "resource-not-found")
+        standard_fields(StatusCode::NOT_FOUND, h, b, 404, "resource-not-found")
     };
     assert!(accepted(&headers, &problem));
+    // Exercise the status independently of the JSON. A 200 carrying an old
+    // problem document is still a success response on the wire.
+    assert!(!standard_fields(
+        StatusCode::OK,
+        &headers,
+        &problem,
+        404,
+        "resource-not-found"
+    ));
     let mut extra = problem.clone();
     extra["detail"] = json!("fixture-only diagnostic");
     assert!(!accepted(&headers, &extra));
