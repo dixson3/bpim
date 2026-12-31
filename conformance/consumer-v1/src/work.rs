@@ -8,7 +8,9 @@ impl Live {
         a: &V,
         run: &Resource,
     ) -> R {
-        let grant_path = locator.ok_or("not_open")?.with_extension("claim");
+        let grant_path = locator
+            .ok_or("not_open")?
+            .with_extension(sha(word(&a["attempt"])?.as_bytes()));
         let g: V = serde_json::from_slice(&fs::read(grant_path).map_err(|_| "not_claimed")?)
             .map_err(|_| "bad_locator")?;
         check(
@@ -19,7 +21,7 @@ impl Live {
                 && g["address"] == c.address,
             "stale_attempt",
         )?;
-        let mut expected = heads(&[
+        let expected = heads(&[
             &g["attempt"],
             &g["head"],
             &g["run"],
@@ -34,6 +36,14 @@ impl Live {
         } else {
             json!({"kind":kind,"reason":a["reason"]})
         };
+        check(
+            if kind == "complete" {
+                a["outputs"].is_object() && a["result"].is_object()
+            } else {
+                word(&a["reason"]).is_ok()
+            },
+            "invalid_packet",
+        )?;
         let hex = sha(packet.to_string().as_bytes());
         check(a["result_digest"] == hex, "wrong_digest")?;
         let task = resolve(api, c, &g["occurrence"]).await?;
@@ -49,7 +59,7 @@ impl Live {
             .guarded(
                 "complete",
                 &sha(word(&a["attempt"])?.as_bytes()),
-                &cmd(c, expected.take(), input),
+                &cmd(c, expected, input),
             )
             .await
             .map_err(refusal)?;
@@ -70,7 +80,7 @@ impl Live {
                         .map_err(|_| "bad_packet")?;
                 let ack = json!({"run":row.id.id,"attempt":a["attempt"]["id"],"occurrence":step["occurrence"]["id"],"kind":packet["kind"],"result_digest":sha(packet.to_string().as_bytes()),"reason":packet["reason"]});
                 attempts.push(ack.clone());
-                evidence.push(json!({"attempt":a["attempt"]["id"],"result":packet["result"],"outputs":record.body["projected"],"ack":ack,"record":record.id,"attempt_pin":a["attempt"],"producer":record.body["dispatch"],"digest":record.body["digest"]}));
+                evidence.push(json!({"attempt":a["attempt"]["id"],"result":packet["result"],"submitted_outputs":packet["outputs"],"outputs":record.body["projected"],"typed_result":record.body["submission"]["evidence"]["result"],"ack":ack,"record":record.id,"attempt_pin":a["attempt"],"producer":record.body["dispatch"],"digest":record.body["digest"],"submission":record.body["submission"]}));
             }
         }
         let done = r["state"] == "completed";
@@ -94,7 +104,7 @@ fn reference(id: &str, c: &Case) -> R<Reference> {
 }
 fn prop(x: &Resource) -> R {
     Ok(
-        json!({"definition":rel(&json!(x.id))?,"alias":x.body["name"],"source_sha256":sha(word(&x.body["source"])?.as_bytes()),"digest":x.body["digest"]}),
+        json!({"definition":rel(&json!(x.id))?,"alias":x.id.id.strip_prefix("definition/").ok_or("bad_definition")?,"source_sha256":sha(word(&x.body["source"])?.as_bytes()),"digest":x.body["digest"]}),
     )
 }
 async fn mount(api: &CasefileClient<'_>, c: &Case, name: &str, source: String) -> R {
@@ -126,19 +136,19 @@ async fn mount(api: &CasefileClient<'_>, c: &Case, name: &str, source: String) -
     )?;
     prop(&raw)
 }
-async fn owner_plan(api: &CasefileClient<'_>, c: &Case, plan: &str) -> R {
+async fn owner_plan(api: &CasefileClient<'_>, c: &Case, plan: &str, inputs: &Path) -> R {
     let get = |alias: &str| format!("definition/{alias}");
     let leaf = show(api, c, &get("leaf")).await?;
     let review = show(api, c, &get("checks")).await?;
     let edition = show(api, c, &get(plan)).await?;
     let role = word(&leaf.body["graph"]["provenance"]["nodes"]["do"]["executor"]["role"])?;
     let mut roles = json!({});
-    for (id, path) in [
-        ("role-input", role),
-        ("agent-input", "roles/audit.md"),
-        ("human-input", "roles/observer.md"),
+    for (id, path, file) in [
+        ("role-input", role, "worker.md"),
+        ("agent-input", "roles/audit.md", "audit.md"),
+        ("human-input", "roles/observer.md", "observer.md"),
     ] {
-        let note = "Report only synthetic observations for the public rehearsal.";
+        let note = fs::read_to_string(inputs.join(file)).map_err(|_| "missing_role")?;
         let pin = write(
             api,
             c,
@@ -226,7 +236,8 @@ impl Live {
                 )
             }
             "create_owner" => {
-                let install = owner_plan(&api, c, a["edition"].as_str().unwrap_or("a")).await?;
+                let install =
+                    owner_plan(&api, c, a["edition"].as_str().unwrap_or("a"), root).await?;
                 let mut created = Vec::new();
                 for id in ["ticket", "publish"] {
                     let issued = write(
@@ -275,7 +286,13 @@ impl Live {
                 let run_id = word(&a["run"])?;
                 let r = show(&api, c, run_id).await.map_err(|_| "read_run")?;
                 let run = &r.body;
-                let step = &run["steps"]["do"];
+                let steps = run["steps"].as_object().ok_or("missing_steps")?;
+                if op == "outcome" {
+                    return Self::outcome(&api, c, &r).await;
+                }
+                let step = steps
+                    .get(a["element"].as_str().unwrap_or("do"))
+                    .ok_or("unknown_step")?;
                 let task = &step["occurrence"];
                 let row = resolve(&api, c, task).await.map_err(|_| "read_step")?;
                 let dispatch = &row.body["dispatch"];
@@ -287,9 +304,6 @@ impl Live {
                     return Ok(
                         json!({"run":run_id,"owner":body["subject"],"plan":rel(&body["plan_pin"])?,"definition":rel(&body["definition"])?,"process":body["selector"],"hook":body["hook"],"generation":dispatch["generation"],"params":body["parameters"],"observed":body}),
                     );
-                }
-                if op == "outcome" {
-                    return Self::outcome(&api, c, &r).await;
                 }
                 let worker = self.worker.casefile().await.map_err(refusal)?;
                 if op == "ready" {
@@ -332,7 +346,9 @@ impl Live {
                 .await?;
                 let receipt = json!({"attempt":lease["attempt"],"head":lease["head"],"run":auth,"occurrence":task,"address":c.address,"run_pin":r.id,"active":dispatch["approved"],"actor":a["actor"]});
                 private(
-                    &locator.ok_or("not_open")?.with_extension("claim"),
+                    &locator
+                        .ok_or("not_open")?
+                        .with_extension(sha(word(&lease["attempt"]["id"])?.as_bytes())),
                     &receipt,
                 )?;
                 Ok(

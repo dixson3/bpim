@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Run from the delivery root. All caller paths refer to this installation.
+set -euo pipefail
+umask u=rwx,go=
+if [[ $# != 4 ]]; then
+  echo 'usage: bash conformance/consumer-v1/run-live BIN DRIVER INPUTS SCRATCH' >&2
+  exit 2
+fi
+bin=$(realpath "$1")
+driver=$(realpath "$2")
+inputs=$(realpath "$3")
+parent=$(realpath "$4")
+[[ -x $bin/bpim && -x $bin/bpimd && -x $driver && -d $inputs && -d $parent ]]
+export PATH="$bin:$PATH"
+work=$(mktemp -d "$parent/live.XXXXXXXX")
+export BPIM_POSTGRES_CONTAINER="bpim-consumer-${work##*.}"
+started=false
+service=
+cleanup() {
+  if [[ -n $service ]]; then
+    kill -TERM "$service" 2>/dev/null || true
+    wait "$service" || true
+  fi
+  if $started; then bash scripts/postgres stop; fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+BPIM_DATABASE_URL=$(bash scripts/postgres start)
+started=true
+[[ $BPIM_DATABASE_URL == postgresql://bpim_app@* ]]
+export BPIM_DATABASE_URL
+export BPIM_BIND="127.0.0.1:${STORY_PORT:-18726}"
+export BPIM_BASE_URL="http://$BPIM_BIND"
+export BPIM_HUMANS='["reviewer","second"]'
+export BPIM_CREDENTIALS
+BPIM_CREDENTIALS=$(node -e 'const {randomUUID}=require("node:crypto"); console.log(JSON.stringify(Object.fromEntries(["owner","worker","outsider","reviewer","second"].map(name=>[name,randomUUID()]))))')
+export STORY_RECEIPTS="$work/http.log"
+BPIM_HTTP_RECEIPTS=1 "$bin/bpimd" >"$STORY_RECEIPTS" 2>&1 &
+service=$!
+for ((i=0;i<100;i++)); do
+  kill -0 "$service"
+  if curl --silent --output /dev/null --max-time 1 "$BPIM_BASE_URL/"; then break; fi
+  sleep 0.1
+done
+kill -0 "$service"
+credential() { node -p 'JSON.parse(process.env.BPIM_CREDENTIALS)[process.argv[1]]' "$1"; }
+export BPIM_TOKEN STORY_WORKER STORY_SUBMITTER STORY_REVIEWER STORY_ACTOR=worker
+BPIM_TOKEN=$(credential owner)
+STORY_WORKER=$(credential worker)
+STORY_SUBMITTER=$(credential outsider)
+STORY_REVIEWER=$(credential reviewer)
+unset BPIM_DATABASE_URL BPIM_CREDENTIALS BPIM_HUMANS
+node conformance/consumer-v1/check.mjs "$driver" "$inputs" "$work"

@@ -27,19 +27,58 @@ impl Live {
                     json!({"owner":item.id.id,"status":item.body["state"],"generation":c.generation,"details":details}),
                 )
             }
-            "answer" => {
-                let human = self.human.casefile().await.map_err(refusal)?;
+            "guard" => api.guard_state(c).await.map_err(refusal),
+            "request" => {
                 let record = show(&api, c, word(&a["request"])?).await?;
-                let expected = heads(&[&json!(record.id)])?;
+                Ok(json!({"pin":record.id,"body":record.body}))
+            }
+            "enable_guard" => {
+                let owner = show(&api, c, word(&a["owner"])?).await?;
+                let dependent = show(&api, c, word(&a["dependent"])?).await?;
+                let mut expected = heads(&[&json!(owner.id), &json!(dependent.id)])?;
+                expected[format!("workflow/guard/{}", owner.id.id)] = V::Null;
                 write(
-                    &human,
+                    &api,
                     c,
-                    "answer-request",
+                    "enable-guard",
                     &Uuid::new_v4().to_string(),
                     expected,
-                    json!({"request":record.id,"choice":a["choice"]}),
+                    json!({"owner":owner.id,"dependent":dependent.id}),
                 )
                 .await
+            }
+            "answer" | "seal_guard" => {
+                let guard = show(&api, c, word(&a["guard"])?).await?;
+                let mut input = json!({"guard":guard.id,"cycle":guard.body["cycle"]});
+                let mut expected = heads(&[&json!(guard.id)])?;
+                if op == "answer" {
+                    check(a["request"] == guard.body["request"]["id"], "wrong_request")?;
+                    input["request"] = guard.body["request"].clone();
+                    input["choice"] = a["choice"].clone();
+                    let human = self.human.casefile().await.map_err(refusal)?;
+                    write(
+                        &human,
+                        c,
+                        "answer-request",
+                        &Uuid::new_v4().to_string(),
+                        expected,
+                        input,
+                    )
+                    .await
+                } else {
+                    let active = show(&api, c, ACTIVE).await?;
+                    expected[ACTIVE] = json!(active.id.rev);
+                    input["plan"] = a["plan"].clone();
+                    write(
+                        &api,
+                        c,
+                        "seal-guard",
+                        &Uuid::new_v4().to_string(),
+                        expected,
+                        input,
+                    )
+                    .await
+                }
             }
             _ => Err("unsupported"),
         }

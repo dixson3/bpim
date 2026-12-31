@@ -131,6 +131,13 @@ impl Live {
             "case-evidence",
             "export",
             "decide-plan",
+            "enable-guard",
+            "seal-guard",
+            "answer-request",
+            "owner-status",
+            "authorize-run",
+            "create-occurrence",
+            "add-dependency",
         ] {
             check(
                 members
