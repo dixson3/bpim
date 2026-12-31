@@ -272,8 +272,23 @@ fn proposed(id: &str) -> Value {
 #[tokio::test]
 async fn discovery_and_authority_are_scope_local() {
     let s = Fixture::start().await;
+    let registry = format!("{}/casefile/", s.origin);
+    let service = success(s.http("GET", &registry, "", ""), 200).await;
+    assert_eq!(service["scope"], registry);
+    let meta = sent(s.http("GET", &registry, "sys/capabilities", ""), 200).await;
+    sent(
+        s.http("GET", &registry, "sys/capabilities", "")
+            .header("if-none-match", &meta.headers()["etag"]),
+        304,
+    )
+    .await;
     for url in [&s.main.address, &s.private, &s.restricted.address] {
-        let descriptor = success(s.http("GET", url, "", ""), 200).await;
+        let response = sent(s.http("GET", url, "", ""), 200).await;
+        assert_eq!(
+            response.headers()["link"],
+            "</casefile/>; rel=\"urn:bpim:casefile\"; type=\"application/json\""
+        );
+        let descriptor = response.json::<Value>().await.unwrap();
         assert_eq!(descriptor["version"], "0.2.3");
         assert_eq!(descriptor["revision"], BDP_REVISION);
         assert_eq!(descriptor["scope"], *url);

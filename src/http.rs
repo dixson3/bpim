@@ -67,7 +67,8 @@ pub fn router(provider: Provider) -> Router {
         .layer(axum::middleware::from_fn(context))
 }
 async fn context(request: axum::extract::Request, next: axum::middleware::Next) -> Response {
-    let scoped = request.uri().path().starts_with("/scopes/");
+    let path = request.uri().path();
+    let scoped = path.starts_with("/scopes/") || path.starts_with("/casefile/");
     let cause = request
         .headers()
         .get("bdp-cause")
@@ -128,11 +129,18 @@ async fn handle(
     let path = uri.path();
     let body = match body {
         Ok(data) => data,
-        Err(e) if path.starts_with("/scopes/") => return Ok(crate::wire::body_error(e.status())),
+        Err(e) if path.starts_with("/scopes/") || path.starts_with("/casefile/") => {
+            return Ok(crate::wire::body_error(e.status()));
+        }
         Err(e) => return Ok(e.into_response()),
     };
     if path == "/health" && method == Method::GET {
         return Ok(Json(json!({"ready":true})).into_response());
+    }
+    if let Some(target) = path.strip_prefix("/casefile/") {
+        return Ok(crate::wire::casefile(
+            &provider, target, method, &uri, &headers, &body,
+        ));
     }
     if let Some(target) = path.strip_prefix("/scopes/") {
         return Ok(crate::wire::serve(&provider, target, method, &uri, &headers, &body).await);

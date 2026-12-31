@@ -403,7 +403,9 @@ fn discovery_read(
     )?;
     negotiate(headers, "application/json")?;
     if matches!(route, Endpoint::Signpost) {
-        return Ok(reply(200, discovery(base)));
+        let mut response = reply(200, discovery(base));
+        header(&mut response, "link", CASEFILE_LINK)?;
+        return Ok(response);
     }
     let rep = capabilities(base, scope);
     let tag = format!("\"{}\"", string(&rep["id"]["rev"])?);
@@ -613,6 +615,38 @@ pub(super) fn body_error(status: StatusCode) -> Response {
     } else {
         BAD.response()
     }
+}
+
+const CASEFILE_LINK: &str = "</casefile/>; rel=\"urn:bpim:casefile\"; type=\"application/json\"";
+
+pub(super) fn casefile(
+    provider: &Provider,
+    path: &str,
+    method: Method,
+    uri: &Uri,
+    headers: &HeaderMap,
+    body: &Bytes,
+) -> Response {
+    (|| {
+        let route = endpoint(path, &method)?;
+        if method != Method::GET {
+            return Err(UNSUPPORTED);
+        }
+        if !body.is_empty() {
+            return Err(BAD);
+        }
+        let base = format!("{}/casefile/", provider.0.origin);
+        let params = parameters(uri)?;
+        match &route {
+            Endpoint::Signpost => discovery_read(&base, None, &route, &params, headers),
+            Endpoint::Resource(id) if id == CAPS => {
+                discovery_read(&base, None, &route, &params, headers)
+            }
+            Endpoint::Resource(_) => Err(NOT_FOUND),
+            _ => Err(UNSUPPORTED),
+        }
+    })()
+    .unwrap_or_else(Fault::response)
 }
 
 pub(super) async fn serve(
