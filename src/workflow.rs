@@ -600,7 +600,7 @@ impl Session {
         }
         if crate::archive::handles(operation) {
             return self
-                .archive_operation(tx, case, operation, key, arguments)
+                .archive_operation(tx, case, operation, key, arguments, None)
                 .await;
         }
         let mut work = self.load_work(&mut tx, &case.id, false).await?;

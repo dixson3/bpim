@@ -20,6 +20,8 @@ mod generations;
 mod orders;
 #[path = "support/processes.rs"]
 mod processes;
+#[path = "support/sealing.rs"]
+mod sealing;
 #[path = "support/settlement.rs"]
 mod settlement;
 use serde_json::{Value, json};

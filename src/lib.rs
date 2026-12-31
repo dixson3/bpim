@@ -165,6 +165,8 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         sqlx::query_scalar(include_str!("verify_v9.sql"))
     } else if version == 10 {
         sqlx::query_scalar(include_str!("verify_v10.sql"))
+    } else if version == 11 {
+        sqlx::query_scalar(include_str!("verify_v11.sql"))
     } else {
         sqlx::query_scalar(include_str!("verify.sql"))
     }
@@ -202,6 +204,15 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
             .step_by(2)
             .enumerate()
         {
+            if version == 12 && position == 1 {
+                statement = statement.bind(
+                    include_str!("sealing.sql")
+                        .split("$$")
+                        .nth(5)
+                        .ok_or(Error::Installation)?,
+                );
+                continue;
+            }
             if version >= 11 && position == 1 {
                 statement = statement.bind(
                     include_str!("bindings.sql")
@@ -224,8 +235,15 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
     }
     if version >= 6 {
         let mut bodies = include_str!("guards.sql").split("$$").skip(1).step_by(2);
-        statement = statement.bind(bodies.next().ok_or(Error::Installation)?);
-        let function = if version == 6 {
+        let guard = if version == 12 {
+            include_str!("sealing.sql").split("$$").nth(1)
+        } else {
+            bodies.next()
+        };
+        statement = statement.bind(guard.ok_or(Error::Installation)?);
+        let function = if version == 12 {
+            include_str!("sealing.sql").split("$$").nth(3)
+        } else if version == 6 {
             bodies.next()
         } else if version == 11 {
             include_str!("bindings.sql").split("$$").nth(1)
@@ -361,7 +379,17 @@ pub async fn install(url: &str) -> Result<()> {
             .execute(&mut *tx)
             .await?;
     }
-    verify_schema(&mut tx, 11).await?;
+    if (1..=11).contains(&version) {
+        // An existing installation must pass both predecessor checks before the archive upgrade.
+        verify_schema(&mut tx, 11).await?;
+        if version == 11 {
+            wire_data::verify_eleven(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("sealing.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    verify_schema(&mut tx, 12).await?;
     if !sqlx::query_scalar::<_, bool>("SELECT to_regnamespace('bpim_wire') IS NOT NULL")
         .fetch_one(&mut *tx)
         .await?
@@ -499,7 +527,7 @@ impl Provider {
         {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
-            verify_schema(&mut db, 11).await?;
+            verify_schema(&mut db, 12).await?;
             wire_data::verify(&mut db, Some(&origin)).await?;
             provenance =
                 archive::restore::reopen(&mut db, &origin, &credentials, &config.humans).await?;

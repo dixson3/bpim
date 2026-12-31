@@ -820,6 +820,11 @@ async fn work_session(accepts: bool, projects: bool, schema_only: bool) {
 
 #[tokio::test]
 async fn mounted_result_and_retry() {
+    let s = retry_history().await;
+    s.stop().await;
+}
+
+pub(super) async fn retry_history() -> Setup {
     let mut s = Setup::start().await;
     let base = stage(&s, false).await;
     let c = &s.case;
@@ -1168,7 +1173,7 @@ async fn mounted_result_and_retry() {
     assert_eq!(proof["receipts"], 1);
     assert_eq!(proof["journal"], 3);
     assert_eq!(proof["packet"], stored.body);
-    s.stop().await;
+    s
 }
 
 #[tokio::test]

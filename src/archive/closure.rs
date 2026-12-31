@@ -43,7 +43,7 @@ pub(super) fn validate(history: &Value) -> Result<()> {
         let args = &r["args"];
         let reply = &r["result"];
         let actor = string(&r["principal"])?;
-        if r["operation"] == "claim" {
+        if matches!(r["operation"].as_str(), Some("claim" | "redeem")) {
             let attempt = &reply["attempt"];
             let record = revision(&index, attempt, "attempt")?;
             let secret = string(&reply["token"])?;
@@ -70,8 +70,26 @@ pub(super) fn validate(history: &Value) -> Result<()> {
         ) {
             let id = string(&args["attempt_id"])?;
             let (worker, proof, attempt) = claims.get(id).ok_or(Error::Invalid)?;
-            guard(actor == *worker && args["token"] == *proof)?;
             let snapshot = revision(&index, attempt, "attempt")?;
+            let delegated = r["operation"] == "complete"
+                && !args["run"].is_null()
+                && snapshot["submitter"] != *worker;
+            if delegated {
+                let assignment = revision(&index, &args["run"], "run")?;
+                guard(
+                    args["_casefile"]["actor"] == actor
+                        && args["token"].is_null()
+                        && args["attempt"] == **attempt
+                        && snapshot["submitter"] == actor
+                        && snapshot["run"] == args["run"]
+                        && assignment["worker"] == *worker
+                        && assignment["submitter"] == actor
+                        && assignment["occurrence"] == snapshot["occurrence"]
+                        && assignment["state"] == "authorized",
+                )?;
+            } else {
+                guard(actor == *worker && args["token"] == *proof)?;
+            }
             guard(args["occurrence_id"] == snapshot["occurrence"]["id"])?;
             if r["operation"] == "complete" {
                 let outcome = revision(&index, &reply["outcome"], "outcome")?;
@@ -93,6 +111,31 @@ pub(super) fn validate(history: &Value) -> Result<()> {
                         && data["verdict"] == submission["verdict"]
                         && outcome["verdict"] == submission["verdict"],
                 )?;
+                if !reply["submission"].is_null() {
+                    let body = revision(&index, &reply["submission"], "submission")?;
+                    guard(
+                        body["submission"] == *submission
+                            && body["actor"] == actor
+                            && body["attempt"] == **attempt
+                            && outcome["submission"] == reply["submission"]
+                            && data["submission"] == reply["submission"]
+                            && body["digest"] == outcome["digest"]
+                            && body["digest"] == digest(submission.to_string().as_bytes()),
+                    )?;
+                }
+                if !reply["receipt"].is_null() {
+                    let observation = revision(&index, &reply["receipt"], "evidence")?;
+                    guard(
+                        observation["submission"] == reply["submission"]
+                            && observation["actor"] == actor
+                            && outcome["receipt"] == reply["receipt"]
+                            && observation["attempt"] == **attempt,
+                    )?;
+                    admitted_evidence.insert((
+                        string(&reply["receipt"]["id"])?,
+                        string(&reply["receipt"]["rev"])?,
+                    ));
+                }
                 if let Some(prior) = completed.insert(id, reply) {
                     guard(prior == reply)?;
                 }
@@ -106,6 +149,35 @@ pub(super) fn validate(history: &Value) -> Result<()> {
             } else {
                 guard(reply["attempt_id"] == id)?;
             }
+        }
+        if r["operation"] == "submit-observer" {
+            let grant = revision(&index, &args["grant"], "observer-grant")?;
+            let answer = revision(&index, &grant["projection"]["decision"], "human-answer")?;
+            let producer = &grant["projection"]["context"]["producer"];
+            let process = revision(&index, &reply["state"]["observed_run"], "process-run")?;
+            let accepted = &process["steps"][string(&producer["step"])?]["outcome"];
+            let outcome = revision(&index, accepted, "outcome")?;
+            let record = revision(&index, &outcome["submission"], "submission")?;
+            let mut packet = grant["projection"].clone();
+            packet["grant"] = args["grant"].clone();
+            packet["digest"] = json!(digest(packet.to_string().as_bytes()));
+            guard(
+                outcome["submission"] == reply["state"]["observation"]
+                    && answer["actor"] == actor
+                    && answer["context"] == packet["context"]
+                    && args["result"] == packet
+                    && outcome["actor"] == actor
+                    && outcome["attempt"] == args["grant"]
+                    && outcome["decision"] == grant["projection"]["decision"]
+                    && outcome["digest"] == packet["digest"]
+                    && record["submission"] == packet
+                    && record["actor"] == actor
+                    && record["acquisition"] == args["grant"]
+                    && record["dispatch"] == packet["context"]["producer"]
+                    && record["projected"] == packet["outputs"]
+                    && record["generation"] == r["generation"],
+            )?;
+            admitted_outcomes.insert((string(&accepted["id"])?, string(&accepted["rev"])?));
         }
         if r["operation"] == "decide-plan" {
             let proposal = revision(&index, &args["proposal"], "proposal")?;

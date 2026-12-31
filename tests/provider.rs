@@ -25,8 +25,16 @@ async fn child_start_requires_a_checked_generation_ten_predecessor() {
         .split("$$;")
         .next()
         .unwrap();
+    let guard = include_str!("../src/guards.sql")
+        .split("$$;")
+        .next()
+        .unwrap()
+        .replace(
+            "CREATE FUNCTION bpim.case_guard",
+            "CREATE OR REPLACE FUNCTION bpim.case_guard",
+        );
     let old = format!(
-        "CREATE OR REPLACE FUNCTION bpim.receipt{receipt}$$;\n{}",
+        "{guard}$$;\nDROP TABLE IF EXISTS bpim.publication_calls;\nCREATE OR REPLACE FUNCTION bpim.receipt{receipt}$$;\n{}",
         include_str!("../src/generations.sql")
     );
     sqlx::raw_sql(&old).execute(&mut schema).await.unwrap();
@@ -80,7 +88,7 @@ async fn child_start_requires_a_checked_generation_ten_predecessor() {
             .fetch_one(&mut schema)
             .await
             .unwrap(),
-        11
+        12
     );
     Provider::connect(config(&runtime, "http://localhost"))
         .await
@@ -314,7 +322,7 @@ async fn lifecycle() {
         ),
         (
             "UPDATE bpim.version SET version=99",
-            "UPDATE bpim.version SET version=11",
+            "UPDATE bpim.version SET version=12",
         ),
         (
             "ALTER ROLE bpim_app CREATEDB",

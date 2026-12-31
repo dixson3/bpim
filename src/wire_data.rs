@@ -28,8 +28,12 @@ pub(super) async fn verify_ten(db: &mut PgConnection) -> Result<()> {
     let current = include_str!("wire_check.sql").replace("ARRAY[5]", "ARRAY[10]");
     check_schema(db, &current).await
 }
+pub(super) async fn verify_eleven(db: &mut PgConnection) -> Result<()> {
+    let sql = include_str!("wire_check.sql").replace("ARRAY[5]", "ARRAY[11]");
+    check_schema(db, &sql).await
+}
 pub(super) async fn verify(db: &mut PgConnection, origin: Option<&str>) -> Result<()> {
-    let current = include_str!("wire_check.sql").replace("ARRAY[5]", "ARRAY[11]");
+    let current = include_str!("wire_check.sql").replace("ARRAY[5]", "ARRAY[12]");
     check_schema(db, &current).await?;
     if let Some(origin) = origin {
         let drift = sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT FROM bpim_wire.scopes s WHERE address<>$1||'/scopes/'||scope||'/' OR EXISTS(SELECT FROM bpim.cases c WHERE c.scope=s.scope::text))")

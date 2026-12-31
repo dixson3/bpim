@@ -5,6 +5,12 @@ use super::*;
 pub(crate) const WRITES: &[&str] = &[
     "publish-definition",
     "start-child",
+    "tombstone",
+    "register-blob",
+    "close",
+    "seal",
+    "export",
+    "verify",
     "invoke-definition",
     "enable-guard",
     "seal-guard",
@@ -32,10 +38,13 @@ pub(crate) const WRITES: &[&str] = &[
     "cancel-handoff",
     "expire",
 ];
-pub(crate) const READS: &[&str] = &["guard-state", "history"];
+pub(crate) const READS: &[&str] = &["guard-state", "history", "status"];
 
 /// The negotiated contract describes the same condition checked by normalize and compare.
 pub(crate) fn description(name: &str) -> Value {
+    if crate::archive::ARCHIVE_WRITES.contains(&name) {
+        return json!({"role":"case owner","expected":"exact case generation; tombstone guards the current input revision, other commands use an empty map; publish by sealed sequence","receipt":"private owner identity, exact operation, key, arguments and context; publication replay reopens both profiles"});
+    }
     if generations::WRITES.contains(&name) {
         return json!({"role":if generations::HUMAN.contains(&name){"named non-worker human"}else{"owner"},"subject":"owner guard head and cycle; seal and reopen also observe the active plan; enable expects absent workflow/guard/{owner} and both current occurrences","receipt":"private key with exact arguments and guards"});
     }
@@ -120,6 +129,9 @@ impl GuardedCommand {
     pub(crate) fn normalize(&self, name: &str) -> Result<Value> {
         flag(self.case.generation > 0 && WRITES.contains(&name))?;
         commands::clean(&self.expected)?;
+        if crate::archive::ARCHIVE_WRITES.contains(&name) {
+            return crate::archive::validate_operation(name, self);
+        }
         if name == "start-child" {
             return children::normalize(self);
         }
@@ -364,6 +376,14 @@ impl Session {
         command: &GuardedCommand,
         context: Value,
     ) -> Result<CommittedCall> {
+        if crate::archive::ARCHIVE_WRITES.contains(&name) {
+            commands::validate_key(key)?;
+            let tx = self.locked(&command.case.id).await?;
+            return typed(
+                self.managed_archive(tx, &command.case, name, key, Some((command, context)))
+                    .await?,
+            );
+        }
         let mut tx = self.locked(&command.case.id).await?;
         let result = self
             .commit_guard(&mut tx, name, key, command, context)
@@ -440,7 +460,15 @@ impl Session {
             return typed(reply);
         }
         require(managed == (name != "enroll"), "enrollment-required")?;
-        require(work.case.state == "active", "case-immutable")?;
+        require(
+            work.case.state == "active"
+                || work.case.state == "closed"
+                    && (name == "complete"
+                        && args["submission"]["amendment"].is_null()
+                        && args["submission"]["evidence"].get("hold").is_none()
+                        || name == "put-revision" && args["kind"] == "input"),
+            "case-immutable",
+        )?;
         if decisions::WRITES.contains(&name) {
             work.decision_guards(name, &args, &command.expected)?;
         }
@@ -506,7 +534,7 @@ impl Session {
             .await?;
         Ok(reply)
     }
-    pub(super) async fn fence(
+    pub(crate) async fn fence(
         &self,
         tx: &mut Tx<'_>,
         case: &Case,

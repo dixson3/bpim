@@ -356,6 +356,10 @@ async fn shared_edition_actor_and_proof_are_checked_after_restart() {
 }
 
 async fn observer_authority(shared_source: bool) {
+    assert!(projection_history(shared_source, false).await.is_none());
+}
+
+pub(super) async fn projection_history(shared_source: bool, retain: bool) -> Option<Setup> {
     let (owner_id, dependent_id, observer_step, agent_step) = if shared_source {
         ("ticket", "publish", "decide", "audit")
     } else {
@@ -788,7 +792,14 @@ async fn observer_authority(shared_source: bool) {
         public.artifact(&path).unwrap(),
         live.body["source"].as_str().unwrap().as_bytes()
     );
-    s.stop().await;
+    // Keep the original disconnected-reader check after shutdown. Archive callers
+    // additionally need the live provider to create the subsequent frozen cut.
+    let retained = if retain {
+        Some(s)
+    } else {
+        s.stop().await;
+        None
+    };
     let copy = case_evidence::Reader::open(&relocated, &trust).unwrap();
     assert_eq!(copy.document(), public.document());
     let local: Case = serde_json::from_value(copy.document()["case"].clone()).unwrap();
@@ -816,4 +827,5 @@ async fn observer_authority(shared_source: bool) {
         }
     );
     assert_eq!(std::fs::read(&relocated).unwrap(), score.bytes());
+    retained
 }

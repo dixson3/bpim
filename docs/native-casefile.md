@@ -83,7 +83,7 @@ Native generation accompanies every workflow payload. Export, status and verify 
 
 ## Protected child starts and recovery (A2, A3, A4, A6)
 
-bpim.casefile 1.0.0 advertises three additional members at Core 0.2.3. Clients check the entire catalog and signatures on discovery. Install schema 11 before opening traffic. The installer checks the previous receipt and commit functions before changing them in the same transaction. A v10 store requires upgrade. Restart verifies the new function bodies and runtime grants.
+bpim.casefile 1.0.0 advertises child and lifecycle members at Core 0.2.3. Clients check the entire catalog and signatures on discovery. Install schema 12 before opening traffic. The installer checks the previous receipt and commit functions before changing them in the same transaction. A v10 or v11 store requires upgrade. Restart verifies the new function bodies and runtime grants.
 
 | Member | Authority | Result |
 | --- | --- | --- |

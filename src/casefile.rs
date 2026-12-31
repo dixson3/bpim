@@ -50,6 +50,13 @@ pub(crate) const MEMBERS: &[&str] = &[
     "process-checkpoint",
     "start-child",
     "case-recovery",
+    "tombstone",
+    "register-blob",
+    "close",
+    "seal",
+    "export",
+    "status",
+    "verify",
     "recover-start",
     "definition-profile",
     "validate-definition",
@@ -186,6 +193,10 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
             args = json!({"case":case,"reference":pin});
             resource
         }
+        "status" => {
+            args = json!({"case":case,"cut":{"type":"integer","minimum":1}});
+            json!({"type":"object","additionalProperties":true,"required":["state","cut"],"properties":{"state":text,"cut":{}}})
+        }
         "guard-state" => {
             args = json!({"case":case});
             json!({"type":"object"})
@@ -200,6 +211,13 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
         }
         name if WRITES.contains(&name) => {
             let fields = match name {
+                "close" => json!({"decision":{"type":"string","minLength":1,"maxLength":1000}}),
+                "seal" => json!({}),
+                "tombstone" => json!({"id":text,"expected_head":uuid}),
+                "register-blob" => {
+                    json!({"digest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"length":{"type":"integer","minimum":0},"base64":{"type":"string"}})
+                }
+                "export" | "verify" => json!({"cut":{"type":"integer","minimum":1}}),
                 op if generations::WRITES.contains(&op) => generations::parameters(op, &pin),
                 "enroll" => json!({}),
                 "grant-worker" => json!({"worker":text}),
@@ -253,6 +271,25 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                     json!({"invocation":pin,"target":text,"template":{"type":["object","null"]},"run":{"type":["object","null"]},"steps":{"type":"object"}}),
                     &["invocation", "target", "template", "run", "steps"],
                 ),
+                "tombstone" => record(
+                    json!({"id":text,"rev":uuid,"body":{"type":"object"}}),
+                    &["id", "rev", "body"],
+                ),
+                "register-blob" => record(
+                    json!({"$blob":record(json!({"digest":text,"length":{"type":"integer","minimum":0}}),&["digest","length"])}),
+                    &["$blob"],
+                ),
+                "close" => record(
+                    json!({"state":{"const":"closed"},"decision":text,"scope_id":uuid,"generation":{"type":"integer"},"sequence":{"type":"integer"}}),
+                    &["state", "decision", "scope_id", "generation", "sequence"],
+                ),
+                "seal" => record(
+                    json!({"state":{"const":"sealed"},"scope_id":uuid,"generation":{"type":"integer"},"cut":{"type":"integer"}}),
+                    &["state", "scope_id", "generation", "cut"],
+                ),
+                "export" | "verify" => {
+                    json!({"type":"object","additionalProperties":false,"properties":{"handle":text,"cut":{"type":"object"},"state":text,"public_digest":text,"private_digest":text,"public_bytes":{"type":"integer"},"private_bytes":{"type":"integer"},"ticket":{"type":"object"}},"required":["handle","state","cut","public_digest","private_digest","public_bytes","private_bytes"]})
+                }
                 "grant-worker" => record(json!({"worker":text}), &["worker"]),
                 op if decisions::WRITES.contains(&op) => {
                     decisions::contract::reply_schema(op, &pin)
@@ -310,6 +347,49 @@ fn example(name: &str) -> Value {
             json!({"case":case,"attempt":pin,"head":pin}),
             json!({"attempt":pin,"head":pin,"occurrence":pin,"generation":1,"worker":"worker","submitter":"submitter","run":pin,"deadline":"2027-01-01T00:00:00Z"}),
         ),
+        "status" => (
+            json!({"case":case,"cut":5}),
+            json!({"state":"sealed-unexported","cut":5}),
+        ),
+        "seal" | "close" | "register-blob" | "tombstone" | "export" | "verify" => {
+            let scope = case["address"]
+                .as_str()
+                .unwrap()
+                .trim_end_matches('/')
+                .rsplit('/')
+                .next()
+                .unwrap();
+            let digest = "a".repeat(64);
+            let (input, reply) = match name {
+                "close" => (
+                    json!({"decision":"owner authorization"}),
+                    json!({"state":"closed","decision":"owner authorization","scope_id":scope,"generation":1,"sequence":4}),
+                ),
+                "seal" => (
+                    json!({}),
+                    json!({"state":"sealed","scope_id":scope,"generation":1,"cut":5}),
+                ),
+                "register-blob" => {
+                    let b = crate::archive::Blob::of(b"abc");
+                    (
+                        json!({"length":3,"digest":b.digest,"base64":"YWJj"}),
+                        b.reference(),
+                    )
+                }
+                "tombstone" => (
+                    json!({"id":"asset","expected_head":pin["rev"]}),
+                    json!({"id":"asset","rev":case["id"],"body":{"state":"retired","previous":{"id":"asset","rev":pin["rev"]}}}),
+                ),
+                _ => (
+                    json!({"cut":5}),
+                    json!({"handle":case["id"],"state":if name=="export"{"exported"}else{"integrity-verified"},"cut":{"seq":5},"public_digest":digest,"private_digest":digest,"public_bytes":100,"private_bytes":150}),
+                ),
+            };
+            (
+                json!({"case":case,"expected":if name=="tombstone"{json!({"asset":pin["rev"]})}else{json!({})},"input":input}),
+                reply,
+            )
+        }
         "guard-state" => (
             json!({"case":case}),
             json!({"heads":{"casefile":pin["rev"]},"workers":[]}),
@@ -482,6 +562,8 @@ pub(crate) fn catalog_body() -> Value {
                 op if generations::WRITES.contains(&op)=>(if generations::HUMAN.contains(&op){"answering human"}else{"owner"},"active case, exact subject and plan","generations"),
                 "evidence-authority"|"case-evidence"=>("owner","exact generation under locked journal cut","generations"),
                 "owner-status"=>("owner or named human","observed generation","generations"),
+                "status"=>("owner","generation and sealed sequence, physical read on published cuts","archive"),
+                op if crate::archive::ARCHIVE_WRITES.contains(&op)=>("owner","exact generation, head for retirement, sealed sequence for publication","archive"),
                 "case-recovery"=>("owner or participating worker","exact case generation","bindings"),
                 "start-child"=>("parent worker","active generation, exact head, edition and plan","bindings"),
                 "recover-start"=>("original worker","private receipt under original acquisition identity","bindings"),
@@ -626,6 +708,13 @@ async fn dispatch(actor: &Session, name: &str, args: &Value, key: &str) -> Resul
                 .await?
         }
         "process-checkpoint" => actor.process_checkpoint(&decode(&args["case"])?).await?,
+        "status" => {
+            let case: Case = decode(&args["case"])?;
+            let tx = actor.locked(&case.id).await?;
+            actor
+                .managed_archive(tx, &case, "status", &args["cut"].to_string(), None)
+                .await?
+        }
         "guard-state" => actor.guard_state(&decode(&args["case"])?).await?,
         "history" => json!(
             actor

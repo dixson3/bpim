@@ -758,6 +758,11 @@ impl CasefileClient<'_> {
         }
         Ok(committed)
     }
+    pub async fn archive_status(&self, case: &Case, cut: i64) -> Result<Value> {
+        self.verify_case(case)?;
+        self.invoke("status", json!({"case":case,"cut":cut}), None)
+            .await
+    }
     pub async fn reflect(&self) -> Result<Vec<Value>> {
         let result: Vec<Value> = self.invoke("reflect", json!({}), None).await?;
         check(result == MEMBERS.iter().map(|name| member(name)).collect::<Vec<_>>())?;

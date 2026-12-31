@@ -1,5 +1,26 @@
 # Sealing and inspecting native cases
 
+## Managed publication (A1–A6)
+
+Install schema 12 under the installer lock. The installer checks the v11 predecessor SQL and the companion wire catalog before adding owner publication receipts. The v11 snapshots remain available for the migration check. The negotiated Casefile registry adds seven operations. Start with `client.casefile().await?` and open the case by ID. Mutations return a committed call with a call ID, transaction and typed value. Reuse the original key and exact arguments after a lost reply. The provider binds the case, address, generation, authenticated owner, operation, request metadata, expected heads and normalized arguments under the case lock. A changed intent conflicts. Each cut-addressed publication has a durable operational receipt outside the journal. This keeps the sealed sequence and both package digests fixed.
+
+| Member | Public Rust call on the negotiated client | Owner observation |
+| --- | --- | --- |
+| tombstone | `tombstone(&case, key, &pin)` | The expected map must match the exact input head. Historical pins continue to resolve. |
+| register-blob | `register_blob(&case, key, bytes)` | Canonical base64, SHA-256 and byte count. The receipt contains the reference. |
+| close | `close_case(&case, key, decision)` | Drain existing acquisitions. New scheduling ends at this journal frame. |
+| seal | `seal(&case, key)` | Freeze all revisions and registered members. Use the returned positive cut sequence. |
+| export | `export(&case, key, cut)` | Publish both profiles together and return the pinned catalog result. |
+| status | `archive_status(&case, cut)` | Read the sealed state or recheck the published profiles. |
+| verify | `verify_archive(&case, key, cut)` | Independently reopen both profiles and obtain the native authority ticket when eligible. |
+
+An unreleased or missing historical attachment can prevent sealing even after its input has a tombstone. Supply missing registered content through the storage operator. After publication, status, export and verification read the bytes again. Corruption blocks acknowledgment even for the original key. Work on an interrupted export uses the same sealed cut under the case lock. The catalog accepts the existing directory only after both profiles reopen and match the original inventory. Rebuilding a damaged published package requires operator reconciliation.
+
+The [live evidence reader](../src/case_evidence.rs) verifies a portable signed view at a live cursor. The offline inspection directory contains filtered aliases, pins, links, authorized members and digests. The private resume reader authenticates encrypted history against trusted catalog pins and compares it to the same inspection manifest. Run inspection and repair locally with the commands below. The HTTP contract takes a logical case and positive sequence. Installation credentials, storage policy, package directories, operator permissions and key files stay with the operator.
+
+Run `cargo test --locked --test decisions sealing:: -- --test-threads=3` to reproduce the [public lifecycle and inventory assertions](../tests/support/sealing.rs). The shared `sealing::terminal(&fixture, &root, held_route)` helper returns the independently observed public cut and verification response while the source is still live. Pass false for ordinary delivery or true for the interrupted human-authorized route. `published` accepts a prepared case, including the mounted retry and shared approval histories. The fixture compares receipt counts with journal operations and private inventory with the CLI-checked public manifest. Copy both directories together and keep the trusted entry and operator key outside the public artifact. The private history retains revision pins, submissions, outcomes, decision links, producer digests, observer grants, acquisition chronology and original receipts for offline admission.
+
+
 The native provider supports two versioned profiles at a single sealed cut. A case owner can publish both in one transaction and can verify them later. The inspection directory is the only part meant for distribution. The encrypted resume record includes identity mappings and private workflow receipts, including the credentials needed to recover an outstanding claim.
 
 ## Install and protect the store
