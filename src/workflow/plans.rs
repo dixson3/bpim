@@ -323,6 +323,10 @@ impl Work<'_> {
             pin(row) == a["proposal"] && row.body["base"] == a["base"],
             "stale-proposal",
         )?;
+        if row.body.get("continuation").is_some() {
+            return self.decide_continuation(a, row.body.clone());
+        }
+        require(a.get("continuation").is_none(), "stale-proposal")?;
         self.decide(id, string(&a["decision"])?)
     }
     fn decide(&mut self, id: &str, decision: &str) -> Result<Value> {

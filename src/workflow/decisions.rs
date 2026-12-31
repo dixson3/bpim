@@ -131,7 +131,21 @@ pub(super) fn normalize(command: &GuardedCommand, name: &str) -> Result<Value> {
     let mut args = if name == "complete" {
         completion(command)?
     } else {
-        commands::normalize(name, command.input.clone(), bounds)?
+        let mut input = command.input.clone();
+        let subject = if name == "decide-plan" {
+            input
+                .as_object_mut()
+                .ok_or(Error::Invalid)?
+                .remove("continuation")
+        } else {
+            None
+        };
+        let mut normalized = commands::normalize(name, input, bounds)?;
+        if let Some(subject) = subject {
+            flag(string(&subject)?.len() == 64)?;
+            normalized["continuation"] = subject;
+        }
+        normalized
     };
     let observed = &command.expected;
     let mut ids = BTreeSet::new();
@@ -358,6 +372,10 @@ impl Work<'_> {
         let actor = self.session.principal.clone();
         let mut result = if name == "complete" {
             self.admission(a)?;
+            self.check_projection(
+                self.occurrence(string(&a["occurrence_id"])?)?,
+                &a["submission"],
+            )?;
             let successor = self.settlement(a)?;
             let id = string(&a["occurrence_id"])?;
             let attempt = string(&a["attempt_id"])?;
@@ -385,6 +403,9 @@ impl Work<'_> {
         };
         let decision = &result["decision"];
         let mut record = json!({"operation":name,"actor":actor,"generation":self.case.generation,"case":self.case.id,"at":self.now,"base":a["base"],"attempt":a["attempt"],"policy":result["policy"],"active":result["active"],"decision":decision,"submission":result["submission"],"evidence":result["evidence"],"outcome":result["outcome"],"proposal":result["proposal"],"occurrence":result["occurrence"],"run":result["run"],"head":result["head"]});
+        if let Some(receipt) = result.get("receipt") {
+            record["receipt"] = receipt.clone();
+        }
         if let Some(proof) = result.get("settlement") {
             record["settlement"] = proof.clone();
             record["successor"] = result["successor"].clone();

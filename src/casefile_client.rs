@@ -564,6 +564,44 @@ impl CasefileClient<'_> {
         Ok(row)
     }
 
+    /// Bind a named reviewer's explicit choice to the exact public request
+    /// they inspected. The provider rechecks authority and time on delivery.
+    pub fn continuation_decision(
+        case: &Case,
+        row: &Value,
+        reviewed_subject: &str,
+        choice: &str,
+    ) -> Result<GuardedCommand> {
+        let request = &row["continuation"]["request"];
+        let body = &request["body"];
+        let pin = &request["id"];
+        let facts = &body["continuation"];
+        let vote = match choice {
+            "continue" => "approve",
+            "stop" => "reject",
+            _ => return Err(Error::Invalid),
+        };
+        check(
+            body["case"] == json!(case.id)
+                && body["generation"] == case.generation
+                && body["state"] == "pending"
+                && body["subject"] == reviewed_subject
+                && facts["binding"] == row["binding"]["id"]
+                && facts["child"] == row["invocation"]["id"]
+                && facts["parent"] == row["binding"]["body"]["parent"]
+                && facts["choices"]
+                    .as_array()
+                    .is_some_and(|options| options.contains(&json!(choice))),
+        )?;
+        let proposal = pin["id"].as_str().ok_or(Error::Invalid)?;
+        let active = body["base"]["id"].as_str().ok_or(Error::Invalid)?;
+        Ok(GuardedCommand {
+            case: case.clone(),
+            expected: json!({(active):body["base"]["rev"],(proposal):pin["rev"]}),
+            input: json!({"base":body["base"],"proposal":pin,"decision":vote,"continuation":reviewed_subject}),
+        })
+    }
+
     /// Reconstruct the original delivery intent. Only the designated submitter
     /// can commit it, subject to renewed checks under the case lock.
     pub async fn settlement_command(&self, id: &CaseId, parent_id: &str) -> Result<GuardedCommand> {
@@ -575,9 +613,27 @@ impl CasefileClient<'_> {
             .iter()
             .filter(|r| r["parent"]["id"]["id"] == parent_id);
         let row = rows.next().ok_or(Error::Missing)?;
+        let replacement = &row["continuation"];
+        let (run, invocation, outcome) = if replacement.is_object() {
+            check(
+                replacement["release"]["body"]["choice"] == "continue"
+                    && replacement["decision"]["body"]["decision"] == "approve",
+            )?;
+            (
+                &replacement["run"],
+                &replacement["invocation"]["id"],
+                &replacement["child_outcome"],
+            )
+        } else {
+            (
+                &row["run"],
+                &row["binding"]["body"]["child"]["invocation"],
+                &row["delivery"]["child_outcome"],
+            )
+        };
         check(
             rows.next().is_none()
-                && row["run"]["body"]["state"] == "completed"
+                && run["body"]["state"] == "completed"
                 && row["private"].is_object()
                 && row["delivery"]["hold"] == false
                 && (row["ownership"]["current"]["original_active"] == true
@@ -591,17 +647,20 @@ impl CasefileClient<'_> {
         };
         let start = &row["binding"]["body"];
         let parent = &start["parent"];
-        let run = &row["run"];
         let dispatch = &row["owner"]["body"]["dispatch"];
         let output = &run["body"]["outputs"]["commit"];
         let step = output["producer"]["step"].as_str().ok_or(Error::Invalid)?;
-        let outcome = &row["delivery"]["child_outcome"];
         check(
             run["body"]["steps"][step]["outcome"] == outcome["id"]
                 && outcome["body"]["digest"] == output["digest"]
                 && output["value"] == outcome["body"]["commit"],
         )?;
-        let proof = json!({"binding":row["binding"]["id"],"parent_run":row["delivery"]["observed_run"],"child":run["id"],"invocation":start["child"]["invocation"],"output":output,"evidence":outcome["body"]["evidence"],"subject":parent["subject"]});
+        let mut proof = json!({"binding":row["binding"]["id"],"parent_run":row["delivery"]["observed_run"],"child":run["id"],"invocation":invocation,"output":output,"evidence":outcome["body"]["evidence"],"subject":parent["subject"]});
+        if replacement.is_object() {
+            proof["release"] = replacement["release"]["id"].clone();
+            proof["decision"] = replacement["decision"]["id"].clone();
+            proof["held"] = replacement["held"]["id"].clone();
+        }
         let mut expected = json!({("workflow/active-plan"):start["approved"]["rev"]});
         for pin in [
             &parent["owner"],

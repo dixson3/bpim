@@ -10,6 +10,8 @@ mod support;
 use bpim::*;
 use fixture::Setup;
 use ownership::Assignment;
+#[path = "support/continuation.rs"]
+mod continuation;
 #[path = "support/delivery.rs"]
 mod delivery;
 #[path = "support/generations.rs"]

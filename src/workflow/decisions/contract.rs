@@ -9,10 +9,38 @@ pub(crate) fn parameters(name: &str) -> Value {
             json!({"gates":{"type":"object","minProperties":1,"additionalProperties":{"type":"object","properties":{"required":{"type":"boolean"},"approvers":{"type":"array","items":text,"uniqueItems":true}},"required":["required","approvers"],"additionalProperties":false}},"plan_gate":text,"legacy_base":opt})
         }
         "propose-plan" => json!({"base":p,"plan":p}),
-        "decide-plan" => json!({"base":p,"proposal":p,"decision":{"enum":["approve","reject"]}}),
+        "decide-plan" => {
+            json!({"base":p,"proposal":p,"decision":{"enum":["approve","reject"]},"continuation":{"type":"string","pattern":"^[a-f0-9]{64}$"}})
+        }
         "complete" => {
+            let settlement = json!({"type":"object","additionalProperties":false,"required":["binding","parent_run","child","invocation","output","evidence","subject"],"properties":{"release":p,"decision":p,"held":p,"binding":p,"parent_run":p,"child":p,"invocation":p,"evidence":p,"subject":text,"output":{"type":"object","required":["producer","attempt","submission","digest","value"],"properties":{"producer":{"type":"object"},"attempt":p,"submission":p,"digest":text,"value":text},"additionalProperties":false}}});
+            let hold = json!({
+                "type":"object", "additionalProperties":false,
+                "required":["reviewer","subject","remaining","effects"],
+                "properties":{
+                    "reviewer":text, "subject":text, "effects":text,
+                    "remaining":{"const":["verify-commit","check-effects"]}
+                }
+            });
+            let satisfied = json!({
+                "type":"object", "additionalProperties":false,
+                "required":["release","verify-commit","check-effects"],
+                "properties":{"release":{"type":"object"},"verify-commit":text,"check-effects":text}
+            });
+            let observation = json!({
+                "type":"object", "additionalProperties":false,
+                "required":["intent","action","case","generation","occurrence","attempt","subject","actor","precondition","result"],
+                "properties":{
+                    "intent":p, "action":{"enum":["integration","retention","cleanup"]},
+                    "case":{"type":"string","format":"uuid"}, "generation":{"type":"integer","minimum":1},
+                    "occurrence":p, "attempt":p, "subject":{}, "actor":text, "precondition":p,
+                    "result":{"enum":["integrated","retained","cleaned"]}
+                }
+            });
+            let evidence = json!({"type":"object","required":[],"additionalProperties":true,
+                "properties":{"hold":hold,"satisfied":satisfied,"observation":observation,"settlement":settlement}});
             json!({"occurrence":p,"attempt":p,"run":opt,"head":opt,"token":{"type":["string","null"],"maxLength":200},"base":opt,
-            "submission":{"type":"object","additionalProperties":false,"properties":{"verdict":{"enum":["passed","failed"]},"commit":{"type":"string","pattern":"^(?:[a-f0-9]{40}|[a-f0-9]{64})$"},"evidence":{"type":"object","required":[],"additionalProperties":true,"properties":{"settlement":{"type":"object","additionalProperties":false,"required":["binding","parent_run","child","invocation","output","evidence","subject"],"properties":{"binding":p,"parent_run":p,"child":p,"invocation":p,"evidence":p,"subject":text,"output":{"type":"object","required":["producer","attempt","submission","digest","value"],"properties":{"producer":{"type":"object"},"attempt":p,"submission":p,"digest":text,"value":text},"additionalProperties":false}}}}},"refs":{"type":"array","items":p},"amendment":{"type":["object","null"],"properties":{"plan":p,"fix":text,"retest":text},"required":["plan","fix","retest"],"additionalProperties":false}},"required":["verdict","commit","evidence","refs","amendment"]}})
+            "submission":{"type":"object","additionalProperties":false,"properties":{"verdict":{"enum":["passed","failed"]},"commit":{"type":"string","pattern":"^(?:[a-f0-9]{40}|[a-f0-9]{64})$"},"evidence":evidence,"refs":{"type":"array","items":p},"amendment":{"type":["object","null"],"properties":{"plan":p,"fix":text,"retest":text},"required":["plan","fix","retest"],"additionalProperties":false}},"required":["verdict","commit","evidence","refs","amendment"]}})
         }
         _ => unreachable!(),
     }

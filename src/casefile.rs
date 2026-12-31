@@ -228,6 +228,7 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                 .unwrap()
                 .keys()
                 .map(String::as_str)
+                .filter(|key| name != "decide-plan" || *key != "continuation")
                 .collect::<Vec<_>>();
             let expected = match name {
                 "enroll" => record(

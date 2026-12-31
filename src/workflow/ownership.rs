@@ -319,7 +319,11 @@ impl Work<'_> {
         if name == "authorize-run" {
             require(!self.heads.contains_key(&key), "run-conflict")?;
             require(task.body["state"] == "open", "occurrence-closed")?;
-            return Ok(self.write(&key,"run",json!({"worker":args["worker"],"submitter":args["submitter"],"occurrence":task.id,"generation":self.case.generation,"owner":self.session.principal,"state":"authorized"})));
+            let mut grant = json!({"worker":args["worker"],"submitter":args["submitter"],"occurrence":task.id,"generation":self.case.generation,"owner":self.session.principal,"state":"authorized"});
+            if let Some(intent) = self.effect_intent(&task, args)? {
+                grant["intent"] = intent;
+            }
+            return Ok(self.write(&key, "run", grant));
         }
         let assignment = self.assignment(&args["run"], &args["occurrence"])?;
         let mut grant = pin(self.head(&key, "run")?);

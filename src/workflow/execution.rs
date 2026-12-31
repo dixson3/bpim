@@ -188,7 +188,9 @@ impl Work<'_> {
             Value::Null
         };
         let evidence=self.write(&fresh("evidence"),"evidence",json!({"attempt":attempt_ref,"submission":record,"digest":digest,"commit":submission["commit"],"verdict":submission["verdict"],"data":submission["evidence"],"refs":submission["refs"]}));
-        let mut result = if !amendment.is_null() {
+        let mut result = if submission["evidence"].get("hold").is_some() {
+            self.hold_child(submission, &attempt_ref, &evidence, &record)?
+        } else if !amendment.is_null() {
             self.propose(
                 &active.ok_or(Error::Guard("stale-base"))?,
                 &amendment["plan"],
@@ -203,6 +205,15 @@ impl Work<'_> {
         if let Some(dispatch) = body.get("dispatch") {
             outcome_body["dispatch"] = dispatch.clone()
         }
+        if managed && !packet["run"].is_null() {
+            let input = json!({"run":packet["run"],"submission":submission,"occurrence":packet["occurrence"],"attempt":attempt_ref});
+            result["submission"] = record.clone();
+            result["evidence"] = evidence.clone();
+            self.record_effect(&input, &mut result)?;
+            if let Some(receipt) = result.get("receipt") {
+                outcome_body["receipt"] = receipt.clone();
+            }
+        }
         let outcome = self.write(&fresh("outcome"), "outcome", outcome_body);
         body["state"] = json!(if passed { "completed" } else { "failed" });
         body["outcome"] = outcome.clone();
@@ -210,6 +221,8 @@ impl Work<'_> {
         // accepted submission stay immutable, with their own replay key.
         let retry = mounted
             && allow_retry
+            && submission["evidence"].get("hold").is_none()
+            && body["dispatch"]["parent_link"]["release"].is_null()
             && !passed
             && amendment.is_null()
             && body.get("prior_failure").is_none();

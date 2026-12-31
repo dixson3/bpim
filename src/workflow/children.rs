@@ -216,19 +216,39 @@ impl Work<'_> {
                 && gate["digest"] == start["digest"],
             "stale-acquisition",
         )?;
-        let run = self.head(string(&start["child"]["run"]["id"])?, "process-run")?;
+        let initial = self.head(string(&start["child"]["run"]["id"])?, "process-run")?;
+        let continuation = self.continuation_view(binding, initial)?;
+        let release = &continuation["release"]["body"];
+        let continued = continuation.is_object();
+        let mut selected = start.clone();
+        if continued {
+            require(
+                release["choice"] == "continue" && release["child"].is_object(),
+                "pending-proposal",
+            )?;
+            selected["child"] = release["child"].clone();
+        }
+        let run = self.head(string(&selected["child"]["run"]["id"])?, "process-run")?;
         let output = &run.body["outputs"]["commit"];
-        let outcome = self.child_outcome(start, run)?;
+        let outcome = self.child_outcome(&selected, run)?;
+        if continued {
+            self.verify_continuation(&continuation, run, outcome)?;
+        }
         let parent_run = self.head(string(&dispatch["run"])?, "process-run")?;
-        let settlement = json!({
+        let mut settlement = json!({
             "binding": pin(binding),
             "parent_run": pin(parent_run),
             "child": pin(run),
-            "invocation": start["child"]["invocation"],
+            "invocation": selected["child"]["invocation"],
             "output": output,
             "evidence": outcome.body["evidence"],
             "subject": parent["subject"]
         });
+        if continued {
+            settlement["release"] = continuation["release"]["id"].clone();
+            settlement["decision"] = continuation["decision"]["id"].clone();
+            settlement["held"] = continuation["held"]["id"].clone();
+        }
         require(
             request["commit"] == output["value"]
                 && request["verdict"] == "passed"
@@ -354,6 +374,7 @@ impl Work<'_> {
                 pending.push(head);
             }
         }
+        let continuation = self.continuation_view(binding, run)?;
         let mut history: Vec<_> = self.history.values().filter(|r| r.id.id == id).collect();
         history.sort_by_key(|r| r.id.rev);
         let parent_run = self.head(string(&owner.body["dispatch"]["run"])?, "process-run")?;
@@ -386,10 +407,13 @@ impl Work<'_> {
                 delivery["released"] = audit.body["successor"].clone();
             }
         }
-        delivery["hold"] =
-            json!(owner.body["state"] == "open" && current["original_active"] != true);
+        delivery["hold"] = json!(
+            owner.body["state"] == "open"
+                && (current["original_active"] != true
+                    || (continuation.is_object() && continuation["state"] != "completed"))
+        );
         Ok(
-            json!({"binding":binding,"parent":parent,"owner":owner,"plan":plan,"subject":origin["subject"],"invocation":caller,"definition":definition,"run":run,"steps":tasks,"submissions":submissions,"ownership":{"head":pin(head),"current":current,"original":self.pinned(&origin["attempt"],"attempt")?},"delivery":delivery,"pending":pending,"decisions":approvals,"history":history}),
+            json!({"continuation":continuation,"effects":self.delivery_effects(binding,parent_run)?,"binding":binding,"parent":parent,"owner":owner,"plan":plan,"subject":origin["subject"],"invocation":caller,"definition":definition,"run":run,"steps":tasks,"submissions":submissions,"ownership":{"head":pin(head),"current":current,"original":self.pinned(&origin["attempt"],"attempt")?},"delivery":delivery,"pending":pending,"decisions":approvals,"history":history}),
         )
     }
 

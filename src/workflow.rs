@@ -10,6 +10,8 @@ mod commands;
 pub(crate) mod guards;
 pub use guards::{CommittedCall, GuardedCommand};
 mod children;
+// Uses existing submission and decision transactions for both delivery routes.
+mod continuation;
 pub(crate) mod decisions;
 mod execution;
 pub(crate) mod generations;

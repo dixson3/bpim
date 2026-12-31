@@ -4,7 +4,7 @@ use delivery::Delivery;
 pub(super) async fn submit_child(s: &Setup, start: &Value, verdict: &str) -> Value {
     test_child(&s.base, &s.case, start, verdict).await
 }
-async fn test_child(base: &str, case: &Case, start: &Value, verdict: &str) -> Value {
+pub(super) async fn test_child(base: &str, case: &Case, start: &Value, verdict: &str) -> Value {
     let master = Client::new(base, "owner-key".into()).unwrap();
     let actor = Client::new(base, "worker-key".into()).unwrap();
     let row = &start["steps"]["verify"]["occurrence"];
@@ -32,14 +32,49 @@ async fn test_child(base: &str, case: &Case, start: &Value, verdict: &str) -> Va
         &assignment,
         &lease,
         &json!({"active":dispatch["approved"]}),
-        verdict,
+        if verdict == "held" { "failed" } else { verdict },
         Value::Null,
     );
     done.expected[start["child"]["id"].as_str().unwrap()] = start["child"]["rev"].clone();
+    if verdict == "held" {
+        done.input["submission"]["evidence"]["hold"] = json!({"subject":dispatch["consumer_subject"],"reviewer":"reviewer","remaining":["verify-commit","check-effects"],"effects":"synthetic workspace retained after interruption"});
+    }
+    if !dispatch["parent_link"]["release"].is_null() {
+        done.input["submission"]["evidence"]["satisfied"] = json!({"release":dispatch["parent_link"]["release"],"verify-commit":SHA,"check-effects":"verified original workspace and retained observations"});
+    }
     if verdict == "passed" {
         done.input["submission"]["evidence"]["result"] = json!({"producer":dispatch,"attempt":lease["attempt"],"digest":dispatch["digest"],"outputs":{"commit":SHA}});
     }
     let client = Client::new(base, "other-key".into()).unwrap();
+    if verdict == "held" || dispatch["parent_link"]["release"].is_object() {
+        let api = client.casefile().await.unwrap();
+        for field in ["remaining", "subject", "reviewer", "effects"] {
+            let mut forged = done.clone();
+            let data = &mut forged.input["submission"]["evidence"];
+            if verdict == "held" {
+                data["hold"][field] = json!("");
+            } else {
+                data["satisfied"]["release"][field] = json!("substitution");
+            }
+            assert!(api.guarded("complete", field, &forged).await.is_err());
+        }
+        if verdict != "held" {
+            let mut unsigned = done.clone();
+            unsigned.input["submission"]["evidence"]
+                .as_object_mut()
+                .unwrap()
+                .remove("satisfied");
+            assert!(
+                api.guarded("complete", "missing-new-checks", &unsigned)
+                    .await
+                    .is_err()
+            );
+        }
+        let key = &format!("tested-{}", assignment.run);
+        let response = api.guarded("complete", key, &done).await.unwrap();
+        assert_eq!(response, api.guarded("complete", key, &done).await.unwrap());
+        return response.value;
+    }
     client
         .casefile()
         .await
@@ -69,7 +104,7 @@ fn generic(s: &Setup, d: &Delivery) -> GuardedCommand {
     done
 }
 
-async fn phase(s: &Setup, name: &str) {
+pub(super) async fn phase(s: &Setup, name: &str) {
     let output = script(s, name, None).await;
     assert!(output.status.success(), "{name}");
 }
@@ -117,6 +152,9 @@ async fn scripted_client(phase: String) {
     let cut = api.recover_case(&id).await.unwrap();
     let row = &cut["bindings"][0];
     let case: Case = serde_json::from_value(cut["case"].clone()).unwrap();
+    if let Some(action) = phase.strip_prefix("continuation-") {
+        return continuation::client_phase(&base, &case, row, action).await;
+    }
     match phase.as_str() {
         "produce" => {
             let start = &row["binding"]["body"]["child"];
