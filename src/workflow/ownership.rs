@@ -145,7 +145,7 @@ pub(crate) fn example(name: &str, case: &Value, pin: &Value) -> (Value, Value) {
         },
     )
 }
-fn run(v: &Value) -> Result<String> {
+pub(super) fn run(v: &Value) -> Result<String> {
     let key = string(v)?;
     flag(Uuid::parse_str(key).is_ok_and(|id| !id.is_nil() && id.to_string() == key))?;
     Ok(run_id(key))

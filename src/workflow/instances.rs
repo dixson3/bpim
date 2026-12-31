@@ -116,6 +116,15 @@ impl Work<'_> {
         string(&binding["selector"])
     }
     pub(super) fn invoke(&mut self, args: &Value, managed: bool) -> Result<Value> {
+        self.invoke_with_parent(args, managed, None)
+    }
+
+    pub(super) fn invoke_with_parent(
+        &mut self,
+        args: &Value,
+        managed: bool,
+        origin_link: Option<&Value>,
+    ) -> Result<Value> {
         let definition = &args["definition"];
         let plan = &args["plan"];
         let target = &args["target"];
@@ -234,6 +243,9 @@ impl Work<'_> {
                 .push(reference);
         }
         let mut dispatch = json!({"invocation":invocation_id,"definition":definition,"target":target,"run":run_id,"template":template});
+        if let Some(origin) = origin_link {
+            dispatch["parent_link"] = origin.clone();
+        }
         if managed {
             let approved = self.pinned(plan, "plan")?;
             dispatch["owner"] = json!(self.session.principal);
@@ -254,7 +266,12 @@ impl Work<'_> {
                         .ok_or(Error::Invalid)?
                 );
             }
-            if let Some(gate) = args.get("_guard") {
+            if let Some(link) = origin_link {
+                dispatch["subject"] = link["owner"]["id"].clone();
+                dispatch["hook"] = link["hook"].clone();
+                dispatch["cycle"] = link["cycle"].clone();
+                dispatch["consumer_subject"] = link["subject"].clone();
+            } else if let Some(gate) = args.get("_guard") {
                 dispatch["guard"] = gate.clone();
                 dispatch["subject"] = gate["owner"].clone();
                 dispatch["hook"] = gate["hook"].clone();

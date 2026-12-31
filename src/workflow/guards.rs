@@ -4,6 +4,7 @@ use super::*;
 
 pub(crate) const WRITES: &[&str] = &[
     "publish-definition",
+    "start-child",
     "invoke-definition",
     "enable-guard",
     "seal-guard",
@@ -45,6 +46,9 @@ pub(crate) fn description(name: &str) -> Value {
         return decisions::describe(name);
     }
     let target = match name {
+        "start-child" => {
+            return json!({"role":"assigned parent worker","subject":"scope, parent invocation, owner occurrence, hook, selected plan and cycle","expected":"active plan, occurrence and acquisition heads","receipt":"original actor and key only, same edition and input digest, no lease extension"});
+        }
         "enroll" => "owner-observed heads and sorted workers, once",
         "grant-worker" => "named worker must be unassigned",
         "put-revision" => "input.id: exact head revision or explicit null for absence",
@@ -116,6 +120,9 @@ impl GuardedCommand {
     pub(crate) fn normalize(&self, name: &str) -> Result<Value> {
         flag(self.case.generation > 0 && WRITES.contains(&name))?;
         commands::clean(&self.expected)?;
+        if name == "start-child" {
+            return children::normalize(self);
+        }
         if generations::WRITES.contains(&name) {
             return generations::normalize(name, self);
         }
@@ -219,6 +226,7 @@ impl Work<'_> {
         )?;
         if !self.owner
             && !generations::HUMAN.contains(&operation)
+            && operation != "start-child"
             && !ownership::OPS.contains(&operation)
             && operation != "submission-context"
             && !matches!(operation, "complete" | "decide-plan")
@@ -389,7 +397,9 @@ impl Session {
         // Authorization uses pinned subjects, before receipt recovery and before any mutable head comparison.
         work.bind_case(case, name)?;
         let mut args = command.normalize(name)?;
-        if generations::WRITES.contains(&name) {
+        if name == "start-child" {
+            work.authorize_child(&args)?;
+        } else if generations::WRITES.contains(&name) {
             work.generation_role(name, &args)?;
         } else if decisions::WRITES.contains(&name) {
             work.decision_access(name, &args)?;
@@ -449,6 +459,8 @@ impl Session {
             work.owner_guard(name, &args)?
         } else if name == "publish-definition" {
             work.publish(&args, true)?
+        } else if name == "start-child" {
+            work.start_child(&args)?
         } else if name == "invoke-definition" {
             require(work.active().is_some(), "plan-not-active")?;
             work.invoke(&args, true)?
@@ -472,6 +484,9 @@ impl Session {
             value,
         };
         let mut binding = identity.clone();
+        if name == "start-child" {
+            work.link_child_receipt(&reply)?;
+        }
         binding["identity"] = identity;
         binding["call"] = json!(reply.call_id);
         binding["transaction"] = json!(reply.transaction);

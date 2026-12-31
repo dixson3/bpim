@@ -48,6 +48,9 @@ pub(crate) const MEMBERS: &[&str] = &[
     "case-evidence",
     "owner-status",
     "process-checkpoint",
+    "start-child",
+    "case-recovery",
+    "recover-start",
     "definition-profile",
     "validate-definition",
     "publish-definition",
@@ -147,6 +150,13 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
             args = json!({"case":case,"owner":text});
             json!({"type":"object"})
         }
+        "case-recovery" | "recover-start" => {
+            args = json!({"case":case});
+            record(
+                json!({"case":case,"store":{"type":"string"},"at":{"type":"string"},"generation":{"type":"integer","minimum":1},"cursor":{"type":"integer","minimum":0},"bindings":{"type":"array","items":{"type":"object"}}}),
+                &["case", "cursor", "bindings", "store", "generation", "at"],
+            )
+        }
         "process-checkpoint" => {
             args = json!({"case":case});
             record(
@@ -203,6 +213,9 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                 "publish-definition" => {
                     json!({"name":text,"source_id":text,"format":text,"source":text})
                 }
+                "start-child" => {
+                    json!({"parent":pin,"occurrence":pin,"attempt":pin,"run":pin,"head":pin,"plan":pin,"definition":pin,"token":text,"hook":text,"subject":text,"cycle":{"type":"integer","minimum":1},"bindings":{"type":"object","additionalProperties":text},"input_digest":{"type":"string","pattern":"^[0-9a-f]{64}$"}})
+                }
                 "invoke-definition" => {
                     json!({"definition":pin,"plan":pin,"target":{"enum":["process","issue-graph"]},"bindings":{"type":"object","additionalProperties":text}})
                 }
@@ -231,6 +244,10 @@ pub(crate) fn schema(name: &str) -> (Value, Value, Value) {
                 "enroll" => {
                     json!({"type":"object","required":["managed"],"properties":{"managed":{"const":true}}})
                 }
+                "start-child" => record(
+                    json!({"binding":pin,"child":pin,"invocation":pin,"steps":{"type":"object"}}),
+                    &["binding", "child", "invocation", "steps"],
+                ),
                 "invoke-definition" => record(
                     json!({"invocation":pin,"target":text,"template":{"type":["object","null"]},"run":{"type":["object","null"]},"steps":{"type":"object"}}),
                     &["invocation", "target", "template", "run", "steps"],
@@ -295,6 +312,14 @@ fn example(name: &str) -> Value {
         "guard-state" => (
             json!({"case":case}),
             json!({"heads":{"casefile":pin["rev"]},"workers":[]}),
+        ),
+        "start-child" => (
+            json!({"case":case,"expected":{ "workflow/active-plan":pin["rev"],"task":pin["rev"],"workflow/ownership/task":pin["rev"]},"input":{"parent":pin,"occurrence":{"id":"task","rev":pin["rev"]},"attempt":pin,"run":{"id":"workflow/run/00000000-0000-4000-8000-000000000003","rev":pin["rev"]},"head":{"id":"workflow/ownership/task","rev":pin["rev"]},"plan":pin,"definition":pin,"token":"A".repeat(43),"hook":"implementation","subject":"0".repeat(64),"cycle":1,"bindings":{"subject":"0".repeat(64)},"input_digest":"52b88fc0482e790e072b0a73f213102bc72d23d594afc104216392b056096627"}}),
+            json!({"binding":pin,"child":pin,"invocation":pin,"steps":{}}),
+        ),
+        "case-recovery" | "recover-start" => (
+            json!({"case":case}),
+            json!({"case":case,"store":case["address"],"generation":1,"at":"2026-01-01T00:00:00Z","cursor":1,"bindings":[]}),
         ),
         "process-checkpoint" => (
             json!({"case":case}),
@@ -456,6 +481,9 @@ pub(crate) fn catalog_body() -> Value {
                 op if generations::WRITES.contains(&op)=>(if generations::HUMAN.contains(&op){"answering human"}else{"owner"},"active case, exact subject and plan","generations"),
                 "evidence-authority"|"case-evidence"=>("owner","exact generation under locked journal cut","generations"),
                 "owner-status"=>("owner or named human","observed generation","generations"),
+                "case-recovery"=>("owner or participating worker","exact case generation","bindings"),
+                "start-child"=>("parent worker","active generation, exact head, edition and plan","bindings"),
+                "recover-start"=>("original worker","private receipt under original acquisition identity","bindings"),
                 "process-checkpoint"=>("owner","exact case generation","definitions"),
                 "definition-profile"|"validate-definition"|"process-result"=>("visible case","exact case generation","definitions"),
                 "publish-definition"|"invoke-definition"=>("owner","active or private replay","definitions"),
@@ -589,6 +617,11 @@ async fn dispatch(actor: &Session, name: &str, args: &Value, key: &str) -> Resul
                     &decode(&args["case"])?,
                     args["owner"].as_str().ok_or(Error::Invalid)?,
                 )
+                .await?
+        }
+        "case-recovery" | "recover-start" => {
+            actor
+                .child_cut(&decode(&args["case"])?, name == "recover-start")
                 .await?
         }
         "process-checkpoint" => actor.process_checkpoint(&decode(&args["case"])?).await?,

@@ -6,7 +6,7 @@ WITH restricted AS (
  SELECT oid,relname,relowner FROM pg_class
  WHERE relnamespace='bpim'::regnamespace AND relkind IN ('r','p','v','f','m')
 )
-SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[10]
+SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[11]
  AND (SELECT jsonb_object_agg(relname,fields) FROM (
    SELECT t.relname,string_agg(a.attname || ':' || a.atttypid::regtype::text,',' ORDER BY a.attnum) AS fields
    FROM relations t JOIN pg_attribute a ON a.attrelid=t.oid

@@ -163,6 +163,8 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         sqlx::query_scalar(include_str!("verify_v8.sql"))
     } else if version == 9 {
         sqlx::query_scalar(include_str!("verify_v9.sql"))
+    } else if version == 10 {
+        sqlx::query_scalar(include_str!("verify_v10.sql"))
     } else {
         sqlx::query_scalar(include_str!("verify.sql"))
     }
@@ -200,6 +202,15 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
             .step_by(2)
             .enumerate()
         {
+            if version >= 11 && position == 1 {
+                statement = statement.bind(
+                    include_str!("bindings.sql")
+                        .split("$$")
+                        .nth(3)
+                        .ok_or(Error::Installation)?,
+                );
+                continue;
+            }
             if version >= 5 && position == 6 {
                 continue;
             }
@@ -216,6 +227,8 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         statement = statement.bind(bodies.next().ok_or(Error::Installation)?);
         let function = if version == 6 {
             bodies.next()
+        } else if version == 11 {
+            include_str!("bindings.sql").split("$$").nth(1)
         } else if version == 10 {
             include_str!("generations.sql").split("$$").nth(1)
         } else if version == 9 {
@@ -339,7 +352,16 @@ pub async fn install(url: &str) -> Result<()> {
             .execute(&mut *tx)
             .await?;
     }
-    verify_schema(&mut tx, 10).await?;
+    if matches!(version, 1..=10) {
+        verify_schema(&mut tx, 10).await?;
+        if version == 10 {
+            wire_data::verify_ten(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("bindings.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    verify_schema(&mut tx, 11).await?;
     if !sqlx::query_scalar::<_, bool>("SELECT to_regnamespace('bpim_wire') IS NOT NULL")
         .fetch_one(&mut *tx)
         .await?
@@ -477,7 +499,7 @@ impl Provider {
         {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
-            verify_schema(&mut db, 10).await?;
+            verify_schema(&mut db, 11).await?;
             wire_data::verify(&mut db, Some(&origin)).await?;
             provenance =
                 archive::restore::reopen(&mut db, &origin, &credentials, &config.humans).await?;

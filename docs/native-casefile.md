@@ -81,6 +81,24 @@ The native `bpim.workflow-definitions/1` and mounted `bpim.mounted-process/1` pr
 
 Native generation accompanies every workflow payload. Export, status and verify take the operation name as their native key. Ordinary allocation keys, principal-scoped provisioning keys, case command keys, lease tokens and restore receipts occupy distinct domains. Keep the original command, generation, principal and key together on retries. An occurrence revision selects the work, an attempt ID names a lease and the token proves possession. A state transition does not rewrite a historical resource revision. The native definition profile supplies profile, formats, targets, scope and operations. Publishing and invoking check that profile first. The storage profile covers the cut, blob and restore rows. The registry and reads profiles can operate before storage is attached.
 
+## Protected child starts and recovery (A2, A3, A4, A6)
+
+bpim.casefile 1.0.0 advertises three additional members at Core 0.2.3. Clients check the entire catalog and signatures on discovery. Install schema 11 before opening traffic. The installer checks the previous receipt and commit functions before changing them in the same transaction. A v10 store requires upgrade. Restart verifies the new function bodies and runtime grants.
+
+| Member | Authority | Result |
+| --- | --- | --- |
+| `start-child` | Current nonhuman worker holding the parent occurrence | Binding, process, invocation and step pins in a guarded receipt |
+| `case-recovery` | Case owner or participating worker | All owner-visible or caller-owned bindings at a locked journal cursor |
+| `recover-start` | Original enrolled worker | Caller-scoped recovery with private start and claim receipts in the same generation |
+
+The plan author pins both editions and approves a named entry under `body.child_hooks`. It specifies the parent edition, exact step, child edition, selector, definition digest, subject digest and cycle. The calling worker supplies the observed active-plan, occurrence and acquisition head revisions, the parent invocation, occurrence, run, attempt, plan and definition pins, and the acquisition proof. The subject also appears in `bindings`. Compute the input digest over the serialized ordered bindings object using SHA-256 and lowercase hex. The fixture shows the complete guarded request. [Public client example](../tests/support/delivery.rs)
+
+`invoke-definition` continues to allow separate runs under different keys. For `start-child`, the case, pinned parent invocation, owner occurrence, hook, plan and cycle identify a single allocation. The provider checks the acquisition at the database clock, commits the binding, child, caller links and receipt together, and rejects a second key for that allocation. A different parent invocation may use the same editions and subject. An input change under a committed key conflicts. Invalid pins, a stale head, expired authority or a conflicting reservation leave the cut intact.
+
+After losing a reply, create a new authenticated client, discover the package and call `recover_case(&id)`. Each row links the approved plan, pending proposals, historical pins, ownership and evidence to one child invocation. Read the current deadline and effective status at the returned database time. The original attempt, current holder, child result and delivery state have independent lifetimes.
+
+The original worker can call `recover_starts(&id)`, select the binding by its exact parent and hook, then pass that row to `replay_child_start`. This resends the accepted key, command and expectations and checks the call and transaction IDs. On expiry, the receipt still identifies the child. A new allocation requires a live acquisition. Treat the private response as a credential. Public recovery omits the private input, operation key and acquisition token. Missing or unauthorized reads return a declared failure. [Recovery and race cases](../tests/support/delivery.rs)
+
 ## Execution ownership
 
 The [ownership protocol](native-ownership.md) adds authorize-run, revoke-run, claim, heartbeat, release, handoff, redeem, cancel-handoff, expire and the read-only submission-context check. The owner names the worker and submitter. Claim pins the run and observed heads in addition to the exact native ready reference. Proof-bearing commands pin the attempt and occurrence. Handoff replaces the active lease with a named reservation and requires redemption for a fresh proof. Native submission authority remains limited to the original lease holder.

@@ -477,6 +477,101 @@ impl CasefileClient<'_> {
         check(!items.is_empty() && items.iter().all(|r| r.id.id == id && !r.id.rev.is_nil()))?;
         Ok(items)
     }
+    /// Start one authorized child as the holder of a live managed acquisition.
+    pub async fn start_child(&self, key: &str, command: &GuardedCommand) -> Result<CommittedCall> {
+        self.guarded("start-child", key, command).await
+    }
+
+    /// Obtain a committed cut without supplying an address, run ID or key.
+    /// Each record names its binding. The order has no selection semantics.
+    pub async fn recover_case(&self, id: &CaseId) -> Result<Value> {
+        self.recovery_cut(id, false).await
+    }
+
+    /// Private replay material for starts by this principal only. Treat this
+    /// response like a claim. It contains a capability and cannot renew it.
+    pub async fn recover_starts(&self, id: &CaseId) -> Result<Value> {
+        self.recovery_cut(id, true).await
+    }
+
+    async fn recovery_cut(&self, id: &CaseId, private: bool) -> Result<Value> {
+        let case = self.open(id).await?;
+        let name = if private {
+            "recover-start"
+        } else {
+            "case-recovery"
+        };
+        let cut: Value = self.invoke(name, json!({"case":case}), None).await?;
+        check(
+            cut["case"] == json!(case)
+                && cut["store"] == case.address
+                && cut["generation"] == case.generation
+                && cut["cursor"].as_i64().is_some_and(|n| n >= 0),
+        )?;
+        let mut known = std::collections::BTreeSet::new();
+        for item in cut["bindings"].as_array().ok_or(Error::Installation)? {
+            let saved = &item["binding"]["body"];
+            let parent = &saved["parent"];
+            let child = &item["invocation"]["body"];
+            check(
+                item["binding"]["type"] == "bpim/child-start"
+                    && known.insert(parent["id"].as_str().ok_or(Error::Installation)?)
+                    && parent["id"] == item["binding"]["id"]["id"]
+                    && item["parent"]["id"] == parent["parent"]
+                    && item["owner"]["id"]["id"] == parent["owner"]["id"]
+                    && item["definition"]["id"] == saved["definition"]
+                    && child["parent_link"] == *parent
+                    && child["definition"] == saved["definition"]
+                    && child["run"] == saved["child"]["run"]
+                    && item["run"]["id"]["id"] == child["run"]["id"]
+                    && item["invocation"]["id"] == saved["child"]["invocation"]
+                    && item["plan"]["id"] == parent["plan"]
+                    && item["definition"]["body"]["digest"] == saved["digest"]
+                    && item["ownership"]["original"]["id"] == parent["attempt"]
+                    && item["subject"] == parent["subject"]
+                    && (item.get("private").is_some()
+                        == (private && saved["generation"] == case.generation))
+                    && (item.get("replay_case").is_some() == item.get("private").is_some()),
+            )?;
+        }
+        Ok(cut)
+    }
+    pub async fn replay_child_start(&self, row: &Value) -> Result<CommittedCall> {
+        let data = &row["private"];
+        let binding = &row["binding"];
+        let saved = &binding["body"];
+        let input = &data["input"];
+        check(
+            data["value"]["binding"] == binding["id"]
+                && data["value"]["invocation"] == saved["child"]["invocation"]
+                && data["value"]["child"] == saved["child"]["run"]
+                && data["receipt"]["callId"] == saved["receipt"]["callId"]
+                && data["receipt"]["transaction"] == saved["receipt"]["transaction"]
+                && row["replay_case"]["generation"] == saved["generation"]
+                && input["parent"] == saved["parent"]["parent"]
+                && input["occurrence"] == saved["parent"]["owner"]
+                && input["hook"] == saved["parent"]["hook"]
+                && input["cycle"] == saved["parent"]["cycle"]
+                && input["subject"] == saved["parent"]["subject"]
+                && input["plan"] == saved["parent"]["plan"]
+                && input["attempt"] == saved["parent"]["attempt"]
+                && input["definition"] == saved["definition"]
+                && input["head"] == saved["head"]
+                && input["run"] == saved["run"],
+        )?;
+        let command: GuardedCommand = read(
+            json!({"case":row["replay_case"],"expected":data["expected"],"input":data["input"]}),
+        )?;
+        let result = self
+            .start_child(data["key"].as_str().ok_or(Error::Invalid)?, &command)
+            .await?;
+        check(
+            result.value == data["value"]
+                && json!(result.call_id) == data["receipt"]["callId"]
+                && json!(result.transaction) == data["receipt"]["transaction"],
+        )?;
+        Ok(result)
+    }
     pub async fn guarded(
         &self,
         name: &str,
@@ -485,7 +580,14 @@ impl CasefileClient<'_> {
     ) -> Result<CommittedCall> {
         self.verify_case(&request.case)?;
         let normalized = request.normalize(name)?;
-        if name == "publish-definition" {
+        if name == "start-child" {
+            self.process_support(
+                &request.case,
+                crate::definitions::portable::FORMAT,
+                Some("process"),
+            )
+            .await?;
+        } else if name == "publish-definition" {
             check(normalized["format"] != crate::definitions::portable::PLAN)?;
             self.process_support(
                 &request.case,
