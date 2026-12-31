@@ -1,6 +1,6 @@
 # Core 0.2.3 HTTP qualification harness
 
-Use [the installed qualification procedure](QUALIFICATION.md) and `scripts/check --qualification` for the [two-run candidate review](results/issue-6/REASSESSMENT.md). The release claim is withheld. This guide covers development diagnostics and the historical red baseline.
+Use [the installed qualification procedure](QUALIFICATION.md) and `scripts/check --qualification` for the [installed release review](results/issue-6/RELEASE.md). The release claim is withheld. This guide covers development diagnostics and the historical red baseline.
 
 ## Run from the repository root
 
