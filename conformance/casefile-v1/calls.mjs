@@ -148,6 +148,25 @@ export function validateCalls(facts, mode) {
     assert(count(source, name)?.conflicts > 0, name);
   }
   assert.equal(count(destination, "activate")?.accepted, 2);
+  // The installed Rust driver and the raw probe each exercise the same stale
+  // destination. A count from a different guard or role cannot satisfy this.
+  for (const [name, code] of [
+    ["status", "archive-integrity"],
+    ["activate", "restore-integrity"],
+  ]) {
+    const observed = count(destination, name)?.observed ?? [];
+    assert(
+      observed.some(
+        (x) =>
+          x.code === code &&
+          x.status === 409 &&
+          x.effect === "guard" &&
+          x.slot === "owner" &&
+          x.count >= 2,
+      ),
+      name,
+    );
+  }
   assert.equal(count(retired, "retire")?.accepted, 2);
   assert(count(destination, "restore-status")?.accepted > 0);
   assert(count(retired, "restore-status")?.accepted >= 2);

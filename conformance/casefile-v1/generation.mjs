@@ -131,11 +131,11 @@ function shape(operation) {
     operation,
   );
 }
-// Retain an exact, operation-specific mismatch as a blocker. It is not a
-// declaration and must never extend the advertised set of refusal codes.
+// The independent declaration must cover every typed wire refusal.
 export function verifiedCode(name, code) {
   return (
-    pins.refusals.includes(code) || (!shape(name) && code === expected(name))
+    pins.operations.some((op) => op.name === name) &&
+    pins.refusals.includes(code)
   );
 }
 

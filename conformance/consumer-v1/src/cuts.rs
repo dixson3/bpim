@@ -53,6 +53,27 @@ impl Live {
                     && live.state == "active",
                 "activation_readback",
             )?;
+            // Use the installed Rust decoder as well as the independent HTTP
+            // probes. A schema rejection or a generic transport error is a failure.
+            check(
+                matches!(
+                    api.archive_status(&opened, 1).await,
+                    Err(bpim::Error::Guard("archive-integrity"))
+                ),
+                "archive_guard_shape",
+            )?;
+            // A different key with the old, valid proof is a replay conflict.
+            // Change just the cut so the request exercises the integrity guard.
+            let mut changed = report.clone();
+            let cut = report["cut"].as_i64().ok_or("restore_cut")?;
+            changed["cut"] = json!(cut.checked_add(1).ok_or("restore_cut")?);
+            check(
+                matches!(
+                    api.activate(&opened, "previous-generation", &changed).await,
+                    Err(bpim::Error::Guard("restore-integrity"))
+                ),
+                "restore_guard_shape",
+            )?;
             check(
                 api.history(&live, "retained-note")
                     .await

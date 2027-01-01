@@ -248,6 +248,17 @@ async fn decode_reply(response: reqwest::Response, output_schema: &Value) -> Res
             Some("stale-head") => Error::Guard("stale-head"),
             Some("enrollment-required") => Error::Guard("enrollment-required"),
             Some("case-immutable") => Error::Guard("case-immutable"),
+            Some("decision-required") => Error::Guard("decision-required"),
+            Some("dependency-cycle") => Error::Guard("dependency-cycle"),
+            Some("duplicate-dependency") => Error::Guard("duplicate-dependency"),
+            Some("formula-not-authorized") => Error::Guard("formula-not-authorized"),
+            Some("guard-required") => Error::Guard("guard-required"),
+            Some("managed-required") => Error::Guard("managed-required"),
+            Some("resource-conflict") => Error::Guard("resource-conflict"),
+            Some("stale-plan") => Error::Guard("stale-plan"),
+            Some("unknown-head") => Error::Guard("unknown-head"),
+            Some("archive-integrity") => Error::Guard("archive-integrity"),
+            Some("restore-integrity") => Error::Guard("restore-integrity"),
             _ => Error::Installation,
         });
     }

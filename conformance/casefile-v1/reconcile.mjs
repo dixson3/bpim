@@ -115,7 +115,7 @@ function inventory() {
   );
   assert(native.includes("specs/casefile-v1.md#members"));
   for (const error of pins.refusals) assert(review.includes("`" + error + "`"));
-  assert.equal(pins.refusals.length, 42);
+  assert.equal(pins.refusals.length, 44);
   for (const [
     name,
     req,

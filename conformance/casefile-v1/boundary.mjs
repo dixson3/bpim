@@ -85,8 +85,23 @@ export function boundaries() {
   const spellings = JSON.parse(
     text("src/casefile.rs").split('"code":{"enum":')[1].split("}")[0],
   );
-  assert.equal(spellings.length, 43);
+  assert.equal(spellings.length, 44);
   assert.deepEqual([...new Set(spellings)].sort(), pins.refusals);
+  // Static drift check only. The installed driver separately decodes the
+  // archive and restore guard envelopes from real destination dispatches.
+  const decoder = text("src/casefile_client.rs").split(
+    'return Err(match outcome["error"]["code"].as_str() {',
+  )[1];
+  assert(decoder);
+  const branches = decoder.split("_ => Error::Installation,")[0];
+  for (const code of pins.refusals) {
+    const arm =
+      code === "request-conflict"
+        ? "Error::Conflict"
+        : `Error::Guard("${code}")`;
+    const pattern = `Some("${code}") => ${arm},`;
+    assert.equal(branches.split(pattern).length, 2, code);
+  }
   const section = review.split("## Error lookup")[1].split("\n## ")[0];
   const tableCodes = [...section.matchAll(/`([a-z-]+)`/g)].map((m) => m[1]);
   assert.deepEqual(
