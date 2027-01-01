@@ -14,6 +14,29 @@ unset CASEFILE_PUBLIC_MEMBERS BPIM_CASEFILE_RECEIPTS NODE_OPTIONS NODE_PATH CYCL
 # Tests get their own stores. Keep the unstructured process streams local.
 bash "$here/restart" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/live" 2>&1
 bash "$here/cut" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/transfer" 2>&1
+compare(){
+  local exact rc
+  set -- "$out" compare "$1"
+  # Explicitly pass the original opt-in root on every check, including failure.
+  exact=$3
+  check(){ "$driver" --verify-inputs "$exact" > /dev/null 2>&1; }
+  check
+  printf "verified\n" >>"$out/exact-inventories"
+  rc=0
+  STORY_SUITE=local bash "$samples/run-live" "$prefix" "$driver" "$exact" "$out" >"$out/draft" 2>&1 || rc=$?
+  check
+  printf "verified\n" >>"$out/exact-inventories"
+  ((rc==0)) || exit "$rc"
+  rc=0
+  CYCLE_INPUTS="$exact" STORY_SUITE=cycles bash "$samples/run-live" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/paired" 2>&1 || rc=$?
+  check
+  printf "verified\n" >>"$out/exact-inventories"
+  ((rc==0)) || exit "$rc"
+}
+if [[ $2 == compare ]]; then
+  compare "$3"
+  exit 0
+fi
 for suite in offline cycles recovery; do
     CASEFILE_PUBLIC_MEMBERS=1 STORY_SUITE=$suite bash "$samples/run-live" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/consumer-$suite" 2>&1
 done
@@ -33,17 +56,6 @@ for suite in "${suites[@]}"; do
     }
 done
 
-if [[ $2 == paired ]]; then
-  # Explicitly pass the original opt-in root on every check, including failure.
-  exact=$3
-  check(){ "$driver" --verify-inputs "$exact" > /dev/null 2>&1; }
-  check
-  rc=0
-  STORY_SUITE=local bash "$samples/run-live" "$prefix" "$driver" "$exact" "$out" >"$out/draft" 2>&1 || rc=$?
-  check
-  ((rc==0)) || exit "$rc"
-  rc=0
-  CYCLE_INPUTS="$exact" STORY_SUITE=cycles bash "$samples/run-live" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/paired" 2>&1 || rc=$?
-  check
-  ((rc==0)) || exit "$rc"
+if [[ $2 == paired || $2 == compare ]]; then
+  compare "$3"
 fi

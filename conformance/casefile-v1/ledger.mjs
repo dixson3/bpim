@@ -186,6 +186,30 @@ export function definitions() {
   );
 }
 
+// Bind observed functional principals to the public role inventory. Slots are
+// synthetic fixture labels. This check makes no claim about untested grants.
+const slotsByAuthority = new Map([
+  ["public", ["public"]],
+  ["authenticated principal", ["owner"]],
+  ["visible cases", ["owner", "worker"]],
+  ["visible case", ["owner", "worker"]],
+  ["visible case, exact address and generation", ["owner", "worker"]],
+  ["visible case, immutable subject", ["owner"]],
+  ["owner", ["owner"]],
+  ["source owner", ["owner"]],
+  ["owner or named human", ["owner", "reviewer"]],
+  ["recipient or owner", ["owner"]],
+  ["worker", ["worker"]],
+  ["parent worker", ["worker"]],
+  ["original worker", ["worker"]],
+  ["owner or participating worker", ["worker"]],
+  ["named worker", ["worker", "submitter"]],
+  ["assigned submitter", ["submitter"]],
+  ["named submitter", ["submitter"]],
+  ["eligible human", ["reviewer"]],
+  ["answering human", ["reviewer"]],
+]);
+
 export function ledger(sample) {
   return definitions().map((row) => {
     const name = row.operation;
@@ -201,6 +225,7 @@ export function ledger(sample) {
         };
         if (point.status === 200) {
           assert.equal(point.effect, row.effect, name);
+          assert(slotsByAuthority.get(row.actor)?.includes(point.slot), name);
           successes.push(point);
         } else refusals.push(point);
       }

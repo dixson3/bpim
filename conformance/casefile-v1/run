@@ -7,10 +7,10 @@ base="$root/conformance/casefile-v1"
 consumer="$root/conformance/consumer-v1"
 mode=${1:-}
 case "$mode:$#" in
-  public:1|paired:2|focus:1) ;;
-  *) echo 'Usage: bash conformance/casefile-v1/run focus | public | paired ABSOLUTE_AUTHORIZED_ROOT' >&2; exit 64;;
+  public:1|paired:2|compare:2|focus:1) ;;
+  *) echo 'Usage: bash conformance/casefile-v1/run focus | public | compare ABSOLUTE_AUTHORIZED_ROOT | paired ABSOLUTE_AUTHORIZED_ROOT' >&2; exit 64;;
 esac
-if [[ $mode == paired && ( $2 != /* || ! -d $2 ) ]];then exit 2; fi
+if [[ ( $mode == paired || $mode == compare ) && ( $2 != /* || ! -d $2 ) ]];then exit 2; fi
 unset BPIM_CASEFILE_RECEIPTS CASEFILE_PUBLIC_MEMBERS NODE_OPTIONS NODE_PATH
 [[ -f $base/members.json && -f Cargo.lock && -f $consumer/Cargo.lock ]]
 for tool in git node cargo podman tar flock curl sha256sum rg awk; do command -v "$tool" >/dev/null; done
@@ -56,7 +56,10 @@ clean(){
     printf '%s\n' "$summary" || rc=2
     # Local native delivery requires both verified comparisons. External
     # certification has its own verdict and cannot substitute for those facts.
-    if [[ $rc == 0 && $mode == paired ]]; then
+    if [[ $rc == 0 && $mode == compare ]]; then
+      # A scoped comparison cannot satisfy the complete release gate.
+      rc=3
+    elif [[ $rc == 0 && $mode == paired ]]; then
       node -e 'const x=JSON.parse(require("fs").readFileSync(0)); if(x.qualified!==true || x.privateInputs!=="pinned" || !x.draftComparison?.observations || x.coreCredit!==0||x.draftComparison.externalCredit!==0)process.exit(3)' <<<"$summary" || rc=$?
     fi
   fi

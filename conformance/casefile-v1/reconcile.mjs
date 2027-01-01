@@ -250,54 +250,65 @@ function publicFacts() {
       "PASS relocated recovery evidence and negative controls",
     ),
   };
-  if (mode === "paired") {
-    const paired = read(at("paired")),
-      draft = read(at("draft"));
-    assert.equal(
-      paired
-        .split("\n")
-        .filter(
-          (x) =>
-            x.startsWith("PASS aggregate diagnostic coverage") &&
-            x.endsWith("12 of 12"),
-        ).length,
-      2,
-    );
-    assert.equal(
-      paired
-        .split("\n")
-        .filter((x) => x.startsWith("PASS authenticated relocation ")).length,
-      6,
-    );
-    assert.equal(
-      paired.split("\n").filter((x) => x.startsWith("PASS live/restarted "))
-        .length,
-      6,
-    );
-    const observations = draft
-      .split("\n")
-      .filter((x) => x.startsWith("external "));
-    assert.equal(observations.length, 5);
-    assert(observations.every((x) => x.endsWith('1 [[0,"pass"],[1,"fail"]]')));
-    assert.equal(
-      draft
-        .split("\n")
-        .filter(
-          (x) => x.startsWith("work observations ") && x.endsWith(" passed"),
-        ).length,
-      2,
-    );
-    result.exact = {
-      verified: true,
-      work: true,
-      restarted: 3,
-      relocated: 3,
-      controls: 12,
-      external: { attempts: observations.length, admitted: false },
-    };
-  }
+  if (mode === "paired") result.exact = exactFacts();
   return result;
 }
+// These are the very same installed comparisons for paired and compare.
+// Each arm must complete between observations of the physical inventories.
+function exactFacts() {
+  assert.equal(read(at("exact-inventories")), "verified\n".repeat(3));
+  const paired = read(at("paired")),
+    draft = read(at("draft"));
+  assert.equal(
+    paired
+      .split("\n")
+      .filter(
+        (x) =>
+          x.startsWith("PASS aggregate diagnostic coverage") &&
+          x.endsWith("12 of 12"),
+      ).length,
+    2,
+  );
+  assert.equal(
+    paired
+      .split("\n")
+      .filter((x) => x.startsWith("PASS authenticated relocation ")).length,
+    6,
+  );
+  assert.equal(
+    paired.split("\n").filter((x) => x.startsWith("PASS live/restarted "))
+      .length,
+    6,
+  );
+  // Compare both real driver runs. A repeated variant must not displace the
+  // unselected baseline or hide a different second-arm admission decision.
+  const failed = '1 [[0,"pass"],[1,"fail"]]';
+  const admission = ["default", ...Array(4).fill("selected")].map(
+    (tag) => `external ${tag} ${failed}`,
+  );
+  for (const arm of [draft, paired]) {
+    const lines = arm.split("\n");
+    assert.deepEqual(
+      lines.filter((x) => x.startsWith("external ")).sort(),
+      admission,
+    );
+    assert.equal(
+      lines.filter(
+        (x) => x.startsWith("work observations ") && x.endsWith(" passed"),
+      ).length,
+      2,
+    );
+  }
+  return {
+    verified: true,
+    work: true,
+    restarted: 3,
+    relocated: 3,
+    controls: 12,
+    external: { attempts: admission.length, admitted: false },
+  };
+}
+
 function evaluate(x, disposition) {
   assert.equal(x.mode, mode);
   assert.equal(x.proposal.qualified, false);
@@ -486,6 +497,17 @@ function main() {
   }
   if (phase === "project") {
     const first = parse("began");
+    if (mode === "compare") {
+      const exact = exactFacts();
+      const finish = inputs();
+      assert.deepEqual(first.baseline, finish);
+      fs.writeFileSync(
+        at("window.json"),
+        JSON.stringify({ mode, ...first, finish, exact }),
+        { flag: "wx", mode: 0o600 },
+      );
+      process.exit(0);
+    }
     const series = publicFacts();
     const wire = parse("observations");
     const calls = collect(root, mode);
@@ -514,6 +536,47 @@ function main() {
   assert.ok(!fs.existsSync(at("private")));
   const sample = parse("window.json");
   sample.cleaned = !fs.existsSync(at("private"));
+  if (mode === "compare") {
+    // This lane only compares two opt-in consumers. Never union it with a
+    // portable report from a different store, source snapshot, or nonce.
+    assert.equal(sample.mode, mode);
+    assert.equal(sample.cleaned, true);
+    assert.match(sample.nonce, /^[0-9a-f-]{36}$/);
+    assert.deepEqual(sample.baseline, sample.finish);
+    assert.equal(sample.finish.source, source());
+    assert.equal(sample.finish.fixtures, fixture());
+    assert.deepEqual(sample.exact, {
+      verified: true,
+      work: true,
+      restarted: 3,
+      relocated: 3,
+      controls: 12,
+      external: { attempts: 5, admitted: false },
+    });
+    const report = {
+      format: 1,
+      selection: mode,
+      scope: "casefile-v1-comparison",
+      cleaned: true,
+      qualified: false,
+      disposition: "hold",
+      coreCredit: 0,
+      draftComparison: {
+        externalCredit: 0,
+        status: "not admitted",
+        executedAfterAdmission: false,
+      },
+      privateInputs: "pinned",
+      inventoryCheckpoints: 3,
+      observations: sample.exact,
+      identity: hash(JSON.stringify(sample.finish)),
+    };
+    fs.writeFileSync(at("report.json"), JSON.stringify(report), {
+      flag: "wx",
+      mode: 0o600,
+    });
+    process.exit(0);
+  }
   const faults = controls(sample);
   assert.equal(sample.cleaned, true);
   const coverage = initiatives.filter(([name]) =>

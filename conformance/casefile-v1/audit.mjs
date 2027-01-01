@@ -174,8 +174,84 @@ export function audit(item) {
   };
 }
 
+// A scoped comparison cannot supply a native verdict. Validate the public
+// shape independently, including the absence of extra private fields.
+function auditComparison(report) {
+  const expected = {
+    format: 1,
+    selection: "compare",
+    scope: "casefile-v1-comparison",
+    cleaned: true,
+    qualified: false,
+    disposition: "hold",
+    coreCredit: 0,
+    draftComparison: {
+      externalCredit: 0,
+      status: "not admitted",
+      executedAfterAdmission: false,
+    },
+    privateInputs: "pinned",
+    inventoryCheckpoints: 3,
+    observations: {
+      verified: true,
+      work: true,
+      restarted: 3,
+      relocated: 3,
+      controls: 12,
+      external: { attempts: 5, admitted: false },
+    },
+    identity: report.identity,
+  };
+  assert.match(report.identity, /^[a-f0-9]{64}$/);
+  assert.deepEqual(report, expected);
+  return {
+    selection: report.selection,
+    inventoryCheckpoints: report.inventoryCheckpoints,
+    privateInputs: report.privateInputs,
+    externalAttempts: report.observations.external.attempts,
+    externalAdmitted: false,
+    qualified: false,
+    disposition: "hold",
+  };
+}
+
+// Exercise role binding on real dispatch records before any report-level
+// copy checks. Keep the numbers for report corruptions separate.
+export function exerciseActors(base) {
+  const calls = recover(base.links, base.selection);
+  const input = { calls, support: base.signals };
+  const rows = ledger(input);
+  for (const row of rows) {
+    const first = row.positive.settlements[0];
+    assert(first, row.operation);
+    const member = calls[first.suite][first.installation - 1].find(
+      (x) => x.name === row.operation,
+    );
+    const hit = member.observed.find(
+      (x) =>
+        x.status === 200 && x.slot === first.slot && x.effect === first.effect,
+    );
+    assert(hit, row.operation);
+    const slot = hit.slot;
+    try {
+      hit.slot =
+        row.actor === "owner or named human" || slot === "reviewer"
+          ? "worker"
+          : "reviewer";
+      assert.throws(() => ledger(input), {
+        code: "ERR_ASSERTION",
+        message: row.operation,
+      });
+    } finally {
+      hit.slot = slot;
+    }
+  }
+  return rows.length;
+}
+
 export function challenge(base) {
   audit(base);
+  assert.equal(exerciseActors(base), 65);
   let refused = 0;
   function reject(change) {
     const report = structuredClone(base);
@@ -254,12 +330,16 @@ if (
 ) {
   try {
     const report = JSON.parse(readFileSync(0, "utf8"));
-    const card = {
-      ...audit(report),
-      inconsistentCopiesRefused: challenge(report),
-    };
-    if (report.audit) assert.deepEqual(report.audit, card);
-    console.log(JSON.stringify(card));
+    if (report.selection === "compare") {
+      console.log(JSON.stringify(auditComparison(report)));
+    } else {
+      const card = {
+        ...audit(report),
+        inconsistentCopiesRefused: challenge(report),
+      };
+      if (report.audit) assert.deepEqual(report.audit, card);
+      console.log(JSON.stringify(card));
+    }
   } catch (error) {
     console.error(
       "Inconsistent projection",

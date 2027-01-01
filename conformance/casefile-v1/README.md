@@ -13,6 +13,16 @@ Both `focus` and `public` exercise offline work, live and relocated decision pat
 
 ## Optional comparison
 
+Use `compare` for the two authorized local comparisons alone. The argument is required. The public and focus commands do not read that location. The same physical and tool prerequisites below apply to both comparison modes.
+
+```bash
+bash conformance/casefile-v1/run compare "$CONTRACT_INPUTS" >"$scratch/comparison.json"
+```
+
+Use a private scratch directory for redirected output. The comparison installs the same locked package and consumer as the other modes. It runs the local scenarios, then the live and relocated cycle scenarios. It verifies the original root and both inventories before, between and after the invocations, including a failed invocation. A missing or changed input or failed native assertion stops projection. The comparison expects integrity followed by draft admission refusal for all five selections. A changed admission verdict requires a fresh compatibility review. Downstream draft cases remain unexecuted on refusal.
+
+The current scoped result is one redacted JSON object after cleanup and exit 3 for the hold. Exit 3 with the complete record reports a held comparison. A startup, observation or cleanup failure has no usable record. Check the exit code before passing the object to the audit command below. The scoped report records all three inventory checkpoints, zero Core and upstream credit and no native verdict. The auditor checks its exact shape and credit boundaries. It cannot establish provenance from a saved document. Use `paired` for the complete installation with both local arms in a single gate. A separate comparison cannot supply the private half of another report.
+
 Only an authorized operator with both approved inventories and the pinned runtime may use the following form. Follow the [separate input procedure](../consumer-v1/README.md#opt-in-local-comparison). Supply the canonical read-only root at the admitted location. Install the documented runtime and frozen harness prerequisites before starting. Keep its cache, any temporary output and application state outside the supplied directory. No draft path is inferred by the public runner.
 
 ```sh
@@ -52,6 +62,8 @@ A completed focus or public exercise prints one JSON object on standard output a
 Set `BPIM_CASEFILE_RECEIPTS=1` only on the synthetic public services owned by the launcher. The diagnostic stream contains the resolved static operation, final HTTP status, a closed synthetic slot and the type of reply. The server chooses the name from the compiled dispatch registry and the slot from the authenticated session. `public` is reserved for reflection. A principal outside the fixed exercise slots maps to `other`. No user-provided principal string or business argument becomes a label. A slot records which fixture called the service. The test still has to establish its effective authority on the relevant subject.
 
 For each member, `http` groups observations by suite and installation. `observed` breaks each group down by slot, settlement, refusal code and count. The first and second registry lifetimes use the same case store across a restart. A receipt means the command returned through guarded settlement with a transaction. Replaying that receipt can increment a count without committing again. Registry creation has its own settlement path. The other positive category is a read. A declared state conflict and a guard refusal both use HTTP 409. A transport rejection before settlement supplies no such marker. The five recorded readback contrasts identify the precise refusal and preserved state. The report keeps the other denials open where it lacks a matching observation.
+
+The ledger checks every positive settlement against the actor descriptions in `inventory.tsv`. The nineteen profiles describe these synthetic fixtures. For example, the assigned submitter may also be a named worker, while the parent-worker control uses the worker slot. The scoped read profiles allow worker and owner reads where exercised. During the audit the checker substitutes an ineligible role in one successful observation for every operation and rebuilds the ledger without changing the response status, effect or count. These 65 in-memory controls run separately from the altered-report count. They test attribution. They do not exercise new permissions or expand the isolation claim.
 
 The boundary projection checks the native operation mapping, seven setup or operator commands, profile declarations, 44 distinct refusal codes and the member contract rows against the reviewed documents. It keeps administrative prerequisites and unobserved behavior explicit. The public recovery command also requires two sets of targeted changed-receipt, duplicate-effect, duplicate-submission and changed-successor controls on relocated evidence. These followed the actual consumer receipt checks. The reconciliation controls separately alter copies of those observations and the proposed disposition. The title of a synthetic case serves as a per-run leakage marker. The projection must exclude it.
 
