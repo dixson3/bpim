@@ -936,7 +936,12 @@ async fn invoke(
             }
             // A profile validator can reject the supplied bindings after
             // structural decoding. Keep its private field paths off the wire.
-            Err(Error::Definition { .. }) => return Err(Error::Invalid.into()),
+            Err(Error::Definition { field, .. })
+                if name == "invoke-definition"
+                    && (field == "bindings" || field.starts_with("bindings.")) =>
+            {
+                return Err(Error::Invalid.into());
+            }
             Err(e) => return Err(e.into()),
         }
     } else {
