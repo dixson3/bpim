@@ -43,10 +43,13 @@ pub struct Delivery {
 }
 impl Delivery {
     pub async fn prepare(s: &Setup, ttl: i64) -> Self {
+        Self::with_parent(s, ttl, PARENT).await
+    }
+    async fn with_parent(s: &Setup, ttl: i64, parent: &str) -> Self {
         let c = &s.case;
         let base = stage(s, false).await;
         let owner = s.http.casefile().await.unwrap();
-        let (process, _) = edition(&owner, c, "delivery", PARENT).await;
+        let (process, _) = edition(&owner, c, "delivery", parent).await;
         let (child, checked) = edition(&owner, c, "build", CHILD).await;
         let subject = format!(
             "{:x}",
@@ -146,6 +149,34 @@ impl Delivery {
             json!({"parent":parent["invocation"],"occurrence":row,"head":head,"run":assignment.pin,"attempt":lease["attempt"],"plan":plan,"definition":self.child,"hook":"implementation","cycle":1,"subject":subject,"bindings":input,"input_digest":fingerprint(&input),"token":lease["token"]}),
         );
         (parent, request)
+    }
+}
+
+#[tokio::test]
+async fn invalid_hook_shape_allocates_nothing() {
+    let leaf = PARENT
+        .lines()
+        .filter(|l| !l.contains("(task ") || l.contains("(task implementation "))
+        .take_while(|l| !l.contains("(sequence-flow f2 implementation integrate)"))
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace(":from :cleanup", ":from :implementation")
+        + "\n      (sequence-flow f2 implementation done))))";
+    {
+        let mut s = Setup::start().await;
+        let delivery = Delivery::with_parent(&s, 240, &leaf).await;
+        let worker = s.agent.casefile().await.unwrap();
+        let before = observe(&mut s.admin, &s.case).await;
+        assert!(matches!(
+            worker.start_child("unusable", &delivery.command).await,
+            Err(Error::Guard("formula-not-authorized"))
+        ));
+        assert_eq!(before, observe(&mut s.admin, &s.case).await);
+        assert!(matches!(
+            worker.recover_starts(&s.case.id).await,
+            Err(Error::Missing)
+        ));
+        s.stop().await;
     }
 }
 

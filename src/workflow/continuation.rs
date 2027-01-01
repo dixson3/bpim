@@ -97,7 +97,7 @@ impl Work<'_> {
                 && grant["remaining"] == facts["remaining"]
                 && dispatch["consumer_subject"] == facts["parent"]["subject"]
                 && request["amendment"].is_null(),
-            "child-result-required",
+            "invalid-outcome",
         )?;
         if request["verdict"] == "passed" {
             let signed = &evidence["satisfied"];
@@ -109,7 +109,7 @@ impl Work<'_> {
                         .as_str()
                         .is_some_and(|v| !v.trim().is_empty())
                     && signed.as_object().is_some_and(|m| m.len() == 3),
-                "child-result-required",
+                "invalid-outcome",
             )?;
         }
         Ok(())
@@ -144,7 +144,7 @@ impl Work<'_> {
                 && outcome.body["submission"] != origin["submission"]
                 && outcome.body["evidence"] != origin["evidence"]
                 && outcome.body["dispatch"]["parent_link"] == *caller,
-            "child-result-required",
+            "invalid-outcome",
         )?;
         require(
             signed["release"] == *grant
@@ -153,7 +153,7 @@ impl Work<'_> {
                     .as_str()
                     .is_some_and(|report| !report.trim().is_empty())
                 && signed.as_object().is_some_and(|m| m.len() == 3),
-            "child-result-required",
+            "invalid-outcome",
         )
     }
 
@@ -191,7 +191,7 @@ impl Work<'_> {
         let proof = &record.body["submission"]["evidence"]["settlement"];
         require(
             proof["binding"] == pin(binding) && proof["output"]["value"] == accepted.body["commit"],
-            "child-result-required",
+            "invalid-outcome",
         )?;
         let prerequisite = if prior == "implementation" {
             pin(accepted)
@@ -225,7 +225,13 @@ impl Work<'_> {
         let observed = &submission["evidence"]["observation"];
         let grant = self.pinned(&a["run"], "run")?;
         let Some(intent) = grant.body.get("intent") else {
-            require(observed.is_null(), "invalid-outcome")?;
+            // A grant may predate the binding. Do not let that grant
+            // finish an effect after the obligation becomes applicable.
+            let task = self.pinned(&a["occurrence"], "occurrence")?;
+            require(
+                observed.is_null() && self.effect_intent(task, a)?.is_none(),
+                "invalid-outcome",
+            )?;
             return Ok(());
         };
         let data = json!({"intent":a["run"],"action":intent["action"],"case":self.case.id,"generation":self.case.generation,"occurrence":a["occurrence"],"attempt":a["attempt"],"subject":intent["subject"],"actor":self.session.principal,"precondition":intent["precondition"],"result":intent["expected"]});

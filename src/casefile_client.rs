@@ -664,6 +664,16 @@ impl CasefileClient<'_> {
         };
         let start = &row["binding"]["body"];
         let parent = &start["parent"];
+        let delivery = &row["delivery"];
+        let head = if delivery["settlement"].is_object() {
+            // Before renewable settlement, the initial fence was mandatory.
+            delivery
+                .get("observed_head")
+                .filter(|p| p.is_object())
+                .unwrap_or(&start["head"])
+        } else {
+            &row["ownership"]["head"]
+        };
         let dispatch = &row["owner"]["body"]["dispatch"];
         let output = &run["body"]["outputs"]["commit"];
         let step = output["producer"]["step"].as_str().ok_or(Error::Invalid)?;
@@ -682,7 +692,7 @@ impl CasefileClient<'_> {
         for pin in [
             &parent["owner"],
             &parent["attempt"],
-            &start["head"],
+            head,
             &start["run"],
             &row["delivery"]["observed_run"],
         ] {
@@ -691,7 +701,7 @@ impl CasefileClient<'_> {
         Ok(GuardedCommand {
             case,
             expected,
-            input: json!({"occurrence":parent["owner"],"attempt":parent["attempt"],"head":start["head"],"run":start["run"],"base":start["approved"],"token":token,"submission":{"commit":output["value"],"refs":[],"verdict":"passed","amendment":null,"evidence":{"settlement":proof,"result":{"producer":dispatch,"attempt":parent["attempt"],"digest":dispatch["digest"],"outputs":{"evidence":outcome["body"]["evidence"]["id"]}}}}}),
+            input: json!({"occurrence":parent["owner"],"attempt":parent["attempt"],"head":head,"run":start["run"],"base":start["approved"],"token":token,"submission":{"commit":output["value"],"refs":[],"verdict":"passed","amendment":null,"evidence":{"settlement":proof,"result":{"producer":dispatch,"attempt":parent["attempt"],"digest":dispatch["digest"],"outputs":{"evidence":outcome["body"]["evidence"]["id"]}}}}}),
         })
     }
 

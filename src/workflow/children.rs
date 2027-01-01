@@ -156,6 +156,10 @@ impl Work<'_> {
                 && edition.body["digest"] == gate["digest"],
             "formula-not-authorized",
         )?;
+        // Recovery and settlement both require one dependency edge.
+        // Reject unusable hooks before allocating the child or its receipt.
+        let active_run = self.head(string(&dispatch["run"])?, "process-run")?;
+        self.delivery_successor(active_run, string(&a["occurrence"]["id"])?)?;
         let identity = json!({"case":self.case.id,"parent":a["parent"],"owner":a["occurrence"]["id"],"hook":a["hook"],"plan":a["plan"],"cycle":a["cycle"]});
         let name = format!("workflow/child/{}", hash(&identity.to_string()));
         require(!self.heads.contains_key(&name), "resource-conflict")?;
@@ -179,7 +183,7 @@ impl Work<'_> {
         let request = &a["submission"];
         let proof = &request["evidence"]["settlement"];
         if dispatch.is_null() {
-            require(proof.is_null(), "child-binding-required")?;
+            require(proof.is_null(), "not-ready")?;
             return Ok(None);
         }
         let plan = self.pinned(&owner.body["plan"], "plan")?;
@@ -191,7 +195,7 @@ impl Work<'_> {
         let Some(binding) = self.heads.values().find(|r| {
             r.kind == "bpim/child-start" && r.body["parent"]["owner"]["id"] == owner.id.id
         }) else {
-            require(!required && proof.is_null(), "child-binding-required")?;
+            require(!required && proof.is_null(), "not-ready")?;
             return Ok(None);
         };
         let start = &binding.body;
@@ -204,7 +208,9 @@ impl Work<'_> {
                 && parent["owner"] == a["occurrence"]
                 && parent["attempt"] == a["attempt"]
                 && start["run"] == a["run"]
-                && start["head"] == a["head"]
+                // Admission already checked the live ownership head. Renewal
+                // advances its revision, but cannot substitute another attempt.
+                && start["head"]["id"] == a["head"]["id"]
                 && gate["step"] == dispatch["step"]
                 && gate["parent"] == dispatch["definition"]
                 && start["generation"] == self.case.generation
@@ -256,7 +262,7 @@ impl Work<'_> {
                 && *proof == settlement
                 && request["evidence"]["result"]["outputs"]["evidence"]
                     == outcome.body["evidence"]["id"],
-            "child-result-required",
+            "invalid-outcome",
         )?;
         require(
             !self.heads.values().any(|r| {
@@ -284,7 +290,7 @@ impl Work<'_> {
                 && producer["invocation"] == start["child"]["invocation"]["id"]
                 && producer["definition"] == start["definition"]
                 && producer["digest"] == start["digest"],
-            "child-result-required",
+            "invalid-outcome",
         )?;
         let step = &run.body["steps"][string(&producer["step"])?];
         let outcome = self.pinned(&step["outcome"], "outcome")?;
@@ -295,7 +301,7 @@ impl Work<'_> {
                 && output["digest"] == outcome.body["digest"]
                 && *producer == outcome.body["dispatch"]
                 && output["value"] == outcome.body["commit"],
-            "child-result-required",
+            "invalid-outcome",
         )?;
         Ok(outcome)
     }
@@ -311,12 +317,12 @@ impl Work<'_> {
             for reference in array(&task.body["dependencies"])? {
                 let edge = self.pinned(reference, "dependency")?;
                 if edge.body["prerequisite"] == owner {
-                    require(found.is_none(), "ambiguous-successor")?;
+                    require(found.is_none(), "formula-not-authorized")?;
                     found = Some(pin(task));
                 }
             }
         }
-        found.ok_or(Error::Guard("missing-successor"))
+        found.ok_or(Error::Guard("formula-not-authorized"))
     }
 
     fn child_view(&self, binding: &Resource) -> Result<Value> {
@@ -407,6 +413,7 @@ impl Work<'_> {
                         && audit.body["successor"]["id"] == successor["id"],
                     "stale-dispatch",
                 )?;
+                delivery["observed_head"] = audit.body["observed_head"].clone();
                 delivery["audit"] = pin(audit);
                 delivery["released"] = audit.body["successor"].clone();
             }

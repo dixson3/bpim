@@ -411,6 +411,8 @@ impl Work<'_> {
             record["settlement"] = proof.clone();
             record["successor"] = result["successor"].clone();
             record["observed_run"] = proof["parent_run"].clone();
+            // Keep the submitted fence for exact replay after the slot closes.
+            record["observed_head"] = a["head"].clone();
         }
         result["audit"] = self.write(&fresh("audit"), "audit", record);
         Ok(result)

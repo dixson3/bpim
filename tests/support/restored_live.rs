@@ -17,6 +17,23 @@ async fn inert_dispatch_and_unanswered_ballot() {
     let first = actor.guarded("claim", &key, &claim).await.unwrap();
     assert_eq!(first.value, lease);
     let old = assignment.leased(&lease, &lease["head"]);
+    // These are managed commands. Their occurrence is a pin and release
+    // returns the ended attempt, unlike native completion receipts.
+    let diagnostic = new_task(&s, &base, "renew-then-release").await;
+    let (extra, held) = acquire(&s, &diagnostic).await;
+    let mut renew = extra.leased(&held, &held["head"]);
+    renew.input["duration_seconds"] = json!(600);
+    let refreshed = actor
+        .guarded("heartbeat", "renew-archive", &renew)
+        .await
+        .unwrap();
+    assert_eq!(refreshed.value["attempt_id"], held["attempt"]["id"]);
+    let drop_cmd = extra.leased(&held, &refreshed.value["head"]);
+    let ended = actor
+        .guarded("release", "release-archive", &drop_cmd)
+        .await
+        .unwrap();
+    assert_eq!(ended.value["ended"], held["attempt"]["id"]);
     let submit = finish(&assignment, &lease, &base, "passed", Value::Null);
     let (second, original) = acquire(&s, &transfer).await;
     let assigned = Assignment::allow(&owner, &s.case, &transfer, "outsider", "worker").await;

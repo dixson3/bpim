@@ -90,7 +90,13 @@ pub(super) fn validate(history: &Value) -> Result<()> {
             } else {
                 guard(actor == *worker && args["token"] == *proof)?;
             }
-            guard(args["occurrence_id"] == snapshot["occurrence"]["id"])?;
+            // Native completion addresses an occurrence by ID. Managed
+            // renewals and releases carry the original immutable pin instead.
+            if r["operation"] != "complete" && args.get("occurrence").is_some() {
+                guard(args["occurrence"] == snapshot["occurrence"])?;
+            } else {
+                guard(args["occurrence_id"] == snapshot["occurrence"]["id"])?;
+            }
             if r["operation"] == "complete" {
                 let outcome = revision(&index, &reply["outcome"], "outcome")?;
                 let data = revision(&index, &reply["evidence"], "evidence")?;
@@ -151,7 +157,12 @@ pub(super) fn validate(history: &Value) -> Result<()> {
                     set.insert((string(&x["id"])?, string(&x["rev"])?));
                 }
             } else {
-                guard(reply["attempt_id"] == id)?;
+                let field = if r["operation"] == "release" && args.get("occurrence").is_some() {
+                    "ended"
+                } else {
+                    "attempt_id"
+                };
+                guard(reply[field] == id)?;
             }
         }
         if r["operation"] == "submit-observer" {

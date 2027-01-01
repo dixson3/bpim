@@ -439,6 +439,71 @@ async fn nonmatching_runs_are_not_evidence() {
 }
 
 #[tokio::test]
+async fn early_run_cannot_bypass_bound_integration_intent() {
+    let mut s = Setup::start().await;
+    let d = Delivery::prepare(&s, 180).await;
+    let worker = s.agent.casefile().await.unwrap();
+    let case = &s.case;
+    let owner = s.http.casefile().await.unwrap();
+    let task = &d.run["steps"]["integrate"]["occurrence"];
+    let assignment = Assignment::allow(&owner, case, task, "worker", "outsider").await;
+    let grant = owner
+        .show(case, assignment.pin["id"].as_str().unwrap(), None)
+        .await
+        .unwrap();
+    assert!(grant.body.get("intent").is_none());
+    assert!(script(&s, "start", Some(&d.command)).await.status.success());
+    phase(&s, "produce").await;
+    let caller = Client::new(&s.base, "other-key".into()).unwrap();
+    let delegate = caller.casefile().await.unwrap();
+    resolve(&s, &d).await;
+    let accepted = recover(&s.base, &case.id).await;
+    delegate
+        .guarded("complete", "settle-early-test", &accepted)
+        .await
+        .unwrap();
+    let lease = worker
+        .guarded(
+            "claim",
+            &format!("claim-{}", assignment.run),
+            &assignment.cmd(None, json!({"duration_seconds":120})),
+        )
+        .await
+        .unwrap()
+        .value;
+    let dispatch = owner
+        .show(case, task["id"].as_str().unwrap(), None)
+        .await
+        .unwrap()
+        .body["dispatch"]
+        .clone();
+    let run = owner
+        .show(case, dispatch["run"].as_str().unwrap(), None)
+        .await
+        .unwrap();
+    let mut request = finish(
+        &assignment,
+        &lease,
+        &json!({"active":dispatch["approved"]}),
+        "passed",
+        Value::Null,
+    );
+    request.expected[&run.id.id] = json!(run.id.rev);
+    let evidence = &mut request.input["submission"]["evidence"];
+    evidence["result"] = json!({"producer":dispatch,"attempt":lease["attempt"],"digest":dispatch["digest"],"outputs":{"evidence":assignment.pin["id"]}});
+    let before = raw_audit(&mut s.admin, case).await;
+    assert!(request.input["submission"]["evidence"]["observation"].is_null());
+    assert!(matches!(
+        delegate
+            .guarded("complete", "missing-intent", &request)
+            .await,
+        Err(Error::Guard("invalid-outcome"))
+    ));
+    assert_eq!(before, raw_audit(&mut s.admin, case).await);
+    s.stop().await;
+}
+
+#[tokio::test]
 async fn interrupted_success() {
     if let Ok(phase) = std::env::var("DELIVERY_PHASE") {
         return scripted_client(phase).await;
@@ -450,72 +515,93 @@ async fn interrupted_success() {
     assert!(worker.ready(&s.case).await.unwrap().ready.len() == 1);
     let caller = Client::new(&s.base, "other-key".into()).unwrap();
     let before = raw_audit(&mut s.admin, &s.case).await;
-    assert!(
+    assert!(matches!(
         caller
             .casefile()
             .await
             .unwrap()
             .guarded("complete", "skip", &generic(&s, &d))
-            .await
-            .is_err()
-    );
+            .await,
+        Err(Error::Guard("invalid-outcome"))
+    ));
     assert_eq!(before, raw_audit(&mut s.admin, &s.case).await);
     phase(&s, "produce").await;
     phase(&s, "recover").await;
     phase(&s, "recover").await;
     assert!(worker.ready(&s.case).await.unwrap().ready.is_empty());
-    let request = recover(&s.base, &s.case.id).await;
+    let stale = recover(&s.base, &s.case.id).await;
     let client = Client::new(&s.base, "other-key".into()).unwrap();
     let delegate = client.casefile().await.unwrap();
     let owner = s.http.casefile().await.unwrap();
-    assert!(
-        delegate
-            .guarded("complete", "pending", &request)
-            .await
-            .is_err()
-    );
+    assert!(matches!(
+        delegate.guarded("complete", "pending", &stale).await,
+        Err(Error::Guard("pending-proposal"))
+    ));
     resolve(&s, &d).await;
+    // The parent can renew without changing acquisition identity. The old
+    // prepared submission must fail, while the new one must survive restart.
+    let input = &d.command.input;
+    let parent = Assignment {
+        case: s.case.clone(),
+        task: input["occurrence"].clone(),
+        run: input["run"]["id"]
+            .as_str()
+            .unwrap()
+            .rsplit('/')
+            .next()
+            .unwrap()
+            .to_owned(),
+        pin: input["run"].clone(),
+    };
+    let mut heartbeat = parent.leased(input, &input["head"]);
+    heartbeat.input["duration_seconds"] = json!(300);
+    let renewed = worker
+        .guarded("heartbeat", "parent-renewal", &heartbeat)
+        .await
+        .unwrap();
+    let request = recover(&s.base, &s.case.id).await;
+    assert_eq!(request.input["head"], renewed.value["head"]);
+    assert_eq!(request.input["attempt"], stale.input["attempt"]);
     let before = raw_audit(&mut s.admin, &s.case).await;
+    assert!(matches!(
+        delegate.guarded("complete", "pre-renewal", &stale).await,
+        Err(Error::Guard("stale-head"))
+    ));
     let mut ordinary = request.clone();
     ordinary.input["submission"]["evidence"]
         .as_object_mut()
         .unwrap()
         .remove("settlement");
-    assert!(
-        delegate
-            .guarded("complete", "ordinary", &ordinary)
-            .await
-            .is_err()
-    );
+    assert!(matches!(
+        delegate.guarded("complete", "ordinary", &ordinary).await,
+        Err(Error::Guard("invalid-outcome"))
+    ));
     let native = json!({"occurrence_id":request.input["occurrence"]["id"],"attempt_id":request.input["attempt"]["id"],"token":d.command.input["token"],"submission":request.input["submission"]});
-    assert!(
+    assert!(matches!(
         s.worker
             .workflow(&s.case, "complete", "native-bypass", native)
-            .await
-            .is_err()
-    );
+            .await,
+        Err(Error::Guard("guard-required"))
+    ));
     let mut altered = request.clone();
     altered.input["submission"]["commit"] = json!("a".repeat(40));
-    assert!(
-        delegate
-            .guarded("complete", "fabricated", &altered)
-            .await
-            .is_err()
-    );
+    assert!(matches!(
+        delegate.guarded("complete", "fabricated", &altered).await,
+        Err(Error::Guard("invalid-outcome"))
+    ));
     let mut wrong = request.clone();
     wrong.input["token"] = json!("A".repeat(43));
-    assert!(
+    assert!(matches!(
         delegate
             .guarded("complete", "incorrect-proof", &wrong)
-            .await
-            .is_err()
-    );
+            .await,
+        Err(Error::Invalid)
+    ));
     for who in [&worker, &owner, &s.human.casefile().await.unwrap()] {
-        assert!(
-            who.guarded("complete", "wrong-principal", &request)
-                .await
-                .is_err()
-        );
+        assert!(matches!(
+            who.guarded("complete", "wrong-principal", &request).await,
+            Err(Error::Refused("forbidden"))
+        ));
     }
     for field in [
         "parent_run",
@@ -528,16 +614,35 @@ async fn interrupted_success() {
     ] {
         let mut altered = request.clone();
         altered.input["submission"]["evidence"]["settlement"][field] = json!("forged");
-        assert!(delegate.guarded("complete", field, &altered).await.is_err());
+        let verdict = delegate.guarded("complete", field, &altered).await;
+        if matches!(field, "subject" | "digest" | "value") {
+            assert!(
+                matches!(verdict, Err(Error::Guard("invalid-outcome"))),
+                "{field}"
+            );
+        } else {
+            assert!(matches!(verdict, Err(Error::Invalid)), "{field}");
+        }
     }
     for field in ["attempt", "submission", "digest", "producer", "value"] {
         let mut altered = request.clone();
         altered.input["submission"]["evidence"]["settlement"]["output"][field] = json!("forged");
-        assert!(delegate.guarded("complete", field, &altered).await.is_err());
+        let verdict = delegate.guarded("complete", field, &altered).await;
+        if matches!(field, "subject" | "digest" | "value") {
+            assert!(
+                matches!(verdict, Err(Error::Guard("invalid-outcome"))),
+                "{field}"
+            );
+        } else {
+            assert!(matches!(verdict, Err(Error::Invalid)), "{field}");
+        }
     }
     let mut old = request.clone();
     old.case.generation += 1;
-    assert!(delegate.guarded("complete", "prior", &old).await.is_err());
+    assert!(matches!(
+        delegate.guarded("complete", "prior", &old).await,
+        Err(Error::Guard("stale-generation"))
+    ));
     assert_eq!(before, raw_audit(&mut s.admin, &s.case).await);
     crash_gate(&mut s.admin, true).await;
     assert!(

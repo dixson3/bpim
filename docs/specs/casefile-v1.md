@@ -40,7 +40,7 @@ A minimal new intent is `{"arguments":{"title":"Check one change"},"idempotencyK
 
 ```js
 const request = {
-  arguments: { case: opened, expected: {}, input: { worker: assignedWorker } },
+  arguments: { case: opened, expected: { assigned: false }, input: { worker: assignedWorker } },
   idempotencyKey: "team-grant-1",
 };
 ```
