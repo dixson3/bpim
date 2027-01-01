@@ -59,7 +59,7 @@ async function refusalChecks(call, inputs, edition, profile) {
 
 // Expected verdicts are consulted only after all observations and invariants.
 export async function observeDeclaration(
-  { driver, inputs, scratch },
+  { driver, inputs, scratch, story },
   edition,
   probe,
 ) {
@@ -79,6 +79,7 @@ export async function observeDeclaration(
       inputs,
       edition,
       opened.profile,
+      story,
     );
     const leaf = mounts.find((m) => m.alias === "leaf");
     const before = await call("cursor");
@@ -91,16 +92,24 @@ export async function observeDeclaration(
     );
     assert.equal(refused, "not_found");
     assert.deepEqual(await call("cursor"), before);
-    assert.equal(schema.role, "agents/worker.md");
+    assert.equal(schema.role, story?.role ?? "agents/worker.md");
     assert.deepEqual(schema.provenance.nodes.do.executor, {
       kind: "agent",
       role: schema.role,
     });
-    const owner = await call("create_owner", {
-      title: "A",
-      dependent_title: "B",
-    });
-    const { run, caller, acquire } = await launch(call, owner, registry);
+    const owner = await call(
+      "create_owner",
+      story?.owner ?? {
+        title: "A",
+        dependent_title: "B",
+      },
+    );
+    const { run, caller, acquire } = await launch(
+      call,
+      owner,
+      registry,
+      story?.names,
+    );
     const lease = await acquire();
     assert.ok(lease.attempt);
     const facts = {
@@ -112,7 +121,7 @@ export async function observeDeclaration(
     };
     if (probe === accepts)
       return { ...facts, diagnostic: validateSchema(schema) };
-    const packet = {
+    const packet = story?.valid ?? {
       kind: "complete",
       outputs: { summary: "Declaration result", artifacts: ["note.txt"] },
       result: { fixture: "public" },

@@ -88,7 +88,7 @@ impl Live {
         let done = r["state"] == "completed";
         let failed = r["state"] == "exhausted";
         Ok(
-            json!({"run":row.id.id,"outcome":if done{"succeeded"}else if failed{"exhausted"}else if attempts.is_empty(){"running"}else{"retrying"},"success":done,"terminal":done||failed,"recorded":done||failed,"end":r["steps"]["done"]["occurrence"],"outputs":r["outputs"],"attempts":attempts,"evidence":evidence,"state":r["state"],"head":row.id}),
+            json!({"run":row.id.id,"outcome":if done{"succeeded"}else if failed{"exhausted"}else if attempts.is_empty(){"running"}else{"retrying"},"success":done,"terminal":done||failed,"recorded":done||failed,"end":r["steps"]["done"]["occurrence"],"steps":r["steps"],"run_definition":r["invocation"],"outputs":r["outputs"],"attempts":attempts,"evidence":evidence,"state":r["state"],"head":row.id}),
         )
     }
 }
@@ -131,7 +131,13 @@ async fn mount(api: &CasefileClient<'_>, c: &Case, name: &str, source: String) -
             portable::CASEFILE.into()
         },
     };
-    let report = api.validate_definition(c, &doc).await.map_err(refusal)?;
+    let report = api.validate_definition(c, &doc).await.map_err(|error| {
+        if matches!(&error, bpim::Error::Definition { cause, .. } if cause=="missing-field") {
+            "missing_field"
+        } else {
+            refusal(error)
+        }
+    })?;
     let id = format!("definition/{name}");
     let reference = write(
         api,
@@ -149,19 +155,59 @@ async fn mount(api: &CasefileClient<'_>, c: &Case, name: &str, source: String) -
     )?;
     prop(&raw)
 }
-async fn owner_plan(api: &CasefileClient<'_>, c: &Case, plan: &str, inputs: &Path) -> R {
+async fn owner_plan(
+    api: &CasefileClient<'_>,
+    c: &Case,
+    plan: &str,
+    inputs: &Path,
+    options: &V,
+) -> R {
     let get = |alias: &str| format!("definition/{alias}");
     let leaf = show(api, c, &get("leaf")).await?;
     let review = show(api, c, &get("checks")).await?;
     let edition = show(api, c, &get(plan)).await?;
-    let role = word(&leaf.body["graph"]["provenance"]["nodes"]["do"]["executor"]["role"])?;
+    let names = &options["names"];
+    let step = names["work_step"].as_str().unwrap_or("do");
+    let role = word(&leaf.body["graph"]["provenance"]["nodes"][step]["executor"]["role"])?;
     let mut roles = json!({});
     for (id, path, file) in [
         ("role-input", role, "worker.md"),
         ("agent-input", "roles/audit.md", "audit.md"),
         ("human-input", "roles/observer.md", "observer.md"),
     ] {
-        let note = fs::read_to_string(inputs.join(file)).map_err(|_| "missing_role")?;
+        let public_hooks = options["public_control"] == true && id != "role-input";
+        let path = if public_hooks {
+            path
+        } else {
+            options["roles"][id]["role"].as_str().unwrap_or(path)
+        };
+        let file = if options["roles"].is_object() && !public_hooks {
+            if id == "human-input" && options["roles"][id].is_null() {
+                continue;
+            }
+            word(&options["roles"][id]["file"])?
+        } else {
+            file
+        };
+        let directory = if public_hooks {
+            PathBuf::from(env::var_os("STORY_PUBLIC_INPUTS").ok_or("configuration")?)
+                .canonicalize()
+                .map_err(|_| "missing_input")?
+        } else {
+            inputs.to_path_buf()
+        };
+        let path_on_disk = directory
+            .join(file)
+            .canonicalize()
+            .map_err(|_| "missing_role")?;
+        check(path_on_disk.starts_with(&directory), "input_scope")?;
+        let note = fs::read_to_string(path_on_disk).map_err(|_| "missing_role")?;
+        if options["roles"].is_object() && !public_hooks {
+            check(
+                options["roles"][id]["sha256"] == sha(note.as_bytes()),
+                "wrong_pin",
+            )?;
+        }
         let pin = write(
             api,
             c,
@@ -180,10 +226,13 @@ async fn owner_plan(api: &CasefileClient<'_>, c: &Case, plan: &str, inputs: &Pat
         edition_source[k] = edition.body[k].clone();
     }
     edition_source["name"] = json!(plan);
+    let subject = names["owner"].as_str().unwrap_or("ticket");
+    let dependent = names["dependent"].as_str().unwrap_or("publish");
+    let hook = names["work_hook"].as_str().unwrap_or("work");
     let definition = json!({"id":"plan","kind":"plan","body":{
         "formula_pins":[leaf,review],"closure":{"review":review,"approval":review,"reviewer":"reviewer"},
-        "plan_pin":edition.id,"hook_bindings":{"review":{"definition":review,"selector":"inspect"},"approval":{"definition":review,"selector":"signoff"}},
-        "role_pins":roles,"mounted_plan":edition_source,"dependent":"publish","work_binding":{"definition":leaf,"selector":"task","hook":"work"},"owner":"controller","subject":"ticket","hook":"work"}});
+        "plan_pin":edition.id,"hook_bindings":{"review":{"definition":review,"selector":names["review_process"].as_str().unwrap_or("inspect")},"approval":{"definition":review,"selector":names["approval_process"].as_str().unwrap_or("signoff")}},
+        "role_pins":roles,"mounted_plan":edition_source,"dependent":dependent,"work_binding":{"definition":leaf,"selector":names["work_process"].as_str().unwrap_or("task"),"hook":hook},"owner":"controller","subject":subject,"hook":hook}});
     let pinned = write(
         api,
         c,
@@ -204,7 +253,9 @@ async fn owner_plan(api: &CasefileClient<'_>, c: &Case, plan: &str, inputs: &Pat
         json!({"base":active,"plan":pinned}),
     )
     .await?;
-    Ok(json!({"plan":pinned,"active":activation["active"],"edition":edition.id}))
+    Ok(
+        json!({"plan":pinned,"active":activation["active"],"edition":edition.id,"stored":show(api,c,"plan").await?.body}),
+    )
 }
 fn key() -> String {
     Uuid::new_v4().to_string()
@@ -220,7 +271,19 @@ impl Live {
                 let path = PathBuf::from(word(&a["path"])?)
                     .canonicalize()
                     .map_err(|_| "missing_input")?;
-                check(path.starts_with(root), "input_scope")?;
+                let control = a["public_control"] == true;
+                if control {
+                    let provided =
+                        PathBuf::from(env::var_os("STORY_PUBLIC_INPUTS").ok_or("configuration")?)
+                            .canonicalize()
+                            .map_err(|_| "missing_input")?;
+                    check(
+                        path == provided.join("review.edn") && a["alias"] == "checks",
+                        "input_scope",
+                    )?;
+                } else {
+                    check(path.starts_with(root), "input_scope")?;
+                }
                 let name = word(&a["alias"])?;
                 check(ALIASES.contains(&name), "unsupported_alias")?;
                 let source = fs::read_to_string(path).map_err(|_| "invalid_source")?;
@@ -262,11 +325,18 @@ impl Live {
                     json!({"definition":a["definition"],"process":a["process"],"element":n,"source_id":graph["source_id"],"role":task["executor"]["role"],"accepts":task["accepts"],"digest":graph["digest"],"provenance":source}),
                 )
             }
+            "record" => {
+                let row = resolve(&api, c, &a["pin"]).await?;
+                Ok(json!(row))
+            }
             "create_owner" => {
                 let install =
-                    owner_plan(&api, c, a["edition"].as_str().unwrap_or("a"), root).await?;
+                    owner_plan(&api, c, a["edition"].as_str().unwrap_or("a"), root, a).await?;
                 let mut created = Vec::new();
-                for id in ["ticket", "publish"] {
+                for id in [
+                    word(&install["stored"]["subject"])?,
+                    word(&install["stored"]["dependent"])?,
+                ] {
                     let issued = write(
                         &api,
                         c,
@@ -288,7 +358,7 @@ impl Live {
                 )
                 .await?;
                 Ok(
-                    json!({"owner":created[0]["id"],"dependent":created[1]["id"],"plan":rel(&install["edition"])?,"plan_pin":install["plan"],"dependency":edge}),
+                    json!({"owner":created[0]["id"],"dependent":created[1]["id"],"plan":rel(&install["edition"])?,"plan_pin":install["plan"],"dependency":edge,"stored":install["stored"],"occurrences":created}),
                 )
             }
             "invoke" => {

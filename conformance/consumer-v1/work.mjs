@@ -16,7 +16,7 @@ export const digest = (packet) =>
         : value,
     ),
   );
-export async function mountStory(call, inputs, edition, profile) {
+export async function mountStory(call, inputs, edition, profile, story) {
   const registry = {};
   const sources = {};
   for (const [alias, file] of Object.entries({
@@ -25,14 +25,23 @@ export async function mountStory(call, inputs, edition, profile) {
     b: "plan-b",
     checks: "review",
   })) {
+    const publicControl = alias === "checks" && story?.comparison;
     const path = resolve(
-      inputs,
-      alias === "leaf" ? edition.file : file + ".edn",
+      publicControl ? process.env.STORY_PUBLIC_INPUTS : inputs,
+      alias === "leaf" ? edition.file : (story?.mounts[alias] ?? file + ".edn"),
     );
     const sha256 = hash(readFileSync(path));
     if (alias === "leaf") assert.equal(sha256, edition.sha256);
     sources[alias] = readFileSync(path, "utf8");
-    const mounted = await call("mount", { alias, path, sha256, profile });
+    const mounted = await call("mount", {
+      alias,
+      path,
+      sha256,
+      profile,
+      public_control: Boolean(publicControl),
+    }).catch((e) => {
+      throw new Error(`mount ${alias}`, { cause: e });
+    });
     assert.equal(mounted.alias, alias);
     assert.equal(mounted.source_sha256, sha256);
     registry[alias] = mounted.definition;
@@ -51,8 +60,8 @@ export async function mountStory(call, inputs, edition, profile) {
   assert.equal(new Set(mounts.map((m) => m.digest)).size, 4);
   const schema = await call("describe", {
     definition: registry.leaf,
-    process: "task",
-    element: "do",
+    process: story?.names.work_process ?? "task",
+    element: story?.names.work_step ?? "do",
   });
   const leaf = mounts.find((m) => m.alias === "leaf");
   assert.equal(schema.digest, leaf.digest);
@@ -60,17 +69,24 @@ export async function mountStory(call, inputs, edition, profile) {
   assert.equal(schema.definition, leaf.definition);
   return { schema, registry, mounts };
 }
-export async function launch(call, owner, registry) {
+export async function launch(call, owner, registry, names = {}) {
   const invocation = {
     owner: owner.owner,
     plan: owner.plan,
     definition: registry.leaf,
-    process: "task",
-    hook: "work",
+    process: names.work_process ?? "task",
+    hook: names.work_hook ?? "work",
     generation: 1,
     params: {},
   };
-  await call("invoke", { ...invocation, plan: registry.b }, true);
+  await call(
+    "invoke",
+    {
+      ...invocation,
+      plan: owner.plan === registry.a ? registry.b : registry.a,
+    },
+    true,
+  );
   const { run } = await call("invoke", invocation);
   const caller = await call("caller", { run });
   for (const [key, value] of Object.entries(invocation))
@@ -79,7 +95,7 @@ export async function launch(call, owner, registry) {
     const jobs = (await call("ready", { run })).occurrences;
     assert.equal(jobs.length, 1);
     const occurrence = jobs[0].occurrence;
-    const actor = "worker";
+    const actor = process.env.STORY_ACTOR;
     const { attempt, dispatch } = await call("claim", {
       run,
       occurrence,

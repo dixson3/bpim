@@ -13,6 +13,7 @@ use std::{
 use tokio::io::{AsyncBufReadExt, BufReader};
 use uuid::Uuid;
 mod delivery;
+mod inventory;
 mod lifecycle;
 mod offline;
 mod work;
@@ -254,8 +255,8 @@ impl Live {
                 let position = api.process_checkpoint(c).await.map_err(refusal)?;
                 Ok(json!({"store":c.id,"head":position["heads"],"seq":position["cursor"]}))
             }
-            "mount" | "mounts" | "describe" | "create_owner" | "invoke" | "caller" | "ready"
-            | "claim" | "submit" | "outcome" => self.work(op, a).await,
+            "record" | "mount" | "mounts" | "describe" | "create_owner" | "invoke" | "caller"
+            | "ready" | "claim" | "submit" | "outcome" => self.work(op, a).await,
             _ => self.lifecycle(op, a).await,
         }
     }
@@ -264,6 +265,13 @@ impl Live {
 async fn main() {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut offline = match args.as_slice() {
+        [flag, path] if flag == "--verify-inputs" => {
+            if let Err(reason) = inventory::verify(Path::new(path)) {
+                eprintln!("{reason}");
+                std::process::exit(1);
+            }
+            return;
+        }
         [] => None,
         [flag, path] if flag == "--offline" => Some(offline::Offline::new(path.into())),
         _ => std::process::exit(2),

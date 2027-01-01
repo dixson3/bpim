@@ -8,6 +8,9 @@ if [[ $# != 4 ]]; then
 fi
 bin=$(realpath "$1")
 driver=$(realpath "$2")
+if [[ ${STORY_SUITE:-} == local ]]; then
+  "$driver" --verify-inputs "$3"
+fi
 inputs=$(realpath "$3")
 parent=$(realpath "$4")
 [[ -x $bin/bpim && -x $bin/bpimd && -x $driver && -d $inputs && -d $parent ]]
@@ -51,7 +54,11 @@ STORY_WORKER=$(credential worker)
 STORY_SUBMITTER=$(credential outsider)
 STORY_REVIEWER=$(credential reviewer)
 unset BPIM_DATABASE_URL BPIM_CREDENTIALS BPIM_HUMANS
-node conformance/consumer-v1/check.mjs "$driver" "$inputs" "$work"
+if [[ ${STORY_SUITE:-} == local ]]; then
+  node conformance/consumer-v1/local.mjs "$driver" "$inputs" "$work"
+else
+  node conformance/consumer-v1/check.mjs "$driver" "$inputs" "$work"
+fi
 
 if [[ ${STORY_SUITE:-} == offline ]]; then
   kill -TERM "$service"
