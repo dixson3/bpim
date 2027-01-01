@@ -1,3 +1,4 @@
+import { saveControl } from "./round-controls.mjs";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -39,7 +40,8 @@ async function incompatible(locator, mode, env) {
   const receipts = process.env.STORY_RECEIPTS;
   const offset = receipts && readFileSync(receipts).length;
   const call = start(env);
-  await call("probe", {}, true);
+  const refusal = await call("probe", {}, true);
+
   assert.equal(await call("open", { locator, mode }, true), "incompatible");
   await current.stop();
   if (receipts) {
@@ -53,6 +55,7 @@ async function incompatible(locator, mode, env) {
     for (const route of routes)
       assert.match(route, /^GET\t(?:\/|\/target|\/sys\/capabilities)\t200$/);
   }
+  return refusal;
 }
 async function story(retry, guarded = false) {
   const locator = resolve(
@@ -60,7 +63,7 @@ async function story(retry, guarded = false) {
     guarded ? "guard" : retry ? "retry" : "work",
   );
   const mismatch = { STORY_REQUIRE_REVISION: "0".repeat(64) };
-  await incompatible(locator, "create", mismatch);
+  const admission = await incompatible(locator, "create", mismatch);
   assert.equal(existsSync(locator), false);
   let call = start();
   const probe = await call("probe");
@@ -138,8 +141,18 @@ async function story(retry, guarded = false) {
   const before = await call("cursor");
   await call("submit", { ...command, result_digest: "bad" }, true);
   await call("submit", submit({ ...packet, outputs: null }), true);
-  await call("submit", submit({ ...packet, outputs: { summary: 42 } }), true);
+  const missingResponse = await call(
+    "submit",
+    submit({ ...packet, outputs: {} }),
+    true,
+  );
+  const invalidResponse = await call(
+    "submit",
+    submit({ ...packet, outputs: { summary: 42 } }),
+    true,
+  );
   assert.deepEqual(await call("cursor"), before);
+  const afterInvalid = await call("cursor");
   const pid = current.pid;
   await current.loseReply("submit", command);
   await incompatible(locator, "live", mismatch);
@@ -186,11 +199,37 @@ async function story(retry, guarded = false) {
   assert.equal(repeated.ack.result_digest, entry.ack.result_digest);
   assert.deepEqual(repeated.ack.submission, entry.record);
   assert.deepEqual((await call("submit", command)).ack, repeated.ack);
-  await call(
+  const replayCursor = await call("cursor");
+  assert.deepEqual(replayCursor, marker);
+  const conflict = await call(
     "submit",
     submit({ ...packet, result: { fixture: "changed" } }),
     true,
   );
+  if (process.env.CYCLE_CONTROL_DIR && !retry && !guarded) {
+    const unchanged = await call("cursor");
+    const latest = await call("outcome", { run });
+    const evidence = {
+      manifest: probe.manifest,
+      admission,
+      before,
+      afterInvalid,
+      invalidResponse,
+      missingResponse,
+      entry,
+      projection: projected,
+      first: marker,
+      replay: repeated,
+      second: replayCursor,
+      conflict,
+      unchanged,
+      latest,
+      history: observed,
+      pid,
+      successor: current.pid,
+    };
+    saveControl(process.env.CYCLE_CONTROL_DIR, "published", evidence);
+  }
   assert.deepEqual(await call("cursor"), marker);
   assert.deepEqual(await call("outcome", { run }), observed);
   const inspection = await call("inspect");

@@ -1,3 +1,4 @@
+import { saveControl } from "./round-controls.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -34,7 +35,8 @@ export async function incompatible(driver, inputs, locator, mode, revision) {
   const peer = session(driver, inputs, { STORY_REQUIRE_REVISION: revision });
   try {
     const call = peer.request;
-    assert.equal(await call("probe", {}, true), "incompatible");
+    const refusal = await call("probe", {}, true);
+    assert.equal(refusal, "incompatible");
     assert.equal(await call("open", { mode, locator }, true), "incompatible");
     await peer.stop();
     const rows = readFileSync(process.env.STORY_RECEIPTS)
@@ -45,6 +47,7 @@ export async function incompatible(driver, inputs, locator, mode, revision) {
     assert.ok(rows.length);
     for (const row of rows)
       assert.match(row, /^GET\t(?:\/|\/target|\/sys\/capabilities)\t200$/);
+    return refusal;
   } finally {
     peer.kill();
   }
@@ -68,9 +71,20 @@ export async function exercise(
   const rules = expected.cases;
   const location = resolve(scratch, "session-" + name);
   const invalid = "0".repeat(64);
-  await incompatible(driver, inputs, location, "create", invalid);
+  const admission = await incompatible(
+    driver,
+    inputs,
+    location,
+    "create",
+    invalid,
+  );
   assert.ok(!existsSync(location));
-  let { peer, call, opened } = await fresh(driver, inputs, location, "create");
+  let { peer, call, opened, probe } = await fresh(
+    driver,
+    inputs,
+    location,
+    "create",
+  );
   try {
     const { registry, schema, mounts } = await mountStory(
       call,
@@ -220,12 +234,15 @@ export async function exercise(
     }
     const before = await call("cursor");
     const packet = story.valid;
+    const responses = [];
     for (const key of ["missing-summary", "wrong-artifacts"]) {
       const item = scenario.worker[key];
-      await call(
-        "submit",
-        submit({ kind: "complete", outputs: item.outputs, result: item }),
-        true,
+      responses.push(
+        await call(
+          "submit",
+          submit({ kind: "complete", outputs: item.outputs, result: item }),
+          true,
+        ),
       );
       assert.deepEqual(await call("cursor"), before);
     }
@@ -234,8 +251,9 @@ export async function exercise(
       ...packet,
       outputs: { ...packet.outputs, ...wrong },
     };
-    await call("submit", submit(invalidPacket), true);
+    const invalidResponse = await call("submit", submit(invalidPacket), true);
     assert.deepEqual(await call("cursor"), before);
+    const afterInvalid = await call("cursor");
     assert.equal((await call("outcome", { run })).terminal, false);
     const command = submit(packet);
     const pid = peer.pid;
@@ -277,11 +295,35 @@ export async function exercise(
     const retained = await call("submit", command);
     assert.deepEqual(retained.ack, retry.ack);
     const other = scenario.worker.conflicting;
-    await call(
+    const conflict = await call(
       "submit",
       submit({ ...packet, outputs: other.outputs, result: other }),
       true,
     );
+    if (process.env.CYCLE_CONTROL_DIR && name === "success") {
+      const unchanged = await call("cursor");
+      const latest = await call("outcome", { run });
+      const evidence = {
+        manifest: probe.manifest,
+        admission,
+        before,
+        afterInvalid,
+        invalidResponse,
+        missingResponse: responses[0],
+        entry,
+        projection: projected,
+        first: repeatMarker,
+        replay: retry,
+        second: cursor,
+        conflict,
+        unchanged,
+        latest,
+        history: history,
+        pid,
+        successor: peer.pid,
+      };
+      saveControl(process.env.CYCLE_CONTROL_DIR, "local", evidence);
+    }
     assert.deepEqual(await call("cursor"), cursor);
     assert.deepEqual(await call("outcome", { run }), history);
     const receipt = history.evidence.at(-1).ack;

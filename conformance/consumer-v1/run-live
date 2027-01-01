@@ -29,6 +29,19 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
+if [[ ${STORY_SUITE:-} == cycles ]]; then
+  # Gather the ordinary submission controls in separate, disposable services
+  # before the guard service starts. Only the outer scratch owns the receipts.
+  export CYCLE_CONTROL_DIR="$work"
+  if [[ -n ${CYCLE_INPUTS:-} ]]; then
+    "$driver" --verify-inputs "$CYCLE_INPUTS"
+    work_rc=0
+    STORY_SUITE=local bash "$0" "$bin" "$driver" "$CYCLE_INPUTS" "$parent" || work_rc=$?
+    "$driver" --verify-inputs "$CYCLE_INPUTS"
+    if ((work_rc)); then exit "$work_rc"; fi
+  fi
+  STORY_SUITE=public bash "$0" "$bin" "$driver" "$inputs" "$parent"
+fi
 BPIM_DATABASE_URL=$(bash scripts/postgres start)
 started=true
 [[ $BPIM_DATABASE_URL == postgresql://bpim_app@* ]]

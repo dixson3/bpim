@@ -1,3 +1,4 @@
+import { workChecks, verifyCoverage } from "./round-controls.mjs";
 import assert from "node:assert/strict";
 import { writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { resolve } from "node:path";
@@ -274,12 +275,54 @@ function prove(r, story, doc, status) {
     return record.body;
   }
   assert.ok(doc.resources[r.prior.guard.rev], "prior guard present");
+  assert.ok(
+    doc.resources[r.prior.state.decision.rev],
+    "historical decision retained",
+  );
+  let cursor = status.guard;
+  const visited = new Set();
+  while (cursor && cursor.rev !== r.prior.guard.rev) {
+    assert.ok(!visited.has(cursor.rev));
+    visited.add(cursor.rev);
+    const row = body(cursor);
+    assert.equal(row.cycle, 2);
+    assert.equal(row.subject, status.state.subject);
+    assert.equal(row.consumer_subject, status.state.consumer_subject);
+    cursor = row.previous;
+  }
+  assert.deepEqual(cursor, r.prior.guard);
+  assert.ok(visited.has(r.pending.guard.rev));
+  assert.ok(visited.has(r.waiting.guard.rev));
   assert.deepEqual(body(r.prior.guard), r.prior.state);
+  for (const hook of ["approval", "review"]) {
+    const lineage = r.prior.state[hook];
+    assert.deepEqual(body(r.prior.runs[hook].id), r.prior.runs[hook].body);
+    assert.notEqual(lineage.invocation.id, status.state[hook].invocation.id);
+    const before = Object.values(lineage.steps)[0].occurrence;
+    const after = Object.values(status.state[hook].steps)[0].occurrence;
+    assert.notEqual(before.id, after.id);
+  }
   assert.deepEqual(body(status.guard), status.state);
   assert.deepEqual(r.pending.blockers, ["answer", "approval", "review"]);
   assert.equal(r.stale.refusal, "stale-subject", "expired subject");
   assert.equal(r.initialClose.refusal, "approval-required");
   assert.deepEqual(r.pending, r.intact);
+  assert.equal(r.pending.state.state, "sealed");
+  assert.equal(r.pending.owner.body.closure, undefined);
+  assert.equal(r.pending.dependent.body.state, "waiting");
+  assert.notEqual(r.prior.state.active.rev, status.state.active.rev);
+  assert.notEqual(r.prior.state.plan.rev, status.state.plan.rev);
+  assert.notEqual(r.prior.state.subject, status.state.subject);
+  assert.notEqual(r.prior.state.grant.id, status.state.grant.id);
+  assert.notEqual(r.prior.state.observation.id, status.state.observation.id);
+  assert.notEqual(r.prior.state.decision.id, status.state.decision.id);
+  assert.notEqual(r.resultA.lease.attempt, r.resultB.lease.attempt);
+  assert.deepEqual(r.stale.before, r.stale.after, "stale reply committed");
+  assert.deepEqual(r.initialClose.before, r.initialClose.after);
+  assert.deepEqual(r.refused.before, r.refused.after);
+  assert.deepEqual(r.pending.states, { review: "open", approval: "open" });
+  assert.equal(r.pending.state.decision, undefined);
+  assert.equal(r.pending.state.observation, undefined);
   const humanFirst = r.route !== "approval";
   assert.deepEqual(
     r.waiting.blockers,
@@ -291,6 +334,25 @@ function prove(r, story, doc, status) {
     humanFirst ? "hook-incomplete" : "approval-required",
   );
   assert.equal(r.waiting.dependent.body.state, "waiting");
+  assert.equal(r.waiting.owner.body.state, "guarded");
+  assert.equal(r.waiting.state.closure, undefined);
+  assert.equal(
+    r.waiting.states.approval,
+    humanFirst ? "completed" : "open",
+    "approval credit",
+  );
+  assert.equal(
+    r.waiting.states.review,
+    humanFirst ? "open" : "completed",
+    "review credit",
+  );
+  if (humanFirst) {
+    assert.deepEqual(r.waiting.state.decision, status.state.decision);
+    assert.deepEqual(r.waiting.state.observation, status.state.observation);
+  } else {
+    assert.equal(r.waiting.state.decision, undefined);
+    assert.equal(r.waiting.state.observation, undefined);
+  }
   assert.notEqual(
     r.prior.state.consumer_subject,
     status.state.consumer_subject,
@@ -306,6 +368,18 @@ function prove(r, story, doc, status) {
     status.state.approval.run.id,
     "approval generation",
   );
+  assert.deepEqual(r.prior.state.plan, r.installed.plan_pin);
+  assert.deepEqual(status.state.plan, r.update.plan);
+  assert.equal(r.prior.state.state, "closed");
+  assert.equal(
+    status.state.state,
+    r.route === "exhaustion" ? "sealed" : "closed",
+  );
+  assert.deepEqual(r.waiting.state.request, status.state.request);
+  for (const role of ["review", "approval"]) {
+    assert.deepEqual(r.pending.state[role].run, status.state[role].run);
+    assert.deepEqual(r.waiting.state[role].run, status.state[role].run);
+  }
   const edge = body(r.installed.dependency);
   assert.equal(edge.prerequisite, owner);
   assert.equal(edge.dependent, dependent);
@@ -318,6 +392,25 @@ function prove(r, story, doc, status) {
     assert.equal(hash(source.source), g.consumer_subject);
     assert.equal(body(g.plan).mounted_plan.source, source.source);
     assert.equal(g.cycle, index);
+    assert.equal(g.generation, doc.store.generation ?? r.opened.generation);
+    assert.equal(g.binding.generation, g.generation);
+    assert.deepEqual(g.binding.plan, g.plan);
+    assert.deepEqual(view.owner.body.closure, g.closure);
+    assert.equal(hash(JSON.stringify(g.binding)), g.subject);
+    assert.equal(g.binding.cycle, index);
+    assert.equal(g.binding.owner, owner);
+    assert.equal(g.binding.dependent, dependent);
+    assert.equal(source.graph.dependency.owner, owner);
+    assert.equal(source.graph.dependency.dependent, dependent);
+    assert.deepEqual(g.binding.active, g.active);
+    assert.equal(g.sealed_by, "owner");
+    assert.equal(g.actor, g.state === "closed" ? "owner" : g.reviewer);
+    assert.deepEqual(g.binding.plan_pin, body(g.plan).plan_pin);
+    assert.deepEqual(g.binding.hook_bindings, body(g.plan).hook_bindings);
+    assert.deepEqual(view.owner.body.dependencies, []);
+    assert.equal(view.dependent.body.guard_parent, view.guard.id);
+    assert.notEqual(g.review.run.id, g.approval.run.id);
+    assert.notEqual(g.review.invocation.id, g.approval.invocation.id);
     assert.deepEqual(view.dependent.body.dependencies, [
       r.installed.dependency,
     ]);
@@ -329,6 +422,15 @@ function prove(r, story, doc, status) {
       decision = body(g.decision),
       receipt = body(g.observation);
     assert.deepEqual(request.binding, g.binding);
+    assert.equal(request.raised_by, "owner");
+    assert.equal(request.subject, g.subject);
+    assert.deepEqual(request.run, g.approval.run);
+    assert.deepEqual(request.hook, g.approval.invocation);
+    assert.equal(decision.subject, g.subject);
+    assert.deepEqual(decision.context.request, g.request);
+    assert.deepEqual(decision.context.run, g.approval.run);
+    assert.equal(receipt.submission.actor, g.reviewer);
+    assert.deepEqual(receipt.submission.decision, g.decision);
     assert.deepEqual(decision.request, g.request, "decision request");
     assert.equal(request.reviewer, g.reviewer);
     assert.equal(decision.actor, g.reviewer);
@@ -337,6 +439,11 @@ function prove(r, story, doc, status) {
     assert.deepEqual(receipt.submission.context, decision.context);
     assert.deepEqual(receipt.acquisition, g.grant);
     assert.equal(receipt.actor, g.reviewer);
+    assert.deepEqual(receipt.submission.grant, g.grant);
+    assert.deepEqual(vote.claimed.state.grant, g.grant);
+    assert.deepEqual(vote.settled.state.observation, g.observation);
+    assert.deepEqual(vote.decision.state.decision, g.decision);
+    assert.equal(receipt.dispatch.ordinal, 1);
     const fields = {
       subject: g.consumer_subject,
       request: g.request.id,
@@ -372,11 +479,42 @@ function prove(r, story, doc, status) {
       assert.deepEqual(invocation.approved, g.active);
       assert.equal(invocation.source.digest, r.shared.digest);
       assert.equal(run.invocation, link.invocation.id);
+      assert.equal(invocation.guard.subject, g.subject);
+      assert.equal(invocation.plan_digest, g.consumer_subject);
+      assert.equal(invocation.plan_mount, body(g.plan).mounted_plan.source_id);
+      const occurrence = body(link.steps[step].occurrence);
+      assert.equal(occurrence.dispatch.run, link.run.id);
+      assert.equal(occurrence.dispatch.step, step);
+      assert.equal(occurrence.dispatch.ordinal, 1);
+      assert.equal(
+        run.steps[step].occurrence.id,
+        link.steps[step].occurrence.id,
+      );
+      assert.deepEqual(
+        body(run.steps[step].occurrence).dispatch,
+        occurrence.dispatch,
+      );
       const attempts = run.steps[step].attempts;
       assert.equal(attempts.length, 1);
       const [attempt] = attempts,
         record = body(attempt.submission);
       assert.equal(record.digest, attempt.digest);
+      assert.equal(record.dispatch.ordinal, 1);
+      assert.equal(
+        record.dispatch.executor.kind,
+        hook === "approval" ? "observer" : "agent",
+      );
+      assert.deepEqual(record.dispatch.dependency_pin, r.installed.dependency);
+      assert.deepEqual(record.dispatch.definition, invocation.definition);
+      assert.deepEqual(
+        hook === "approval"
+          ? record.submission.context.occurrence
+          : record.occurrence,
+        link.steps[step].occurrence,
+      );
+      assert.equal(record.dispatch.parameters.subject, g.consumer_subject);
+      assert.equal(record.dispatch.plan_digest, g.consumer_subject);
+      assert.equal(record.dispatch.cycle, index);
       assert.equal(record.dispatch.step, step);
       assert.equal(record.dispatch.invocation, link.invocation.id);
       assert.equal(record.dispatch.run, link.run.id);
@@ -385,6 +523,9 @@ function prove(r, story, doc, status) {
       assert.equal(record.dispatch.consumer_subject, g.consumer_subject);
       if (hook === "approval") {
         assert.deepEqual(attempt.attempt, g.grant);
+        assert.deepEqual(record.submission.outputs, fields);
+        assert.deepEqual(record.submission.decision, g.decision);
+        assert.deepEqual(record.submission.grant, g.grant);
         assert.deepEqual(attempt.submission, g.observation);
         assert.deepEqual(decision.context.producer, record.dispatch);
         assert.deepEqual(
@@ -396,8 +537,15 @@ function prove(r, story, doc, status) {
         assert.deepEqual(lease.occurrence, link.steps[step].occurrence);
         assert.deepEqual(lease.dispatch, record.dispatch);
         assert.equal(lease.actor, lease.worker);
+        assert.equal(lease.actor, story.fixture.actors.reviewer ?? "worker");
         assert.notEqual(lease.actor, g.reviewer);
         assert.equal(lease.actor, record.worker);
+        assert.deepEqual(
+          JSON.parse(record.submission.evidence.report),
+          work.packet,
+        );
+        assert.equal(work.recorded.evidence.length, 1);
+        assert.equal(work.recorded.attempts.length, 1);
         const ack = work.reply.ack;
         assert.equal(ack.attempt, attempt.attempt.id);
         assert.deepEqual(ack.submission, attempt.submission);
@@ -408,9 +556,25 @@ function prove(r, story, doc, status) {
           assert.equal(ack.reason, story.fixture.review.failure_reason);
           assert.equal(work.recorded.evidence[0].ack.reason, ack.reason);
           assert.equal(work.recorded.terminal, true);
+
+          assert.equal(work.recorded.attempts[0].reason, ack.reason);
+          assert.equal(
+            work.recorded.attempts[0].result_digest,
+            ack.result_digest,
+          );
+          assert.equal(work.recorded.attempts[0].kind, "fail");
+          assert.equal(run.steps[step].state, "failed");
+          assert.deepEqual(view.state.review.run, r.pending.state.review.run);
+          assert.deepEqual(body(view.runs[hook].id), run);
           assert.equal(work.recorded.success, false);
           assert.equal(work.recorded.evidence[0].typed_result, null);
           assert.equal(work.recorded.evidence[0].outputs, null);
+          assert.equal(work.recorded.evidence[0].submitted_outputs, null);
+          assert.equal(work.recorded.evidence[0].result, null);
+          assert.equal(body(attempt.outcome).verdict, "failed");
+          assert.equal(g.closure, undefined);
+          assert.deepEqual(view.state.review.run, r.waiting.state.review.run);
+          assert.deepEqual(r.finish.before, r.finish.after);
           assert.equal(work.refused, "occurrence-closed");
           assert.equal(record.projected, undefined);
           assert.deepEqual(run.outputs, {});
@@ -422,6 +586,21 @@ function prove(r, story, doc, status) {
           continue;
         }
         assert.equal(attempt.verdict, "passed");
+        assert.equal(work.recorded.success, true);
+        assert.equal(work.recorded.terminal, true);
+        assert.deepEqual(
+          work.recorded.evidence[0].submitted_outputs,
+          work.packet.outputs,
+        );
+        if (Object.hasOwn(r.review.accepts, "subject"))
+          assert.equal(work.packet.outputs.subject, g.consumer_subject);
+        const verdictKey = Object.keys(work.packet.outputs).find(
+          (key) => key !== "subject",
+        );
+        assert.equal(
+          work.packet.outputs[verdictKey],
+          story.fixture.review.verdict,
+        );
         assert.deepEqual(record.projected, work.packet.outputs);
       }
       const expected = hook === "approval" ? fields : work.packet.outputs;
@@ -438,9 +617,22 @@ function prove(r, story, doc, status) {
         assert.equal(output.digest, attempt.digest, "output digest");
         assert.equal(output.value, value);
       }
+      assert.deepEqual(body(view.runs[hook].id), run);
     }
     if (g.state === "closed") {
-      assert.deepEqual(body(g.closure).decision, g.decision);
+      const closure = body(g.closure);
+      assert.equal(closure.actor, "owner");
+      assert.deepEqual(closure.binding, g.binding);
+      assert.equal(closure.cycle, index);
+      assert.equal(closure.subject, g.subject);
+      assert.equal(closure.consumer_subject, g.consumer_subject);
+      assert.deepEqual(closure.plan, g.plan);
+      assert.equal(closure.guard.id, view.guard.id);
+      assert.deepEqual(closure.request, g.request);
+      assert.deepEqual(closure.observation, g.observation);
+      for (const role of ["review", "approval"])
+        assert.deepEqual(closure.runs[role], view.runs[role].id);
+      assert.deepEqual(closure.decision, g.decision);
       assert.equal(view.dependent.body.state, "open");
       assert.equal(view.owner.body.state, "completed");
     } else assert.equal(r.route, "exhaustion");
@@ -448,7 +640,9 @@ function prove(r, story, doc, status) {
 }
 // Change one fact on a fresh copy. A TypeError or a different assertion fails the test.
 function challenge(r, story) {
+  const hits = [];
   const exercise = (diagnostic, change) => {
+    prove(r, story, r.evidence.document, r.final);
     const sample = structuredClone(r);
     const doc = sample.evidence.document;
     change(sample, doc.resources, sample.final.state);
@@ -456,6 +650,7 @@ function challenge(r, story) {
       () => prove(sample, story, doc, sample.final),
       (e) => e.code === "ERR_ASSERTION" && e.message.startsWith(diagnostic),
     );
+    hits.push(diagnostic);
   };
   for (const hook of ["approval", "review"]) {
     exercise(hook + " generation", (sample, rows, g) => {
@@ -464,8 +659,18 @@ function challenge(r, story) {
     });
   }
   exercise("expired subject", (sample) => {
-    sample.stale.refusal = null;
+    sample.stale.refusal = sample.voteB.decision;
   });
+  if (r.route === "approval")
+    exercise("approval credit", (sample) => {
+      sample.waiting.states.approval = sample.prior.states.approval;
+      sample.waiting.runs.approval = sample.prior.runs.approval;
+    });
+  if (r.route === "review")
+    exercise("review credit", (sample) => {
+      sample.waiting.states.review = sample.prior.states.review;
+      sample.waiting.runs.review = sample.prior.runs.review;
+    });
   exercise("decision request", (sample, rows, g) => {
     rows[g.decision.rev].body.request = sample.prior.state.request;
   });
@@ -475,13 +680,69 @@ function challenge(r, story) {
   exercise("pending hooks", (sample) => {
     sample.waiting.blockers = [];
   });
-  exercise("prior guard present", (sample, rows) => {
-    delete rows[sample.prior.guard.rev];
+  exercise("historical decision retained", (sample, rows) => {
+    delete rows[sample.prior.state.decision.rev];
   });
   if (r.route === "exhaustion")
     exercise("failed closure", (sample) => {
-      sample.finish.refusal = null;
+      sample.finish.refusal = sample.prior.state.closure;
     });
+  return hits;
+}
+async function alteredCut(file, env, inputs, store) {
+  const signed = read(file);
+  const artifact = Object.values(signed.document.artifacts).find(
+    (row) => row.bytes?.length,
+  );
+  assert.ok(artifact);
+  const original = artifact.bytes;
+  artifact.bytes = (original[0] === "A" ? "B" : "A") + original.slice(1);
+  const changed = file + ".changed." + process.pid;
+  write(changed, signed);
+  const reader = session(driver, inputs, env, 60000, changed);
+  try {
+    const probe = await reader.request("probe", {}, true);
+    const opening = await reader.request(
+      "open",
+      { mode: "offline", read_only: true, locator: changed, store },
+      true,
+    );
+    const disclosure = await reader.request("evidence", {}, true);
+    await reader.stop();
+    return { probe, opening, disclosure };
+  } finally {
+    reader.kill();
+  }
+}
+function inventoryControl(clean, restored, refusal) {
+  const inspect = (document) => {
+    assert.deepEqual(
+      document.artifacts,
+      clean.artifacts,
+      "offline content changed",
+    );
+    for (const item of Object.values(document.artifacts)) {
+      const bytes = Buffer.from(item.bytes, "base64");
+      assert.equal(hash(bytes), item.sha256);
+      assert.equal(bytes.length, item.length);
+    }
+  };
+  inspect(restored);
+  assert.deepEqual(refusal, {
+    probe: "invalid_evidence",
+    opening: "incompatible",
+    disclosure: "incompatible",
+  });
+  const altered = structuredClone(restored);
+  const item = Object.values(altered.artifacts).find((x) => x.bytes.length);
+  item.bytes = item.bytes.slice(1);
+  assert.throws(
+    () => inspect(altered),
+    (e) =>
+      e.code === "ERR_ASSERTION" &&
+      e.message.startsWith("offline content changed"),
+  );
+  return 11;
 }
 async function replay({ tag, story, inputs }, route) {
   const key = tag + "-" + route;
@@ -511,9 +772,16 @@ async function replay({ tag, story, inputs }, route) {
     prove(r, story, r.evidence.document, r.final);
     prove(r, story, restarted.facts.document, restarted.status);
     prove(r, story, facts.document, status);
-    challenge(r, story);
+    const hits = challenge(r, story);
+    const refusal = await alteredCut(file, env, inputs, r.exported.store);
+    const changed = inventoryControl(
+      r.evidence.document,
+      facts.document,
+      refusal,
+    );
     await peer.stop();
     console.log("PASS authenticated relocation", tag, route);
+    return { hits, changed };
   } finally {
     peer.kill();
   }
@@ -530,20 +798,54 @@ async function main() {
   if (directory) {
     const story = localStory(driver, directory);
     profiles[0].story.fixture.actors.human = story.fixture.actors.human;
+    profiles[0].story.fixture.actors.reviewer = story.fixture.actors.reviewer;
     profiles.push({ tag: "local", inputs: directory, story });
   }
   if (phase === "live")
     for (const folder of ["portable", "anchors", "moved"])
       mkdirSync(at(folder), { mode: 0o700 });
-  for (const opts of profiles)
+  for (const opts of profiles) {
+    const collected = new Set();
     for (const route of selectors) {
       try {
         if (phase === "live") await runPair(opts, route);
-        else await replay(opts, route);
+        else {
+          const { hits, changed } = await replay(opts, route);
+          const labels = [
+            "decision request",
+            "expired subject",
+            "approval credit",
+            "review credit",
+            "failed closure",
+            "historical decision retained",
+          ];
+          for (const [offset, label] of labels.entries()) {
+            if (hits.includes(label)) collected.add(offset + 5);
+          }
+          collected.add(changed);
+        }
       } finally {
         checkInputs();
       }
     }
+    if (phase === "offline") {
+      assert.ok(
+        process.env.CYCLE_CONTROL_DIR,
+        "ordinary-work controls required",
+      );
+      const record = read(
+        at(process.env.CYCLE_CONTROL_DIR, opts.tag + ".control"),
+      );
+      const accepted = workChecks(record);
+      verifyCoverage([...accepted, ...collected], opts.story.oracle);
+      console.log(
+        "PASS aggregate diagnostic coverage",
+        opts.tag,
+        accepted.length + collected.size,
+        "of 12",
+      );
+    }
+  }
 }
 main().catch((e) => {
   console.error(
