@@ -7,7 +7,12 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { byMember, collect, validateCalls } from "./calls.mjs";
 import { boundaries, contractRow } from "./boundary.mjs";
-import { checkLedger, definitions, ledger } from "./ledger.mjs";
+import {
+  checkLedger,
+  decisionEffects,
+  definitions,
+  ledger,
+} from "./ledger.mjs";
 import { checkGeneration } from "./generation.mjs";
 import { audit, challenge } from "./audit.mjs";
 const [root, mode, phase] = process.argv.slice(2),
@@ -239,6 +244,10 @@ function publicFacts() {
   const recoveryControls = supplement.filter((x) => x.startsWith("REFUSED "));
   const result = {
     casesRun,
+    decisionEffects: decisionEffects(
+      read(at("provider-decisions")),
+      casesRun.decisions,
+    ),
     cuts,
     contrasts,
     failureCount,
@@ -438,6 +447,9 @@ function controls(base) {
     (x) => (x.proposal.disposition = "release"),
   );
   const ledgerFaults = [
+    (x) => x.support.decisionEffects.pop(),
+    (x) => x.support.decisionEffects[0].variants.pop(),
+    (x) => (x.support.decisionEffects[1].operations[0] = "status"),
     (x) => x.checks.pop(),
     (x) => x.checks[0].positive.settlements.splice(0),
     (x) => (x.checks[0].positive.settlements[0].slot = "worker"),

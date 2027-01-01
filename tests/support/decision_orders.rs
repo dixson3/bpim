@@ -2,7 +2,7 @@ use super::*;
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn dependency_serializes_with_submission() {
     for edge_first in [false, true] {
-        let mut s = Setup::start().await;
+        let mut s = Setup::decision_fixture().await;
         {
             let base = activate(&s, false).await;
             let row = new_task(&s, &base, "work").await;
@@ -31,6 +31,11 @@ async fn dependency_serializes_with_submission() {
             let (accepted, added, ()) = tokio::join!(complete, block, gate.observe_then_commit(2));
             assert_eq!(added.is_ok(), edge_first, "{added:?}");
             assert_eq!(accepted.is_err(), edge_first, "{accepted:?}");
+            if edge_first {
+                s.require_guard("complete", "submitter", accepted.as_ref().unwrap_err());
+            } else {
+                s.require_guard("add-dependency", "owner", added.as_ref().unwrap_err());
+            }
             let after = raw_audit(&mut s.admin, c).await;
             let item = owner.show(c, "work", None).await.unwrap();
             assert_eq!(
@@ -52,6 +57,15 @@ async fn dependency_serializes_with_submission() {
                 assert_eq!(before["proofs"], after["proofs"]);
             }
         }
+        let (winner, loser) = if edge_first {
+            ("add-dependency", "complete")
+        } else {
+            ("complete", "add-dependency")
+        };
+        s.require_dispatch(
+            &format!("dependency-{edge_first}"),
+            &[(winner, "200", "receipt"), (loser, "409", "guard")],
+        );
         s.stop().await;
     }
 }
@@ -60,7 +74,7 @@ async fn dependency_serializes_with_submission() {
 async fn complete_competes_with_transfer_and_same_identity_turnover() {
     for transfer in [true, false] {
         for submission_first in [true, false] {
-            let mut s = Setup::start().await;
+            let mut s = Setup::decision_fixture().await;
             {
                 let c = &s.case;
                 let base = activate(&s, false).await;
@@ -95,6 +109,15 @@ async fn complete_competes_with_transfer_and_same_identity_turnover() {
                     tokio::join!(submission, move_lease, lock.observe_then_commit(2));
                 assert_eq!(ack.is_ok(), submission_first, "{ack:?}");
                 assert_eq!(shift.is_err(), submission_first, "{shift:?}");
+                if submission_first {
+                    s.require_guard(
+                        if transfer { "handoff" } else { "release" },
+                        "worker",
+                        shift.as_ref().unwrap_err(),
+                    );
+                } else {
+                    s.require_guard("complete", "submitter", ack.as_ref().unwrap_err());
+                }
                 let now = observe(&mut s.admin, c).await;
                 for field in ["journal", "receipts"] {
                     assert_eq!(
@@ -141,6 +164,16 @@ async fn complete_competes_with_transfer_and_same_identity_turnover() {
                 }
                 assert_eq!(raw_audit(&mut s.admin, c).await["leases"], 0);
             }
+            let movement = if transfer { "handoff" } else { "release" };
+            let (winner, loser) = if submission_first {
+                ("complete", movement)
+            } else {
+                (movement, "complete")
+            };
+            s.require_dispatch(
+                &format!("movement-{transfer}-{submission_first}"),
+                &[(winner, "200", "receipt"), (loser, "409", "guard")],
+            );
             s.stop().await;
         }
     }

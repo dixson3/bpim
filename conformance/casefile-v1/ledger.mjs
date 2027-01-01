@@ -210,6 +210,154 @@ const slotsByAuthority = new Map([
   ["answering human", ["reviewer"]],
 ]);
 
+// Index the installed HTTP portion of the decision regressions separately
+// from the packaged consumer's settlements and transfer controls.
+const decisionFixtures = [
+  [
+    "installed_case_and_revision_reads_preserve_state",
+    ["catalog-and-pins"],
+    [
+      "reflect",
+      "list",
+      "open",
+      "candidates",
+      "ready",
+      "show",
+      "resolve-pin",
+      "history",
+    ],
+  ],
+  [
+    "continuation::expired_original_stays_held",
+    ["expired-hold"],
+    ["case-recovery", "recover-start", "ready", "start-child"],
+  ],
+  [
+    "generations::rejection_is_an_observed_answer_but_keeps_the_gate_closed",
+    ["rejected-review"],
+    ["owner-status", "close-occurrence", "ready"],
+  ],
+  [
+    "failed_submission_approval_and_exact_commit_retest",
+    ["submission-recovery"],
+    ["complete", "proposal", "decision"],
+  ],
+  [
+    "human_and_amendment_serial_orders",
+    [
+      "vote-true-true",
+      "vote-true-false",
+      "vote-false-true",
+      "vote-false-false",
+    ],
+    ["decide-plan", "decision"],
+  ],
+  [
+    "orders::dependency_serializes_with_submission",
+    ["dependency-true", "dependency-false"],
+    ["complete", "add-dependency"],
+  ],
+  [
+    "orders::complete_competes_with_transfer_and_same_identity_turnover",
+    [
+      "movement-true-true",
+      "movement-true-false",
+      "movement-false-true",
+      "movement-false-false",
+    ],
+    ["complete", "handoff", "release"],
+  ],
+];
+
+// The locked queue order determines which request loses. Pin that request's
+// typed error to the daemon's settlement, independently of transfer failures.
+const losingCalls = {
+  "catalog-and-pins": ["owner", "history", "unknown-head"],
+  "expired-hold": ["worker", "start-child", "stale-acquisition"],
+  "rejected-review": ["owner", "close-occurrence", "approval-required"],
+  "vote-true-true": ["second", "decide-plan", "stale-base"],
+  "vote-true-false": ["second", "decide-plan", "stale-base"],
+  "vote-false-true": ["reviewer", "decide-plan", "stale-head"],
+  "vote-false-false": ["reviewer", "decide-plan", "stale-head"],
+  "dependency-true": ["submitter", "complete", "stale-head"],
+  "dependency-false": ["owner", "add-dependency", "stale-head"],
+  "movement-true-true": ["worker", "handoff", "run-ineligible"],
+  "movement-false-true": ["worker", "release", "run-ineligible"],
+  "movement-true-false": ["submitter", "complete", "stale-head"],
+  "movement-false-false": ["submitter", "complete", "stale-head"],
+};
+
+function fixtureRecord(test, variants, operations) {
+  const guards = variants
+    .filter((v) => Object.hasOwn(losingCalls, v))
+    .map((variant) => {
+      const [actor, operation, code] = losingCalls[variant];
+      assert(operations.includes(operation) && catalog.refusals.includes(code));
+      return { variant, actor, operation, code };
+    });
+  // Three queue orders permit completion. Only those orders create and read
+  // the linked immutable records, each followed by the same SQL snapshot.
+  const decisionReads = variants
+    .filter(
+      (variant) => variant.startsWith("vote-") && variant !== "vote-true-false",
+    )
+    .map((variant) => ({
+      variant,
+      operations: ["outcome", "failed-submissions", "evidence", "audit"],
+      wrongKind: 404,
+      staleGeneration: "stale-generation",
+      unchanged: true,
+    }));
+  return { test, variants, operations, guards, decisionReads };
+}
+
+export function decisionEffects(log, passed) {
+  const observed = log
+    .split("\n")
+    .filter((line) => line.startsWith("installed-decision "));
+  const expected = decisionFixtures.flatMap(([, variants]) =>
+    variants.map((v) => "installed-decision " + v),
+  );
+  assert.deepEqual(observed.sort(), expected.sort());
+  return decisionFixtures.map(([test, variants, operations]) => {
+    assert(passed.includes(test), test);
+    const start = "---- " + test + " stdout ----\n";
+    const sections = log.split(start);
+    assert.equal(sections.length, 2, test);
+    const block = sections[1].split(/\n---- |\nsuccesses:|\ntest result:/)[0];
+    assert.deepEqual(
+      block
+        .split("\n")
+        .filter((x) => x.startsWith("installed-decision "))
+        .sort(),
+      variants.map((v) => "installed-decision " + v).sort(),
+      test,
+    );
+    const record = fixtureRecord(test, variants, operations);
+    const markers = block.split("\n").filter((x) => x.startsWith("installed-"));
+    const pairs = record.guards.map(({ variant, actor, operation, code }) => {
+      const index = markers.indexOf("installed-decision " + variant);
+      assert.equal(
+        markers[index - 1],
+        `installed-guard ${operation} ${actor} ${code}`,
+        variant,
+      );
+      return markers[index - 1];
+    });
+    assert.equal(markers.length, variants.length + pairs.length);
+    return record;
+  });
+}
+
+export function checkDecisionEffects(signals) {
+  assert.deepEqual(
+    signals.decisionEffects,
+    decisionFixtures.map((args) => fixtureRecord(...args)),
+  );
+  for (const [test] of decisionFixtures)
+    assert(signals.casesRun.decisions.includes(test), test);
+}
+
 export function ledger(sample) {
   return definitions().map((row) => {
     const name = row.operation;
@@ -308,6 +456,13 @@ export function ledger(sample) {
       },
       observation: checked,
       providerResult: provider ? "passed" : "unobserved",
+      installedDecisionTests: sample.support.decisionEffects
+        .filter(
+          (item) =>
+            item.operations.includes(name) ||
+            item.decisionReads.some((read) => read.operations.includes(name)),
+        )
+        .map((item) => item.test),
       readBack: direct
         ? { suite, installation: 1, result: row.protectedReadBack }
         : null,
@@ -317,6 +472,7 @@ export function ledger(sample) {
 }
 
 export function checkLedger(run) {
+  checkDecisionEffects(run.support);
   const rebuilt = ledger(run);
   assert.deepEqual(run.checks, rebuilt);
   assert.equal(new Set(run.checks.map((x) => x.requirement)).size, 65);

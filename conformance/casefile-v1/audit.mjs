@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { boundaries, contractRow } from "./boundary.mjs";
-import { definitions, ledger } from "./ledger.mjs";
+import { checkDecisionEffects, definitions, ledger } from "./ledger.mjs";
 import { checkGeneration } from "./generation.mjs";
 import { byMember, validateCalls } from "./calls.mjs";
 const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
@@ -103,6 +103,7 @@ export function audit(item) {
   for (const row of tests) {
     assert.equal(row.result, "passed", row.id);
   }
+  checkDecisionEffects(item.signals);
   checkGeneration(item.signals.contrasts);
   const checks = ledger({ calls: streams, support: item.signals });
   assert.deepEqual(item.caseLedger.cases, checks);
@@ -306,6 +307,9 @@ export function challenge(base) {
     (x) => (x.links[1].directObservation.replayedAcrossRestart = false),
     (x) => (x.links[1].directObservation.statuses[2] = 200),
     (x) => (x.caseLedger.cases[1].readBack = null),
+    (x) => x.signals.decisionEffects.pop(),
+    (x) => x.signals.decisionEffects[3].variants.pop(),
+    (x) => x.signals.decisionEffects[2].operations.push("status"),
     (x) => x.signals.contrasts.pop(),
     (x) => x.caseLedger.restoredReadBacks--,
     (x) => x.caseLedger.undeclaredRefusals.push("reflect"),

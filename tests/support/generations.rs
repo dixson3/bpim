@@ -309,11 +309,12 @@ async fn two_revisions() {
 
 #[tokio::test]
 async fn rejection_is_an_observed_answer_but_keeps_the_gate_closed() {
-    let mut s = Setup::start().await;
+    let mut s = Setup::decision_fixture().await;
     let (plan, _, question) = prepare(&s).await;
     let no = human_answer(&s, &question, "reject", "refusal").await;
     settle_review(&s, &plan, &question, "passed").await;
     let client = s.http.casefile().await.unwrap();
+    let prior = observe(&mut s.admin, &s.case).await;
     let status = client.owner_status(&s.case, "parent").await.unwrap();
     assert_eq!(status["blockers"], json!(["rejected"]));
     assert_eq!(
@@ -321,15 +322,18 @@ async fn rejection_is_an_observed_answer_but_keeps_the_gate_closed() {
         "reject"
     );
     let cut = observe(&mut s.admin, &s.case).await;
-    assert!(
-        client
+    assert_eq!(prior, cut);
+    s.require_guard(
+        "close-occurrence",
+        "owner",
+        &client
             .guarded(
                 "close-occurrence",
                 "despite-refusal",
-                &gate(&s.case, &no, json!({}))
+                &gate(&s.case, &no, json!({})),
             )
             .await
-            .is_err()
+            .unwrap_err(),
     );
     assert_eq!(cut, observe(&mut s.admin, &s.case).await);
     assert!(
@@ -342,6 +346,15 @@ async fn rejection_is_an_observed_answer_but_keeps_the_gate_closed() {
             .unwrap()
             .ready
             .is_empty()
+    );
+    assert_eq!(cut, observe(&mut s.admin, &s.case).await);
+    s.require_dispatch(
+        "rejected-review",
+        &[
+            ("owner-status", "200", "read"),
+            ("close-occurrence", "409", "guard"),
+            ("ready", "200", "read"),
+        ],
     );
     s.stop().await;
 }

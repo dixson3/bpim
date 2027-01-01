@@ -49,7 +49,14 @@ for suite in "${suites[@]}"; do
     (( ${#names[@]} > 0 )) || exit 1
     filter=(--exact "${names[@]}")
   fi
-  cargo test --locked --offline --test "$suite" -- --test-threads=1 "${filter[@]}" >"$out/provider-$suite" 2>&1 || {
+  options=()
+  if [[ $suite == decisions ]]; then
+    options+=(--show-output)
+    if [[ $2 == focus ]]; then
+      filter+=(installed_case_and_revision_reads_preserve_state failed_submission_approval_and_exact_commit_retest generations::rejection_is_an_observed_answer_but_keeps_the_gate_closed)
+    fi
+  fi
+  CASEFILE_DECISION_DAEMON="$prefix/bpimd" cargo test --locked --offline --test "$suite" -- --test-threads=1 "${options[@]}" "${filter[@]}" >"$out/provider-$suite" 2>&1 || {
       printf "provider target %s failed\n" "$suite" >&2
       rg "^error:|^test .*FAILED|panicked at tests/" "$out/provider-$suite" | sed -E "s@.*panicked at (tests/[^ ]+).*@location: \1@" | head -6 >&2 || true
       exit 1

@@ -20,9 +20,29 @@ pub struct Setup {
     pub http: Client,
     pub agent: Client,
     pub human: Client,
-    server: tokio::task::JoinHandle<std::io::Result<()>>,
+    server: Listener,
     _cluster: Cluster,
 }
+enum Listener {
+    Local(tokio::task::JoinHandle<std::io::Result<()>>),
+    Installed(Box<tokio::process::Child>, tempfile::NamedTempFile),
+}
+
+impl Listener {
+    async fn shutdown(&mut self) {
+        match self {
+            Self::Local(task) => {
+                task.abort();
+                let _ = task.await;
+            }
+            Self::Installed(child, log) => {
+                child.kill().await.unwrap();
+                log.as_file().sync_all().unwrap();
+            }
+        }
+    }
+}
+
 impl Setup {
     pub fn config(url: &str, base: &str) -> Config {
         Config {
@@ -42,6 +62,16 @@ impl Setup {
         }
     }
     pub async fn start() -> Self {
+        Self::start_with(None).await
+    }
+
+    /// Only opt in for fixtures whose HTTP assertions can use a second pool.
+    #[allow(dead_code)] // Shared fixture compiled separately by other test targets.
+    pub async fn decision_fixture() -> Self {
+        Self::start_with(std::env::var_os("CASEFILE_DECISION_DAEMON")).await
+    }
+
+    async fn start_with(binary: Option<std::ffi::OsString>) -> Self {
         let cluster = Cluster::start().await;
         let root = cluster.url("postgres");
         bootstrap(&root).await.unwrap();
@@ -62,7 +92,50 @@ impl Setup {
             .await
             .unwrap();
         let scope = provider.scope(&case.address).unwrap();
-        let server = tokio::spawn(axum::serve(listener, router(provider.clone())).into_future());
+        let server = if let Some(binary) = binary {
+            assert!(std::path::Path::new(&binary).is_absolute());
+            let config = Self::config(&app, &base);
+            let log = tempfile::NamedTempFile::new().unwrap();
+            let address = listener.local_addr().unwrap();
+            drop(listener);
+            let mut child = tokio::process::Command::new(binary)
+                .env("BPIM_DATABASE_URL", &app)
+                .env("BPIM_BASE_URL", &base)
+                .env("BPIM_BIND", address.to_string())
+                .env(
+                    "BPIM_CREDENTIALS",
+                    serde_json::to_string(&config.credentials).unwrap(),
+                )
+                .env(
+                    "BPIM_HUMANS",
+                    serde_json::to_string(&config.humans).unwrap(),
+                )
+                .env_remove("BPIM_ARCHIVE_ROOT")
+                .env("BPIM_CASEFILE_RECEIPTS", "1")
+                .stderr(log.reopen().unwrap())
+                .kill_on_drop(true)
+                .spawn()
+                .unwrap();
+            tokio::time::timeout(std::time::Duration::from_secs(15), async {
+                loop {
+                    assert!(
+                        child.try_wait().unwrap().is_none(),
+                        "installed daemon exited"
+                    );
+                    if tokio::net::TcpStream::connect(address).await.is_ok() {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                }
+            })
+            .await
+            .expect("installed decision fixture readiness");
+            Listener::Installed(Box::new(child), log)
+        } else {
+            Listener::Local(tokio::spawn(
+                axum::serve(listener, router(provider.clone())).into_future(),
+            ))
+        };
         let client = |secret: &str| Client::new(&base, secret.into()).unwrap();
         let http = client("owner-key");
         let agent = client("worker-key");
@@ -86,11 +159,56 @@ impl Setup {
         setup.op("grant-worker", json!({"worker":"worker"})).await;
         setup
     }
+    // Check dispatch in this fixture only. The caller separately checks the
+    // returned pins, independent SQL state and rejected transitions.
+    #[allow(dead_code)] // Used by the decisions target only.
+    pub fn require_guard(&self, operation: &str, actor: &str, error: &Error) {
+        let Error::Guard(code) = error else {
+            panic!("unexpected decision refusal: {operation}")
+        };
+        if let Listener::Installed(_, log) = &self.server {
+            let facts = std::fs::read_to_string(log.path()).unwrap();
+            assert!(facts.lines().any(|line| {
+                matches!(line.split('\t').collect::<Vec<_>>().as_slice(),
+                    ["casefile-v1", op, "409", slot, "guard", actual] if *op == operation && *slot == actor && actual == code)
+            }), "missing installed decision guard {operation}");
+            println!("installed-guard {operation} {actor} {code}");
+        }
+    }
+
+    #[allow(dead_code)] // Used by the decisions target only.
+    pub fn require_reads(&self, members: &[&str]) {
+        for name in members {
+            self.check_settlement(name, "200", "read", Some("owner"));
+            self.check_settlement(name, "409", "guard", Some("owner"));
+        }
+    }
+
+    fn check_settlement(&self, name: &str, status: &str, effect: &str, actor: Option<&str>) {
+        if let Listener::Installed(_, log) = &self.server {
+            let facts = std::fs::read_to_string(log.path()).unwrap();
+            assert!(facts.lines().any(|line| {
+                matches!(line.split('\t').collect::<Vec<_>>().as_slice(),
+                    ["casefile-v1", op, http, slot, settlement, _] if *op == name && *http == status && *settlement == effect && actor.is_none_or(|who| who == *slot))
+            }), "missing installed decision observation {name} {status} {effect}");
+        }
+    }
+
+    #[allow(dead_code)] // Used by the decisions target only.
+    pub fn require_dispatch(&self, scenario: &str, expected: &[(&str, &str, &str)]) {
+        if let Listener::Installed(child, _) = &self.server {
+            assert!(child.id().is_some());
+            for (name, status, effect) in expected {
+                self.check_settlement(name, status, effect, None);
+            }
+            println!("installed-decision {scenario}");
+        }
+    }
+
     /// Restart only the listener owned by this fixture and reopen its pool.
     #[allow(dead_code)]
     pub async fn restart_with(&mut self, config: Config) {
-        self.server.abort();
-        let _ = (&mut self.server).await;
+        self.server.shutdown().await;
         self.provider.close().await;
         let listener = TcpListener::bind(self.base.strip_prefix("http://").unwrap())
             .await
@@ -99,21 +217,21 @@ impl Setup {
         self.session = self.provider.authenticate("owner-key").unwrap();
         self.worker = self.provider.authenticate("worker-key").unwrap();
         self.reviewer = self.provider.authenticate("human-key").unwrap();
-        self.server =
-            tokio::spawn(axum::serve(listener, router(self.provider.clone())).into_future());
+        self.server = Listener::Local(tokio::spawn(
+            axum::serve(listener, router(self.provider.clone())).into_future(),
+        ));
     }
     /// Shut down all public source traffic while retaining the operator's isolated
     /// SQL cluster for later source-first verification.
     #[allow(dead_code)]
     pub async fn take_offline(&mut self) {
-        self.server.abort();
+        self.server.shutdown().await;
         self.provider.close().await;
     }
-    pub async fn stop(self) {
+    pub async fn stop(mut self) {
         // Keep the server and all client handles alive until shutdown begins.
         drop((self.http, self.human, self.agent, self.base, self.app));
-        self.server.abort();
-        let _ = self.server.await;
+        self.server.shutdown().await;
         self.provider.close().await;
     }
     pub async fn op(&self, name: &str, args: Value) -> Value {

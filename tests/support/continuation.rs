@@ -230,9 +230,10 @@ pub(super) async fn held(s: &Setup, ttl: i64) -> Delivery {
 
 #[tokio::test]
 async fn expired_original_stays_held() {
-    let s = Setup::start().await;
+    let mut s = Setup::decision_fixture().await;
     let d = held(&s, 18).await;
     let actor = s.agent.casefile().await.unwrap();
+    let initial = observe(&mut s.admin, &s.case).await;
     let before = actor.recover_case(&s.case.id).await.unwrap();
     let active = &before["bindings"][0];
     assert_eq!(active["ownership"]["current"]["original_active"], true);
@@ -254,6 +255,7 @@ async fn expired_original_stays_held() {
     assert_eq!(row["continuation"]["state"], "pending");
     assert_eq!(row["run"], active["run"]);
     assert_eq!(row["binding"], active["binding"]);
+    assert_eq!(initial, observe(&mut s.admin, &s.case).await);
     let human = voters(&s).0;
     let vote = decision(&s.case, row, "approve");
     let delegate = human.casefile().await.unwrap();
@@ -263,17 +265,23 @@ async fn expired_original_stays_held() {
             .await
             .is_err()
     );
+    let before_secret = observe(&mut s.admin, &s.case).await;
     let secret = api.recover_starts(&s.case.id).await.unwrap();
+    assert_eq!(before_secret, observe(&mut s.admin, &s.case).await);
     let historical = api
         .replay_child_start(&secret["bindings"][0])
         .await
         .unwrap();
     assert_eq!(historical.value["binding"], row["binding"]["id"]);
-    assert!(
-        api.start_child("expired-restart", &d.command)
+    let replayed = observe(&mut s.admin, &s.case).await;
+    s.require_guard(
+        "start-child",
+        "worker",
+        &api.start_child("expired-restart", &d.command)
             .await
-            .is_err()
+            .unwrap_err(),
     );
+    assert_eq!(replayed, observe(&mut s.admin, &s.case).await);
     let assigned = Assignment::allow(
         &s.http.casefile().await.unwrap(),
         &s.case,
@@ -321,10 +329,21 @@ async fn expired_original_stays_held() {
             .await
             .is_err()
     );
+    let prior = observe(&mut s.admin, &s.case).await;
     let cut = api.recover_case(&s.case.id).await.unwrap();
     assert_eq!(cut["bindings"][0]["continuation"], row["continuation"]);
     assert_eq!(cut["bindings"][0]["delivery"]["hold"], true);
     assert!(api.ready(&s.case).await.unwrap().ready.is_empty());
+    assert_eq!(prior, observe(&mut s.admin, &s.case).await);
+    s.require_dispatch(
+        "expired-hold",
+        &[
+            ("case-recovery", "200", "read"),
+            ("recover-start", "200", "read"),
+            ("ready", "200", "read"),
+            ("start-child", "409", "guard"),
+        ],
+    );
     s.stop().await;
 }
 

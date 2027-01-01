@@ -376,12 +376,30 @@ async fn coordinated(f: &mut Setup, yes_first: bool, complete_first: bool) {
     }
     let (winner, loser, finish, ()) =
         tokio::join!(first, last, accept, block.observe_then_commit(3));
-    assert!(loser.is_err());
+    f.require_guard(
+        "decide-plan",
+        if yes_first { "second" } else { "reviewer" },
+        loser.as_ref().unwrap_err(),
+    );
     let win = winner.unwrap();
     let value = &win.value;
     let expected_actor = if yes_first { "reviewer" } else { "second" };
     let choice = if yes_first { "approve" } else { "reject" };
+    let decision_cut = observe(&mut f.admin, c).await;
     let fact = view(&current, c, "decision", &value["decision"]).await;
+    let wrong_kind: Reference = serde_json::from_value(pending["proposal"].clone()).unwrap();
+    assert!(matches!(
+        current.decision_record(c, "decision", &wrong_kind).await,
+        Err(Error::Missing)
+    ));
+    let mut stale = c.clone();
+    stale.generation += 1;
+    let actual: Reference = serde_json::from_value(value["decision"].clone()).unwrap();
+    assert!(matches!(
+        current.decision_record(&stale, "decision", &actual).await,
+        Err(Error::Guard("stale-generation"))
+    ));
+    assert_eq!(decision_cut, observe(&mut f.admin, c).await);
     assert_eq!(fact["decision"], choice);
     assert_eq!(fact["principal"], expected_actor);
     assert_eq!(fact["proposal"], pending["proposal"]);
@@ -401,6 +419,7 @@ async fn coordinated(f: &mut Setup, yes_first: bool, complete_first: bool) {
         usize::from(finish.is_ok())
     );
     if let Ok(committed) = finish {
+        let read_cut = observe(&mut f.admin, c).await;
         let accepted = view(&current, c, "outcome", &committed.value["outcome"]).await;
         assert_eq!(accepted["worker"], "worker");
         assert_eq!(accepted["submitter"], "outsider");
@@ -434,6 +453,34 @@ async fn coordinated(f: &mut Setup, yes_first: bool, complete_first: bool) {
             view(&current, c, "audit", &committed.value["audit"]).await["actor"],
             "outsider"
         );
+        // Resolve a real, visible decision pin through each wrong member. A
+        // client-side schema rejection would never reach the service.
+        let decision_pin = &actual;
+        for member in ["outcome", "failed-submissions", "evidence", "audit"] {
+            assert!(
+                matches!(
+                    current.decision_record(c, member, decision_pin).await,
+                    Err(Error::Missing)
+                ),
+                "{member}"
+            );
+            let subject = if member == "failed-submissions" {
+                "submission"
+            } else {
+                member
+            };
+            let correct: Reference =
+                serde_json::from_value(committed.value[subject].clone()).unwrap();
+            assert!(
+                matches!(
+                    current.decision_record(&stale, member, &correct).await,
+                    Err(Error::Guard("stale-generation"))
+                ),
+                "{member}"
+            );
+        }
+        assert_eq!(read_cut, observe(&mut f.admin, c).await);
+        f.require_reads(&["outcome", "failed-submissions", "evidence", "audit"]);
     } else {
         assert!(observed["heads"].get("correct").is_none());
         assert!(observed["heads"].get("check").is_none());
@@ -455,11 +502,126 @@ async fn coordinated(f: &mut Setup, yes_first: bool, complete_first: bool) {
     assert_eq!(raw_audit(&mut f.admin, c).await, observed);
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn installed_case_and_revision_reads_preserve_state() {
+    let mut s = Setup::decision_fixture().await;
+    let owner = s.http.casefile().await.unwrap();
+    let worker = s.agent.casefile().await.unwrap();
+    let visitor = Client::new(&s.base, "other-key".into()).unwrap();
+    let hidden = visitor.casefile().await.unwrap();
+    let before = observe(&mut s.admin, &s.case).await;
+    let catalog = owner.reflect().await.unwrap();
+    assert!(!catalog.is_empty());
+    assert_eq!(owner.list().await.unwrap(), vec![s.case.clone()]);
+    assert_eq!(owner.open(&s.case.id).await.unwrap(), s.case);
+    assert!(hidden.list().await.unwrap().is_empty());
+    assert!(matches!(hidden.open(&s.case.id).await, Err(Error::Missing)));
+    assert!(worker.candidates().await.unwrap().is_empty());
+    assert!(worker.ready(&s.case).await.unwrap().ready.is_empty());
+    assert_eq!(before, observe(&mut s.admin, &s.case).await);
+
+    let base = activate(&s, false).await;
+    let row = new_task(&s, &base, "work").await;
+    let original = s.head("work").await;
+    assert_eq!(json!(original.id), row);
+    let prior = observe(&mut s.admin, &s.case).await;
+    let available = worker.ready(&s.case).await.unwrap();
+    assert_eq!(available.ready, vec![original.id.clone()]);
+    assert_eq!(worker.candidates().await.unwrap(), vec![available]);
+    assert_eq!(prior, observe(&mut s.admin, &s.case).await);
+
+    let (assignment, lease) = acquire(&s, &row).await;
+    assert_eq!(s.head("work").await, original);
+    let locked = observe(&mut s.admin, &s.case).await;
+    assert!(worker.ready(&s.case).await.unwrap().ready.is_empty());
+    assert!(worker.candidates().await.unwrap().is_empty());
+    assert_eq!(locked, observe(&mut s.admin, &s.case).await);
+    let finish_request = finish(&assignment, &lease, &base, "passed", Value::Null);
+    let submitter = Client::new(&s.base, "other-key".into()).unwrap();
+    submitter
+        .casefile()
+        .await
+        .unwrap()
+        .guarded("complete", "catalog-finish", &finish_request)
+        .await
+        .unwrap();
+    let current = s.head("work").await;
+    assert_ne!(current.id, original.id);
+    let cut = observe(&mut s.admin, &s.case).await;
+    assert!(worker.ready(&s.case).await.unwrap().ready.is_empty());
+    assert!(worker.candidates().await.unwrap().is_empty());
+    assert_eq!(owner.show(&s.case, "work", None).await.unwrap(), current);
+    let pin = Reference {
+        id: "work".into(),
+        scope: Some(s.case.address.clone()),
+        rev: Some(original.id.rev),
+    };
+    assert_eq!(owner.resolve_pin(&s.case, &pin).await.unwrap(), original);
+    assert_eq!(worker.resolve_pin(&s.case, &pin).await.unwrap(), original);
+    assert_eq!(worker.show(&s.case, "work", None).await.unwrap(), current);
+    assert!(matches!(
+        worker.history(&s.case, "work").await,
+        Err(Error::Refused("forbidden"))
+    ));
+    let history = owner.history(&s.case, "work").await.unwrap();
+    assert!(history.contains(&original) && history.contains(&current));
+    let revisions: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "SELECT rev::uuid FROM bpim.revisions WHERE scope=$1 AND id='work' ORDER BY rev::uuid",
+    )
+    .bind(s.scope.0.to_string())
+    .fetch_all(&mut s.admin)
+    .await
+    .unwrap();
+    let mut returned = history.iter().map(|item| item.id.rev).collect::<Vec<_>>();
+    returned.sort();
+    assert_eq!(returned, revisions);
+    let absent = Reference {
+        rev: Some(uuid::Uuid::new_v4()),
+        ..pin.clone()
+    };
+    assert!(matches!(
+        owner.resolve_pin(&s.case, &absent).await,
+        Err(Error::Missing)
+    ));
+    assert!(matches!(
+        owner.show(&s.case, "work", absent.rev).await,
+        Err(Error::Missing)
+    ));
+    let missing = owner.history(&s.case, "absent").await.unwrap_err();
+    assert!(matches!(missing, Error::Guard("unknown-head")));
+    s.require_guard("history", "owner", &missing);
+    assert_eq!(cut["heads"]["work"], json!(current.id.rev));
+    assert_eq!(cut, observe(&mut s.admin, &s.case).await);
+    s.require_dispatch(
+        "catalog-and-pins",
+        &[
+            ("reflect", "200", "read"),
+            ("list", "200", "read"),
+            ("open", "200", "read"),
+            ("ready", "200", "read"),
+            ("candidates", "200", "read"),
+            ("show", "200", "read"),
+            ("resolve-pin", "200", "read"),
+            ("history", "200", "read"),
+        ],
+    );
+    s.stop().await;
+}
+
+#[tokio::test]
 async fn human_and_amendment_serial_orders() {
     for yes in [true, false] {
         for complete in [true, false] {
-            let mut f = Setup::start().await;
+            let mut f = Setup::decision_fixture().await;
             coordinated(&mut f, yes, complete).await;
+            f.require_dispatch(
+                &format!("vote-{yes}-{complete}"),
+                &[
+                    ("decide-plan", "200", "receipt"),
+                    ("decide-plan", "409", "guard"),
+                    ("decision", "200", "read"),
+                    ("decision", "409", "guard"),
+                ],
+            );
             f.stop().await;
         }
     }
@@ -475,7 +637,7 @@ async fn crash_gate(admin: &mut sqlx::PgConnection, fail: bool) {
 }
 #[tokio::test]
 async fn failed_submission_approval_and_exact_commit_retest() {
-    let mut s = Setup::start().await;
+    let mut s = Setup::decision_fixture().await;
     let base = activate(&s, true).await;
     let c = &s.case;
     let next = put(&s, "next", "plan").await;
@@ -621,5 +783,14 @@ async fn failed_submission_approval_and_exact_commit_retest() {
         .await
         .unwrap();
     assert!(worker.ready(c).await.unwrap().ready.is_empty());
+    s.require_dispatch(
+        "submission-recovery",
+        &[
+            ("complete", "200", "receipt"),
+            ("complete", "409", "conflict"),
+            ("proposal", "200", "read"),
+            ("decision", "200", "read"),
+        ],
+    );
     s.stop().await;
 }

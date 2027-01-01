@@ -75,6 +75,18 @@ Read `caseLedger.cases[].installedContrast` alongside the positive settlements a
 
 The transfer also runs the installed `repair-blob` on the stopped source's disposable store. A wrong backup under the storage role and correct bytes under the application role must both leave the object absent. The storage role restores the exact fixture, then a successful intact retry preserves its inode, modification time and bytes. The existing relocation, activation and retirement checks follow. This is operator evidence only.
 
+### Decision tests using the installed service
+
+In the decisions target the gate sets `CASEFILE_DECISION_DAEMON` to the absolute path of the run's installed server. Seven regression tests opt into this path. In ordinary Cargo runs with that variable absent they exercise the in-process router. Each opted-in setup starts a service with a separate pool on the fixture's private database. The setup session and SQL administrator remain local. These tests use the repository's public HTTP client. The packaged downstream driver runs separately.
+
+Read `signals.decisionEffects` with each row's `installedDecisionTests`. Each variant must appear under its own passing Rust test. The fixture checks the operation, status and settlement against the daemon's private log and compares typed guards with that same service's refusal code. Only fixed scenario names and public refusal codes enter the projection. The SQL observer compares heads, revision counts, workers, journal digests, leases, receipts and audit pins. Its snapshots stay private.
+
+- The catalog test checks a visible case and an ungranted caller, worker discovery before creation, during availability, under a lease and after completion, current and historical resources, missing pins and owner-only history. The lease changes eligibility while preserving the work revision. The committed submission advances the head. History must match the database revision set. Discovery and resource reads preserve the observed database state.
+- The expiry and rejected-review tests check the original holder's recovery, private replay, blocked child launch and rejected approval. They compare the same database before and after reads and protected refusals.
+- The submission test injects a deferred commit error and checks rollback, receipt recovery and changed-input conflicts. The order tests use SQL lock waiters to place competing requests and compare the winner and loser with journal entries, leases and stored results. The first vote flag selects approval, the first movement flag selects handoff, and the last flag in both names places completion first. The dependency flag places the new edge first.
+
+The operation index identifies which assertions to inspect. It does not grant a blanket contrast to every operation a test invokes. The installed consumer's transfer observations, the direct SQL fixtures and external draft admission retain separate results.
+
 ### Matching typed refusals to the served contract
 
 For the sixty typed destination failures the projector requires a matching service observation on the second transfer installation. Operation, owner slot, HTTP 409, guard settlement and exact wire code must agree with the client probe. The opt-in service log carries a static guard spelling or the fixed request-conflict code. HTTP success has a null code. The parser accepts only catalog codes and the operation's independently prescribed transfer contrast. The five HTTP 400 probes stop before dispatch and have no service slot.
