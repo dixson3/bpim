@@ -2,6 +2,7 @@
 // Consume the stopped process log locally. No unrecognized string can become
 // part of a member observation, including an ordinary target or a principal.
 import assert from "node:assert/strict";
+import { verifiedCode } from "./generation.mjs";
 import { readFileSync } from "node:fs";
 
 const [first, suite, ...rest] = process.argv.slice(2);
@@ -17,7 +18,8 @@ const series = [first, ...rest].map((file) => {
   const raw = readFileSync(file, "utf8");
   for (const line of raw.split("\n")) {
     if (!line.startsWith("casefile-v1")) continue;
-    const [tag, name, status, slot, effect, ...extra] = line.split("\t");
+    const [tag, name, status, slot, effect, reason, ...extra] =
+      line.split("\t");
     assert(tag === "casefile-v1" && !extra.length && known.has(name));
     assert(status === "200" || status === "409");
     assert(
@@ -43,11 +45,17 @@ const series = [first, ...rest].map((file) => {
       conflicts: 0,
       observed: [],
     };
+    const code = status === "200" ? null : reason;
+    if (status === "200") assert.equal(reason, "-");
+    else {
+      assert(verifiedCode(name, code), name);
+      assert.equal(code === "request-conflict", effect === "conflict", name);
+    }
     let seen = entry.observed.find(
-      (x) => x.slot === slot && x.effect === effect,
+      (x) => x.slot === slot && x.effect === effect && x.code === code,
     );
     if (!seen) {
-      seen = { slot, effect, status: Number(status), count: 0 };
+      seen = { slot, effect, code, status: Number(status), count: 0 };
       entry.observed.push(seen);
     }
     seen.count++;

@@ -11,6 +11,7 @@ pub struct CasefileMethod {
     pub(crate) operation: &'static str,
     pub(crate) actor: &'static str,
     pub(crate) settlement: &'static str,
+    pub(crate) refusal: Option<&'static str>,
 }
 
 impl CasefileMethod {
@@ -27,6 +28,11 @@ impl CasefileMethod {
     /// Registry reply, guarded receipt, read or declared refusal.
     pub fn settlement(self) -> &'static str {
         self.settlement
+    }
+
+    /// Static service refusal. Never derived from a principal, argument or free-form diagnostic.
+    pub fn refusal(self) -> Option<&'static str> {
+        self.refusal
     }
 }
 pub mod definitions;

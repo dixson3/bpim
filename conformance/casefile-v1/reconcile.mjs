@@ -182,11 +182,6 @@ function passedNames(log) {
 function publicFacts() {
   const casesRun = {};
   for (const suite of suites) {
-    if (
-      mode === "focus" &&
-      !["casefile", "resources", "restore"].includes(suite)
-    )
-      continue;
     const log = read(at("provider-" + suite));
     const footer = [
       ...log.matchAll(
@@ -209,7 +204,6 @@ function publicFacts() {
   assert.equal(records.length, 1);
   const contrasts = JSON.parse(records[0].slice(8));
   checkGeneration(contrasts);
-  if (mode === "focus") return { casesRun, contrasts };
   const lines = (which) => read(at("consumer-" + which)).split("\n");
   const archives = lines("offline"),
     cycles = lines("cycles"),
@@ -342,16 +336,9 @@ function evaluate(x, disposition) {
   assert(h.cursor > 0 && h.heads > 0 && h.generation === 1);
   const proof = x.support;
   for (const [id, , suite, name] of cases) {
-    if (
-      mode === "focus" &&
-      !["resources", "casefile"].includes(suite) &&
-      id !== "paired"
-    )
-      continue;
     assert(proof.casesRun[suite]?.includes(name), id);
   }
   assert.equal(disposition, "hold");
-  if (mode === "focus") return;
 
   assert.deepEqual(proof.cuts, ["work 21 6", "normal 30 7", "held 34 8"]);
   assert.equal(proof.failureCount, 21);
@@ -414,12 +401,10 @@ function controls(base) {
     (x) => x.wire.provision.pop(),
     (x) => (x.finish.fixtures = "changed"),
   ];
-  if (mode === "focus") changes = changes.filter((_, i) => i < 14 || i === 20);
-  if (mode !== "focus")
-    changes.push(
-      (x) => x.support.recoveryControls.splice(1, 1),
-      (x) => (x.support.recoveryControls[3] = "ACCEPTED changed-successor"),
-    );
+  changes.push(
+    (x) => x.support.recoveryControls.splice(1, 1),
+    (x) => (x.support.recoveryControls[3] = "ACCEPTED changed-successor"),
+  );
   changes.push(
     (x) => (x.wire.repeat = false),
     (x) => (x.wire.replay = false),
@@ -466,6 +451,14 @@ function controls(base) {
   changes.push(
     (x) => (x.support.contrasts[0].status = 200),
     (x) => (x.support.contrasts[2].code = "wrong-generation"),
+    (x) =>
+      (x.checks.find(
+        (row) => row.installedContrast.status === 409,
+      ).installedContrast.declared = false),
+    (x) =>
+      (x.checks.find(
+        (row) => row.installedContrast.status === 409,
+      ).refusal.settlements[0].code = "changed-guard"),
     (x) => (x.support.contrasts[0].transaction = true),
     (x) => (x.support.contrasts[1].history = "changed"),
     (x) => (x.support.contrasts[1].guardState = "changed"),
@@ -607,6 +600,9 @@ function main() {
       withLocalReadBack: sample.checks.filter((x) => x.readBack).length,
       restoredReadBacks: sample.checks.filter((x) => x.installedContrast)
         .length,
+      undeclaredRefusals: sample.checks
+        .filter((x) => x.installedContrast.declared === false)
+        .map((x) => x.operation),
       perMemberDecision: "independent review required",
     },
     installedContrasts: [

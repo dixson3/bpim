@@ -1,16 +1,14 @@
 // A settled HTTP operation, a state observation and a provider assertion are
 // different evidence. The suite identities below name actual service lifetimes.
 import assert from "node:assert/strict";
+import { verifiedCode } from "./generation.mjs";
 import { readFileSync } from "node:fs";
 
 const pins = JSON.parse(
   readFileSync(new URL("./members.json", import.meta.url)),
 );
 const members = new Set(pins.operations.map((x) => x.name));
-const stages = (mode) =>
-  mode === "focus"
-    ? ["registry", "transfer"]
-    : ["registry", "transfer", "offline", "cycles", "recovery"];
+const stages = () => ["registry", "transfer", "offline", "cycles", "recovery"];
 
 export function collect(root, mode) {
   const checks = readFileSync(root + "/transfer", "utf8")
@@ -62,6 +60,7 @@ export function validateCalls(facts, mode) {
           assert.deepEqual(Object.keys(fact), [
             "slot",
             "effect",
+            "code",
             "status",
             "count",
           ]);
@@ -78,15 +77,21 @@ export function validateCalls(facts, mode) {
           );
           assert.equal(fact.slot === "public", item.name === "reflect");
           assert(Number.isSafeInteger(fact.count) && fact.count > 0);
-          const k = fact.slot + ":" + fact.effect;
+          const k = JSON.stringify([fact.slot, fact.effect, fact.code]);
           assert(!tagged.has(k));
           tagged.add(k);
           if (fact.status === 200) {
             assert(["read", "registry", "receipt"].includes(fact.effect));
+            assert.equal(fact.code, null);
             accepted += fact.count;
           } else {
             assert.equal(fact.status, 409);
             assert(["guard", "conflict"].includes(fact.effect));
+            assert(verifiedCode(item.name, fact.code));
+            assert.equal(
+              fact.code === "request-conflict",
+              fact.effect === "conflict",
+            );
             conflicts += fact.count;
           }
         }
@@ -151,7 +156,6 @@ export function validateCalls(facts, mode) {
   assert.equal(count(destination, "retire")?.accepted, 0);
   assert.equal(count(destination, "retire")?.conflicts, 1);
   assert(!count(retired, "activate"));
-  if (mode === "focus") return;
   // Refusals alone cannot establish a positive installed dispatch. Explicit
   // scope and effect obligations remain independent of this minimum.
   for (const name of members) {

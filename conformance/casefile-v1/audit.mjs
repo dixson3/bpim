@@ -23,8 +23,7 @@ const pins = JSON.parse(read("members.json"));
 // a new installation. Neither the operation nor the slot alone identifies it.
 export function recover(links, mode) {
   const suite = { registry: [[], []], transfer: [[], [], []] };
-  if (mode !== "focus")
-    Object.assign(suite, { offline: [[]], cycles: [[]], recovery: [[]] });
+  Object.assign(suite, { offline: [[]], cycles: [[]], recovery: [[]] });
   for (const row of links) {
     for (const call of row.http) {
       const store = suite[call.suite]?.[call.installation - 1];
@@ -102,12 +101,7 @@ export function audit(item) {
   );
   assert.deepEqual(item.tests, tests);
   for (const row of tests) {
-    if (
-      mode !== "focus" ||
-      ["resources", "casefile"].includes(row.suite) ||
-      row.id === "paired"
-    )
-      assert.equal(row.result, "passed", row.id);
+    assert.equal(row.result, "passed", row.id);
   }
   checkGeneration(item.signals.contrasts);
   const checks = ledger({ calls: streams, support: item.signals });
@@ -148,6 +142,12 @@ export function audit(item) {
   assert.equal(item.caseLedger.negative, negative);
   assert.equal(item.caseLedger.withLocalReadBack, paired);
   assert.equal(item.caseLedger.restoredReadBacks, checks.length);
+  assert.deepEqual(
+    item.caseLedger.undeclaredRefusals,
+    checks
+      .filter((x) => x.installedContrast.declared === false)
+      .map((x) => x.operation),
+  );
   assert.equal(paired, 5);
   const original = item.links.find(
     (x) => x.operation === "provision",
@@ -187,6 +187,26 @@ export function challenge(base) {
     reject((x) => x.links.splice(i, 1));
     reject((x) => x.caseLedger.cases.splice(i, 1));
     if (row.http.length) reject((x) => x.links[i].http.splice(0));
+    const probe = base.caseLedger.cases[i].installedContrast;
+    if (probe.status === 409) {
+      // A real, unrelated refusal on the same endpoint is not proof of this contrast.
+      reject((x) => {
+        const calls = x.links[i].http.find(
+          (h) => h.suite === "transfer" && h.installation === 2,
+        );
+        const denial = calls.observed.find(
+          (call) => call.code === probe.code && call.slot === "owner",
+        );
+        denial.code =
+          probe.code === "stale-generation"
+            ? "restore-integrity"
+            : "stale-generation";
+      });
+      reject(
+        (x) =>
+          (x.caseLedger.cases[i].installedContrast.declared = !probe.declared),
+      );
+    }
   }
   for (let i = 0; i < base.tests.length; i++)
     reject((x) => x.tests.splice(i, 1));
@@ -212,6 +232,11 @@ export function challenge(base) {
     (x) => (x.caseLedger.cases[1].readBack = null),
     (x) => x.signals.contrasts.pop(),
     (x) => x.caseLedger.restoredReadBacks--,
+    (x) => x.caseLedger.undeclaredRefusals.push("reflect"),
+    (x) =>
+      (x.caseLedger.cases.find(
+        (c) => c.installedContrast.status === 409,
+      ).refusal.settlements[0].code = "unknown-contrast"),
     (x) => (x.caseLedger.cases[1].installedContrast.evidence = "lost"),
     (x) => (x.signals.contrasts[1].transaction = true),
     (x) => (x.signals.contrasts[3].status = 200),

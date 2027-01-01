@@ -14,17 +14,19 @@ unset CASEFILE_PUBLIC_MEMBERS BPIM_CASEFILE_RECEIPTS NODE_OPTIONS NODE_PATH CYCL
 # Tests get their own stores. Keep the unstructured process streams local.
 bash "$here/restart" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/live" 2>&1
 bash "$here/cut" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/transfer" 2>&1
-if [[ $2 != focus ]];then
-  for suite in offline cycles recovery; do
+for suite in offline cycles recovery; do
     CASEFILE_PUBLIC_MEMBERS=1 STORY_SUITE=$suite bash "$samples/run-live" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/consumer-$suite" 2>&1
-  done
-fi
-suites=(casefile resources restore)
-if [[ $2 != focus ]]; then suites+=(guards ownership completion instances definitions decisions archive); fi
+done
+suites=(casefile resources restore guards ownership completion instances definitions decisions archive)
 for suite in "${suites[@]}"; do
   filter=()
-  if [[ $2 == focus && $suite == restore ]];then filter=(paired_owner);fi
-  cargo test --locked --offline --test "$suite" "${filter[@]}" -- --test-threads=1 >"$out/provider-$suite" 2>&1 || {
+  if [[ $2 == focus && $suite != casefile && $suite != resources ]];then
+    # Focus selects the exact provider assertions cited in the inventory.
+    mapfile -t names < <(awk -F $'\t' -v s="$suite" '$3==s {print $4}' "$here/witnesses.tsv")
+    (( ${#names[@]} > 0 )) || exit 1
+    filter=(--exact "${names[@]}")
+  fi
+  cargo test --locked --offline --test "$suite" -- --test-threads=1 "${filter[@]}" >"$out/provider-$suite" 2>&1 || {
       printf "provider target %s failed\n" "$suite" >&2
       rg "^error:|^test .*FAILED|panicked at tests/" "$out/provider-$suite" | sed -E "s@.*panicked at (tests/[^ ]+).*@location: \1@" | head -6 >&2 || true
       exit 1

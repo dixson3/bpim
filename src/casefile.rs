@@ -887,14 +887,16 @@ async fn invoke(
         Some("second") => "second",
         Some(_) => "other",
     };
-    let observed = |mut response: Response, settlement: &'static str| {
+    let observed = |mut response: Response, settlement: &'static str, refusal| {
         response.extensions_mut().insert(CasefileMethod {
             operation: name,
             actor: slot,
             settlement,
+            refusal,
         });
         response
     };
+    let mut refusal = None;
     let mut effect = if name == "provision" {
         "registry"
     } else {
@@ -913,7 +915,7 @@ async fn invoke(
                         json!({"outcome":{"kind":"success","value":committed.value},"callId":committed.call_id,"transaction":committed.transaction,"cause":committed.cause}),
                         false,
                     )?;
-                    return Ok(observed(message, "receipt"));
+                    return Ok(observed(message, "receipt", None));
                 }
                 Err(e) => Err(e),
             }
@@ -923,11 +925,13 @@ async fn invoke(
         match result {
             Ok(v) => json!({"kind":"success","value":v}),
             Err(e @ (Error::Conflict | Error::Guard(_))) => {
-                effect = if matches!(e, Error::Conflict) {
-                    "conflict"
+                let (settlement, code) = if let Error::Guard(code) = &e {
+                    ("guard", *code)
                 } else {
-                    "guard"
+                    ("conflict", "request-conflict")
                 };
+                effect = settlement;
+                refusal = Some(code);
                 json!({"kind":"failure","error":{"kind":"bpim.casefile","code":e.to_string(),"retry":"after-state-change"}})
             }
             Err(e) => return Err(e.into()),
@@ -939,5 +943,5 @@ async fn invoke(
         json!({"outcome":outcome,"callId":call,"cause":context.cause}),
         false,
     )?;
-    Ok(observed(message, effect))
+    Ok(observed(message, effect, refusal))
 }

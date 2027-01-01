@@ -131,6 +131,14 @@ function shape(operation) {
     operation,
   );
 }
+// Retain an exact, operation-specific mismatch as a blocker. It is not a
+// declaration and must never extend the advertised set of refusal codes.
+export function verifiedCode(name, code) {
+  return (
+    pins.refusals.includes(code) || (!shape(name) && code === expected(name))
+  );
+}
+
 export function checkGeneration(rows) {
   assert(Array.isArray(rows));
   const expectedRows = pins.operations.map(({ name }) => ({

@@ -13,7 +13,10 @@ esac
 if [[ $mode == paired && ( $2 != /* || ! -d $2 ) ]];then exit 2; fi
 unset BPIM_CASEFILE_RECEIPTS CASEFILE_PUBLIC_MEMBERS NODE_OPTIONS NODE_PATH
 [[ -f $base/members.json && -f Cargo.lock && -f $consumer/Cargo.lock ]]
-for tool in git node cargo podman tar flock curl sha256sum rg; do command -v "$tool" >/dev/null; done
+for tool in git node cargo podman tar flock curl sha256sum rg awk; do command -v "$tool" >/dev/null; done
+# The completion fixture records an actual revision. Refuse an unborn source
+# checkout before staging the package, image or database.
+git rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null || { echo 'A source commit is required for the completion fixture.' >&2; exit 2; }
 mkdir -p target
 scratch=$(mktemp -d "$root/target/casefile-v1.XXXXXXXX")
 work=$scratch/private

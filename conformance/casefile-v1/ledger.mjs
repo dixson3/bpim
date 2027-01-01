@@ -217,7 +217,9 @@ export function ledger(sample) {
             x.suite === "transfer" &&
             x.installation === 2 &&
             x.slot === "owner" &&
-            x.status === 409,
+            x.status === 409 &&
+            x.code === installedContrast.code &&
+            x.effect === "guard",
         ),
         name,
       );
@@ -260,6 +262,10 @@ export function ledger(sample) {
       ...row,
       installedContrast: {
         ...installedContrast,
+        declared:
+          installedContrast.status === 400
+            ? null
+            : catalog.refusals.includes(installedContrast.code),
         installation: 2,
         suite: "transfer",
         subject:
@@ -291,10 +297,9 @@ export function checkLedger(run) {
   assert.equal(new Set(run.checks.map((x) => x.requirement)).size, 65);
   const tests = new Set(run.expectedAssertions.map((x) => x[0]));
   assert(run.checks.every((x) => tests.has(x.witness)));
-  if (run.mode !== "focus")
-    assert(
-      run.checks.every(
-        (x) => x.positive.settlements.length && x.providerResult === "passed",
-      ),
-    );
+  assert(
+    run.checks.every(
+      (x) => x.positive.settlements.length && x.providerResult === "passed",
+    ),
+  );
 }

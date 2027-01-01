@@ -48,11 +48,12 @@ async fn member_receipt(
     let response = next.run(request).await;
     if let Some(member) = response.extensions().get::<bpim::CasefileMethod>() {
         eprintln!(
-            "casefile-v1\t{}\t{}\t{}\t{}",
+            "casefile-v1\t{}\t{}\t{}\t{}\t{}",
             member.name(),
             response.status().as_u16(),
             member.synthetic_role(),
-            member.settlement()
+            member.settlement(),
+            member.refusal().unwrap_or("-")
         );
     }
     response
