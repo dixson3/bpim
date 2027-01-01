@@ -12,10 +12,13 @@ use std::{
 };
 use tokio::io::{AsyncBufReadExt, BufReader};
 use uuid::Uuid;
+mod cuts;
 mod delivery;
 mod inventory;
 mod lifecycle;
+mod occupancy;
 mod offline;
+mod views;
 mod work;
 const ACTIVE: &str = "workflow/active-plan";
 const POLICY: &str = "workflow/policy";
@@ -169,6 +172,15 @@ impl Live {
         }
         check(self.admitted, "incompatible")?;
         let api = self.http.casefile().await.map_err(refusal)?;
+        if op == "installed_ownership" {
+            return self.installed_ownership().await;
+        }
+        if op == "installed_activation" || op == "installed_retirement" {
+            return self.installed_move(op == "installed_activation").await;
+        }
+        if op == "installed_cut" {
+            return self.installed_cut().await;
+        }
         if op == "open" {
             check(self.case.is_none(), "already_open")?;
             let file = PathBuf::from(word(&a["locator"])?);
@@ -308,7 +320,14 @@ async fn main() {
             last = id;
             // The compatibility fixture combines setup and all child and parent calls
             // in one frame. Leave single-operation deadlines intact.
-            let budget = if op == "delivery_story" { 150 } else { 15 };
+            let budget = if matches!(
+                op,
+                "delivery_story" | "installed_cut" | "installed_ownership"
+            ) {
+                150
+            } else {
+                15
+            };
             tokio::time::timeout(Duration::from_secs(budget), s.dispatch(op, &q["args"]))
                 .await
                 .unwrap_or(Err("timeout"))

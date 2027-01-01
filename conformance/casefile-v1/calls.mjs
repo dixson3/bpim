@@ -9,13 +9,24 @@ const pins = JSON.parse(
 const members = new Set(pins.operations.map((x) => x.name));
 const stages = (mode) =>
   mode === "focus"
-    ? ["registry"]
-    : ["registry", "offline", "cycles", "recovery"];
+    ? ["registry", "transfer"]
+    : ["registry", "transfer", "offline", "cycles", "recovery"];
 
 export function collect(root, mode) {
+  const checks = readFileSync(root + "/transfer", "utf8")
+    .split("\n")
+    .filter((line) => line.startsWith("PASS "));
+  assert.deepEqual(checks, [
+    "PASS checked origin",
+    "PASS transfer and independent verification",
+    "PASS checked activate",
+    "PASS checked retire",
+  ]);
   return Object.fromEntries(
     stages(mode).map((suite) => {
-      const file = suite === "registry" ? "registry-http" : "consumer-" + suite;
+      const file =
+        { registry: "registry-http", transfer: "transfer-http" }[suite] ??
+        "consumer-" + suite;
       const lines = readFileSync(root + "/" + file, "utf8")
         .split("\n")
         .filter((line) => line.startsWith("MEMBERS "));
@@ -30,7 +41,7 @@ export function collect(root, mode) {
 export function validateCalls(facts, mode) {
   assert.deepEqual(Object.keys(facts), stages(mode));
   for (const [suite, series] of Object.entries(facts)) {
-    assert.equal(series.length, suite === "registry" ? 2 : 1);
+    assert.equal(series.length, { registry: 2, transfer: 3 }[suite] ?? 1);
     for (const stage of series) {
       assert(Array.isArray(stage) && stage.length > 0);
       assert.equal(new Set(stage.map((x) => x.name)).size, stage.length);
@@ -52,7 +63,52 @@ export function validateCalls(facts, mode) {
   });
   for (const name of ["reflect", "open", "list", "provision"])
     assert(count(again, name)?.accepted > 0, name);
+  const [source, destination, retired] = facts.transfer;
+  for (const name of [
+    "authorize-run",
+    "cancel-handoff",
+    "candidates",
+    "claim",
+    "close",
+    "create-occurrence",
+    "enroll",
+    "expire",
+    "export",
+    "grant-worker",
+    "guard-state",
+    "handoff",
+    "heartbeat",
+    "history",
+    "list",
+    "provision",
+    "put-revision",
+    "redeem",
+    "register-blob",
+    "release",
+    "revoke-run",
+    "seal",
+    "show",
+    "status",
+    "tombstone",
+    "verify",
+  ]) {
+    assert(count(source, name)?.accepted > 0, name);
+  }
+  for (const name of ["expire", "put-revision", "register-blob", "tombstone"]) {
+    assert(count(source, name)?.conflicts > 0, name);
+  }
+  assert.equal(count(destination, "activate")?.accepted, 2);
+  assert.equal(count(retired, "retire")?.accepted, 2);
+  assert(count(destination, "restore-status")?.accepted > 0);
+  assert(count(retired, "restore-status")?.accepted >= 2);
+  assert(count(destination, "history")?.accepted > 0);
+  assert(!count(destination, "retire") && !count(retired, "activate"));
   if (mode === "focus") return;
+  // Refusals alone cannot establish a positive installed dispatch. Explicit
+  // scope and effect obligations remain independent of this minimum.
+  for (const name of members) {
+    assert(byMember(facts, name).some((hit) => hit.http200 > 0), name);
+  }
   // The consumer checks returned facts separately. Require actual public
   // workflow dispatch on each fresh service, even if its text summary survived.
   for (const suite of ["offline", "cycles", "recovery"]) {

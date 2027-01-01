@@ -551,6 +551,89 @@ function main() {
     ...sample.proposal,
     origin: "local synthetic",
     links: rows,
+    installedContrasts: [
+      {
+        suite: "transfer",
+        installation: 1,
+        role: "owner",
+        target: "retained-note",
+        calls: ["put-revision", "history", "show", "tombstone"],
+        observations: [
+          "single revision after changed-key conflict",
+          "stale head refused at two revisions",
+          "three revisions after identical removal replay",
+        ],
+      },
+      {
+        suite: "transfer",
+        installation: 1,
+        role: "owner",
+        target: "synthetic package",
+        calls: ["register-blob", "close", "seal", "status", "export", "verify"],
+        observations: [
+          "changed bytes refused",
+          "pre-publication verification refused and cut unchanged",
+          "same transaction, call and value on close, seal, export and verification replay",
+          "published digest equals verified and re-read digest",
+        ],
+      },
+      {
+        suite: "transfer",
+        installation: 1,
+        role: "owner and two named workers",
+        target: "one occurrence, two authorized runs",
+        calls: [
+          "grant-worker",
+          "authorize-run",
+          "claim",
+          "heartbeat",
+          "handoff",
+          "redeem",
+          "release",
+          "cancel-handoff",
+          "expire",
+          "revoke-run",
+        ],
+        observations: [
+          "owner claim refused",
+          "recipient settlement excluded original holder",
+          "replayed receipt after handoff",
+          "different attempt after transfer",
+          "early expiry refused then clock-eligible attempt ended once",
+          "cancellation and revocation replayed",
+        ],
+      },
+      {
+        suite: "transfer",
+        installation: 2,
+        role: "destination owner",
+        target: "verified restore",
+        calls: ["restore-status", "activate", "open", "history"],
+        observations: [
+          "replay before activation",
+          "generation advanced once on replay",
+          "three original revisions readable after activation",
+        ],
+      },
+      {
+        suite: "transfer",
+        installation: 3,
+        role: "source owner",
+        target: "verified sealed source",
+        calls: ["retire", "restore-status"],
+        observations: [
+          "identical retirement receipt",
+          "retired state on new read",
+        ],
+      },
+    ],
+    nativeGate: {
+      selection: mode,
+      scope: "issue 7 native",
+      status: "held",
+      externalCertificationRequired: false,
+      requiresPairedObservations: true,
+    },
     boundaries: sample.limits,
     controls: faults,
     settledMembers: coverage,
@@ -572,6 +655,34 @@ function main() {
     signals: sample.support,
     privateInputs: mode === "paired" ? "pinned" : "unavailable",
     external: mode === "paired" ? "not admitted" : "unobserved",
+    draftComparison: {
+      admissionOrder: [
+        "both inventory checks",
+        "original harness integrity case",
+        "original harness admission case",
+      ],
+      selection:
+        mode === "paired"
+          ? "baseline plus four separate contrasts"
+          : "unavailable in this run",
+      observations:
+        mode === "paired"
+          ? {
+              invocations: sample.support.exact.external.attempts,
+              integrityPassed: sample.support.exact.external.attempts,
+              admissionFailed: sample.support.exact.external.attempts,
+              originalExit: 1,
+              downstream: "not reached",
+            }
+          : null,
+      compatibleNative:
+        mode === "paired"
+          ? "direct assertions recorded separately"
+          : "exact inputs not exercised",
+      optionalFeatures: "no inferred support",
+      upstreamCertification: "unclaimed",
+      externalCredit: 0,
+    },
     requirements: "incomplete per-member runtime observations",
   };
   const emitted = JSON.stringify(report);

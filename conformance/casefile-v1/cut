@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+bin=$1
+export PATH="$bin:$PATH"
+driver=$2
+inputs=$3
+parent=$4
+work=$(mktemp -d "$parent/http.XXXXXXXX")
+export BPIM_POSTGRES_CONTAINER="bpim-pair-${work##*.}"
+started=false
+dest_started=false
+service=
+cleanup(){
+  rc=$?
+  trap - EXIT
+  if [[ -n $service ]]; then
+    kill -TERM "$service" 2>/dev/null || true
+    wait "$service" || true
+  fi
+  if $dest_started; then BPIM_POSTGRES_CONTAINER="bpim-import-${work##*.}" bash scripts/postgres stop || rc=1; fi
+  export BPIM_POSTGRES_CONTAINER="bpim-pair-${work##*.}"
+  if $started; then bash scripts/postgres stop || rc=1; fi
+  rm -rf -- "$work" || rc=1
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+BPIM_DATABASE_URL=$(bash scripts/postgres start)
+started=true
+[[ $BPIM_DATABASE_URL == postgresql://bpim_app@* ]]
+export BPIM_DATABASE_URL
+base_port=${STORY_PORT:-18726}
+[[ $base_port =~ ^[1-9][0-9]{3,4}$ ]] && (( base_port<65535 )) || exit 2
+for port in "$base_port" "$((base_port+1))";do
+  if curl -s --max-time 1 -o /dev/null "http://127.0.0.1:$port/";then exit 2; fi
+done
+export BPIM_BIND="127.0.0.1:$base_port"
+export BPIM_BASE_URL="http://$BPIM_BIND"
+export STORY_VOTER=reviewer STORY_ACTOR=worker
+export BPIM_HUMANS
+BPIM_HUMANS=$(node -p 'JSON.stringify([process.env.STORY_VOTER,"second"])')
+export BPIM_CREDENTIALS
+BPIM_CREDENTIALS=$(node -e 'const {randomUUID}=require("node:crypto"); console.log(JSON.stringify(Object.fromEntries(["owner",process.env.STORY_ACTOR,"outsider",process.env.STORY_VOTER,"second"].map(name=>[name,randomUUID()]))))')
+mkdir -m700 "$work/store"
+node -e 'require("node:fs").writeFileSync(process.argv[1],require("node:crypto").randomBytes(32),{mode:0o600,flag:"wx"})' "$work/key"
+export BPIM_ARCHIVE_ROOT="$work/store" BPIM_ARCHIVE_KEY_FILE="$work/key"
+export STORY_RECEIPTS="$work/http.log"
+export BPIM_CASEFILE_RECEIPTS=1
+BPIM_HTTP_RECEIPTS=1 "$bin/bpimd" >"$STORY_RECEIPTS" 2>&1 &
+service=$!
+for ((i=0;i<100;i++)); do
+  kill -0 "$service"
+  if curl --silent --output /dev/null --max-time 1 "$BPIM_BASE_URL/"; then break; fi
+  sleep 0.1
+done
+kill -0 "$service"
+credential() { node -p 'JSON.parse(process.env.BPIM_CREDENTIALS)[process.argv[1]]' "$1"; }
+export BPIM_TOKEN STORY_WORKER STORY_SUBMITTER STORY_REVIEWER STORY_ACTOR
+BPIM_TOKEN=$(credential owner)
+STORY_WORKER=$(credential "$STORY_ACTOR")
+STORY_SUBMITTER=$(credential outsider)
+STORY_REVIEWER=$(credential "$STORY_VOTER")
+saved_db=$BPIM_DATABASE_URL; saved_login=$BPIM_CREDENTIALS; saved_people=$BPIM_HUMANS; unset BPIM_DATABASE_URL BPIM_CREDENTIALS BPIM_HUMANS
+export GATE_SERVICE_PID="$service"
+
+export STORY_CUT_DIR="$work" BPIM_ARCHIVE_ROOT BPIM_ARCHIVE_KEY_FILE
+export BPIM_IMPORT_DATABASE_URL BPIM_VERIFY_SOURCE_URL BPIM_VERIFY_DESTINATION_URL BPIM_RESTORE_ROOT
+source_db=$saved_db
+export BPIM_POSTGRES_CONTAINER="bpim-import-${work##*.}"
+dest_db=$(bash scripts/postgres start)
+dest_started=true
+[[ $dest_db == postgresql://bpim_app@* ]]
+BPIM_IMPORT_DATABASE_URL=${dest_db/bpim_app@/bpim_importer@}
+BPIM_VERIFY_SOURCE_URL=${source_db/bpim_app@/bpim_verifier@}
+BPIM_VERIFY_DESTINATION_URL=${dest_db/bpim_app@/bpim_verifier@}
+mkdir -m700 "$work/target-store"
+BPIM_RESTORE_ROOT="$work/target-store"
+"$bin/bpim" destination-id >"$work/installation"
+node conformance/casefile-v1/cut.mjs "$driver" "$inputs" origin
+kill -TERM "$service"
+wait "$service" || true
+service=
+saved_origin=$BPIM_BASE_URL
+saved_bind=$BPIM_BIND
+export BPIM_BIND="127.0.0.1:$(( ${saved_bind##*:} + 1 ))"
+export BPIM_BASE_URL="http://$BPIM_BIND"
+node conformance/casefile-v1/cut.mjs "$driver" "$inputs" compare
+start_again(){
+  export BPIM_DATABASE_URL=$1 BPIM_CREDENTIALS="$saved_login" BPIM_HUMANS="$saved_people" BPIM_ARCHIVE_ROOT=$2
+  export STORY_RECEIPTS="$work/$3"
+  BPIM_HTTP_RECEIPTS=1 "$bin/bpimd" >"$STORY_RECEIPTS" 2>&1 &
+  service=$!
+  for ((i=0;i<100;i++)); do
+    kill -0 "$service"
+    if curl --silent --output /dev/null --max-time 1 "$BPIM_BASE_URL/"; then break; fi
+    sleep 0.1
+  done
+  kill -0 "$service"
+
+  unset BPIM_DATABASE_URL BPIM_CREDENTIALS BPIM_HUMANS
+}
+start_again "$dest_db" "$work/target-store" to-log
+node conformance/casefile-v1/cut.mjs "$driver" "$inputs" activate
+kill -TERM "$service"
+wait "$service" || true
+service=
+export BPIM_BASE_URL="$saved_origin" BPIM_BIND="$saved_bind"
+start_again "$source_db" "$work/store" from-log
+node conformance/casefile-v1/cut.mjs "$driver" "$inputs" retire
+kill -TERM "$service"
+wait "$service" || true
+service=
+node conformance/casefile-v1/member-counts.mjs "$work/http.log" transfer "$work/to-log" "$work/from-log" >"$parent/transfer-http"

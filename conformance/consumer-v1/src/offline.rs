@@ -16,8 +16,11 @@ impl Live {
         let case = self.case.as_ref().ok_or("not_open")?;
         let api = self.http.casefile().await.map_err(refusal)?;
         let export = api.case_evidence(case).await.map_err(refusal)?;
+        let doc = export.view().document();
+        if env::var("CASEFILE_PUBLIC_MEMBERS").as_deref() == Ok("1") {
+            Self::installed_decisions(&api, case, doc).await?;
+        }
         if op == "inspect" {
-            let doc = export.view().document();
             return Ok(
                 json!({"store":case.id,"generation":case.generation,"heads":doc["heads"],"cursor":export.anchor().cursor}),
             );

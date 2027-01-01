@@ -9,7 +9,9 @@ const pins = JSON.parse(
   readFileSync(new URL("./members.json", import.meta.url)),
 );
 const known = new Set(pins.operations.map(({ name }) => name));
-assert(["offline", "cycles", "recovery", "registry"].includes(suite));
+assert(
+  ["offline", "cycles", "recovery", "registry", "transfer"].includes(suite),
+);
 const series = [first, ...rest].map((file) => {
   const hits = new Map();
   const raw = readFileSync(file, "utf8");

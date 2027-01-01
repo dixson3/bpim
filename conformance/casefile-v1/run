@@ -51,9 +51,10 @@ clean(){
   if [[ -e $scratch ]];then rc=2; fi
   if [[ $rc == 0 ]];then
     printf '%s\n' "$summary" || rc=2
-    # Local delivery requires both lanes AND an admitted independent baseline.
+    # Local native delivery requires both verified comparisons. External
+    # certification has its own verdict and cannot substitute for those facts.
     if [[ $rc == 0 && $mode == paired ]]; then
-      node -e 'const x=JSON.parse(require("fs").readFileSync(0)); if(x.qualified!==true || x.external!=="admitted")process.exit(3)' <<<"$summary" || rc=$?
+      node -e 'const x=JSON.parse(require("fs").readFileSync(0)); if(x.qualified!==true || x.privateInputs!=="pinned" || !x.draftComparison?.observations || x.coreCredit!==0||x.draftComparison.externalCredit!==0)process.exit(3)' <<<"$summary" || rc=$?
     fi
   fi
   if [[ $rc != 0 ]];then echo 'Casefile v1 refused. No qualification.' >&2; fi

@@ -72,11 +72,30 @@ impl Live {
     }
     async fn outcome(api: &CasefileClient<'_>, c: &Case, row: &Resource) -> R {
         let r = &row.body;
+        if env::var("CASEFILE_PUBLIC_MEMBERS").as_deref() == Ok("1") {
+            let snapshot = api.case_evidence(c).await.map_err(refusal)?;
+            Self::installed_decisions(api, c, snapshot.view().document()).await?;
+        }
         let mut evidence = vec![];
         let mut attempts = vec![];
         for step in r["steps"].as_object().ok_or("missing_steps")?.values() {
             for a in step["attempts"].as_array().ok_or("missing_attempts")? {
                 let record = resolve(api, c, &a["submission"]).await?;
+                if env::var("CASEFILE_PUBLIC_MEMBERS").as_deref() == Ok("1") {
+                    let reference = bpim::Reference {
+                        id: record.id.id.clone(),
+                        rev: Some(record.id.rev),
+                        scope: Some(c.address.clone()),
+                    };
+                    let checked = api
+                        .process_result(c, &reference)
+                        .await
+                        .map_err(|_| "process_result_read")?;
+                    check(
+                        checked.id == record.id && checked.body == record.body,
+                        "settled_submission",
+                    )?;
+                }
                 let packet: V =
                     serde_json::from_str(word(&record.body["submission"]["evidence"]["report"])?)
                         .map_err(|_| "bad_packet")?;
@@ -425,6 +444,21 @@ impl Live {
                     json!({"run":assignment,"occurrence":task,"duration_seconds":300}),
                 )
                 .await?;
+                if env::var("CASEFILE_PUBLIC_MEMBERS").as_deref() == Ok("1") {
+                    let attempt = serde_json::from_value(lease["attempt"].clone())
+                        .map_err(|_| "attempt_reference")?;
+                    let observed = serde_json::from_value(lease["head"].clone())
+                        .map_err(|_| "head_reference")?;
+                    let reader = self.submitter.casefile().await.map_err(refusal)?;
+                    let context = reader
+                        .submission_context(c, &attempt, &observed)
+                        .await
+                        .map_err(|_| "active_context")?;
+                    check(
+                        context["attempt"] == lease["attempt"] && context["head"] == lease["head"],
+                        "submission_binding",
+                    )?;
+                }
                 let receipt = json!({"attempt":lease["attempt"],"head":lease["head"],"run":auth,"occurrence":task,"address":c.address,"run_pin":r.id,"active":dispatch["approved"],"actor":a["actor"]});
                 private(
                     &locator
