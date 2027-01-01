@@ -1,0 +1,1909 @@
+{
+  "schema": "bpim.issue-7.installation/v1",
+  "purpose": "Installed qualification of Casefile v1.0.0 on one source. Not an upstream certification or an issue-6 determination.",
+  "source": {
+    "commit": "a8c2168748a6f39d1bfa86a9f7208b377946190b",
+    "tree": "9a96f76caf0ac655c5ab05901a64284982d36236",
+    "priorCommit": "2a723f1d8039fa91dfbc47a6088114efe675fb2c",
+    "comparisonBase": "afc1312a618cc6f808897abc94f4bf76f81d6e73",
+    "baseTree": "3933a359f5ff08f2677d495cb3d2cc61d7909f8e",
+    "trackedFiles": 1011,
+    "trackedInputsSHA256": "331f26428f0d3902225c883817966ff7efc1f2ee1dfabb90347b386e43dd0006",
+    "metadataOnlyFollowup": true,
+    "packageVersion": "0.1.0",
+    "contract": "bpim.casefile/1.0.0",
+    "committedCasefileDriver": "2b2afb16126063a466a53fb292f46edd8df68085fd463b4a5b2373e69a29ee45",
+    "semanticReconciliationSHA256": "045b08e4e9a553dadbedffdb04ac5940b800e5eb19816409746eb353ce6cb59d",
+    "offlineAuditSHA256": "af60c2d61d9e641d41962391cf55663bac4d96820d484b3b516cb8b2dfa2ba47",
+    "linkedMembersSHA256": "b60c94b7a841da6c9f4831247066632328e35537f24631357cd68c96fd34e595",
+    "caseInventorySHA256": "41f0047ba691b5a54afb158fb4586edeba8d31bffb53ac361e5100ff6efc19a7",
+    "caseLedgerSHA256": "a218f04338920ca1d98c12c0ed69beda93a15b52af381e728474a9023d5bc153",
+    "caseEffectsSHA256": "3f7487883296857c56a3ace06188ba6d534ccab395b71d8610fb9c65b19bc128",
+    "extensionSources": 205,
+    "fixtureFiles": 13,
+    "fixtureDigest": "0de9ff62c4520ce5e261698adc31def1dc9e19b3c5b3afff3778df9518b97581",
+    "lockedInventorySHA256": "3afcfa9d583c0a31195ba13f549a914d1920c2cca60d3b2cff802d3cc3b51682",
+    "consumerManifestSHA256": "faed96ba7488f9183167298159606cc756b6fd404000d13bba86ae4ea4d8d815",
+    "consumerLockSHA256": "2f0a3d08dbb3b8073ee40a4e03b3a4e726820276d6932cd71eaef5f4647b6263",
+    "serviceLockSHA256": "a9c1bef64965ef6b64a9b98432603954e6c76bb7b84a32d49dde6902020e9a1d",
+    "qualificationScriptSHA256": "241332d2b66e7b153b7fa882508f4be840b09eca8dbd16b3ea770dd4096ab0fb",
+    "providerInventorySHA256": "89264ca8e4b1ba106d0e242faab029497d7c592d58614778b9bb094d74c54997",
+    "providerInventoryAdditions": 8,
+    "providerInventoryRetained": 30,
+    "deliveryBaseFiles": 162,
+    "frozen": {
+      "historicalIssue6Tree": "d895b8b2d7f16aa537bec5c14297323a0a74db2e",
+      "historicalIssue6Files": 83,
+      "baselineTree": "c691477dd543132a390dcf6762f3e7a48b8049d7",
+      "checkBlob": "c0c937c8d6fc4b1fe6b5783347b67b9313cff16b",
+      "issue6OperatorDigests": {
+        "verify-inputs.mjs": "e2fee5915a44ab3dd83b1822bf31133db157a2e35de4ada6a6723da752b61e6c",
+        "extra-transfer.mjs": "cd274e7964fd64392350bfc84551a903ea4fcc4e1e03821106d933f0a1474061",
+        "confirm-pair.mjs": "a87c85a80fd4d3432713b08dba683729982b3d96d603ce29bc18195678111944",
+        "INSTALLED.md": "2e2962c5de516638cc336ec470c622048e99ba9f46d71b9a44336517c144a928"
+      },
+      "historicalReplay": "04a1ea16c8c5ff20f3b7846e60bc8ff7118750b434e8ed15d3760f5b53e9ca0a",
+      "issue6ResultsUnchanged": true,
+      "baselineUnchanged": true,
+      "scriptsCheckUnchanged": true
+    }
+  },
+  "result": {
+    "nativeExtension": "qualified",
+    "installedPublic": "passed without private comparison",
+    "publicReleaseStatus": "hold",
+    "pairedInstalled": "qualified",
+    "privateInputs": "pinned",
+    "external": "not admitted",
+    "upstreamCertification": "unclaimed",
+    "externalCredit": 0,
+    "coreCreditFromExtension": 0,
+    "extensionCreditFromCore": 0,
+    "coreMatchedPair": true,
+    "allSourcesCheckedBeforeEvidence": true,
+    "failedQualificationAttemptsExcluded": true,
+    "claimsLimitedToLocalSynthetic": true
+  },
+  "environment": {
+    "tools": [
+      "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+      "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "podman version 5.7.0",
+      "v24.20.0",
+      "git version 2.98.0"
+    ],
+    "system": "Linux x86_64",
+    "coreOS": "Linux 7.0.0-56-generic x86_64",
+    "provider": "0.1.0",
+    "postgres": "16.16",
+    "postgresImage": "postgres:16-alpine",
+    "imageID": "f67ed0fd71923a18e1e67a6a1a3592056b3b85616fdff9c8dc17ef2ea0ebc729",
+    "corePinnedNode": "v24.22.1",
+    "toolsScope": "Operator-local recorded tool inventory for the matched Core and predecessor work. The extension launch receipts bind source, binaries, package and image; they do not include compiler-version transcripts.",
+    "offline": true,
+    "requiredBins": [
+      "bash",
+      "git",
+      "cargo",
+      "rustc",
+      "rustfmt",
+      "cargo-clippy",
+      "node",
+      "podman",
+      "flock",
+      "tar",
+      "curl",
+      "sha256sum",
+      "rg",
+      "awk",
+      "sed",
+      "GNU coreutils"
+    ],
+    "fixtureAndBuildPolicy": "Two fresh isolated extension executions with locked dependency archives pre-staged. No existing build output or database is an input. Each Core lane uses a separate clean clone, prefix and build directory. No reused response, installation-specific role or storage observations."
+  },
+  "formulas": {
+    "binaryDigest": "SHA-256 of retained executable bytes. Each mode has a separate installation.",
+    "evidenceDigest": "SHA-256 of original bytes before redaction. Copies stay private. No runtime hashes are recomputed from a different installation.",
+    "extensionSource": "sha256(JSON.stringify(sorted git file names mapped to [name, sha256(bytes)])) using the tracked filter in conformance/casefile-v1/reconcile.mjs",
+    "fixture": "same ordered-pair rule over sorted consumer input basenames",
+    "inventory": "sha256 over the ordered output of git ls-files -z | xargs -0 sha256sum from the tested commit",
+    "timing": "UTC start and completion file markers. Recorded elapsed time is rounded to whole seconds. Never aggregate the two installations into one run.",
+    "installation": "sha256(JSON.stringify(identities)) for each installed receipt. The packaged bpim archive is hashed as a file; the normalized manifest inside the archive has its own digest."
+  },
+  "invocations": {
+    "extensions": {
+      "public": "CASEFILE_OFFLINE_BUILD=1 CASEFILE_TEST_PORT=29321 bash conformance/casefile-v1/run public",
+      "paired": "CASEFILE_OFFLINE_BUILD=1 CASEFILE_TEST_PORT=29321 bash conformance/casefile-v1/run paired \"$CONTRACT_INPUTS\"",
+      "receiptReplay": "node conformance/casefile-v1/audit.mjs < \"$SCRATCH/$mode.json\"",
+      "operatorCommandDigest": "0265d249fd9aeff5f1d5773bea685e24d4e95e2028803809396c361b38969fc0",
+      "controllerStatus": 0
+    },
+    "core": "CARGO_NET_OFFLINE=true bash scripts/check --qualification",
+    "coreInternal": [
+      "cargo fmt --all -- --check",
+      "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
+      "cargo test --locked --workspace --all-features -- --test-threads=2",
+      "cargo build --release --workspace --locked",
+      "cargo package --locked --allow-dirty --no-verify",
+      "cargo install --locked --offline --path package --root \"$BPIM_INSTALL_ROOT\" --target-dir \"$CARGO_TARGET_DIR\"",
+      "cargo test --locked --workspace --test distribution -- --nocapture --test-threads=1",
+      "bash conformance/installed"
+    ],
+    "supplements": [
+      "node conformance/results/issue-6/verify-inputs.mjs \"$SCOPE\" first",
+      "node conformance/results/issue-6/extra-transfer.mjs \"$SCOPE\" first",
+      "node conformance/results/issue-6/verify-inputs.mjs \"$SCOPE\" after-restart",
+      "node conformance/results/issue-6/extra-transfer.mjs \"$SCOPE\" after-restart"
+    ],
+    "predecessor": [
+      "git archive --format=tar afc1312",
+      "cargo build --offline --locked --jobs 2 --bin bpimd",
+      "cargo test --locked --offline --test guards_upgrade -- --include-ignored --test-threads=1",
+      "cargo test --locked --offline --test casefile -- --include-ignored --test-threads=1"
+    ],
+    "issue6": "node conformance/results/issue-6/confirm-pair.mjs",
+    "coreOrchestratorSHA256": "4c327f74b29269b7651fb57e6096581c3fd2498e23d8172d69a5f77051c3a0dc",
+    "coreSupplementHarnessSHA256": "35b56713ee48bb2b4ff0a450d4dbc605c02b501017c4e62b1b9060c2fc454548",
+    "predecessorBuildSHA256": "bc5a6ed15f2f8ffbe82304ca5a72816c04d6b63c005ba162f5a4a31a8a5a7492",
+    "predecessorTestHarnessSHA256": "afe64d98ae6988e7705cd26c26011a62b224587a99fdc43e87531e2e81998462"
+  },
+  "extensions": {
+    "public": {
+      "source": "a8c2168748a6f39d1bfa86a9f7208b377946190b",
+      "tree": "9a96f76caf0ac655c5ab05901a64284982d36236",
+      "mode": "public",
+      "started": "2027-01-01T16:11:08.000Z",
+      "completed": "2027-01-01T16:50:21.000Z",
+      "elapsedSeconds": 2353,
+      "exitStatus": 0,
+      "stderrBytes": 0,
+      "installedPrograms": {
+        "bpim": "d9d5dd81ed3d7c0661c19a10da3b6d8bae6c991956cfff8579026552f48b2458",
+        "bpim-0.1.0.crate": "e94307b579322aaec372b244a5ebde00a8c5e7a5a429901be2350112d910a192",
+        "bpim-contract-driver": "11ce413103a65bf94fa0a56d4571297224a840f39f5e15a48119074ff28c7ca8",
+        "bpimd": "7f0f4f93e6d2e586ca1b92ac841d74f895113643684ed1ea43a381983e193d77"
+      },
+      "installIdentitySHA256": "38372192fc0bde78f9833c3118afe037e51343c2aa75fa4925e42c40d38bc499",
+      "sourceIdentity": {
+        "application": "5eb3c765ae68d51e7930a5f30cbed3d9687028a541182aef614df6f8b6048f96",
+        "consumerFixtures": "0de9ff62c4520ce5e261698adc31def1dc9e19b3c5b3afff3778df9518b97581",
+        "crate": "ee2796f5407b3fb0c2399d0bb41c6fc09d29bf70afec6a9382b723e0c1bd2fb1",
+        "lock": "a9c1bef64965ef6b64a9b98432603954e6c76bb7b84a32d49dde6902020e9a1d",
+        "consumerLock": "2f0a3d08dbb3b8073ee40a4e03b3a4e726820276d6932cd71eaef5f4647b6263",
+        "image": "f67ed0fd71923a18e1e67a6a1a3592056b3b85616fdff9c8dc17ef2ea0ebc729"
+      },
+      "diagnosticsSHA256": "9f32a8fc9363d33c710c6c36004dc39f5093ca11d9af51500120ddfffde54ba6",
+      "qualification": {
+        "mode": "public",
+        "positive": 65,
+        "negative": 61,
+        "paired": 65,
+        "tests": 49,
+        "missingReadBack": [],
+        "native": true,
+        "missing": [],
+        "qualified": false,
+        "inconsistentCopiesRefused": 447
+      },
+      "packageAdditionalOriginals": 144,
+      "observations": {
+        "qualified": false,
+        "origin": "local synthetic",
+        "native": "qualified",
+        "disposition": "hold",
+        "observed": "installed exercise passed",
+        "external": "unobserved",
+        "privateInputs": "unavailable",
+        "upstreamCertification": "unclaimed",
+        "externalCredit": 0,
+        "coreCredit": 0,
+        "comparisonObserved": false,
+        "exact": null,
+        "originalComparison": null,
+        "claim": "native observations complete",
+        "localAdmission": "unavailable in this run",
+        "optionalFeatures": "no inferred support",
+        "cleaned": true
+      },
+      "proof": {
+        "json": "8be597b9bc35cb01b6e0a012092f7e66d829092e81f29fc859c63e2e60d9dd9f",
+        "audit": "30efbeb5afeeb52e5e822d9aac1b572942fea12747445800ff5822da3bfc0caa",
+        "digests": "5a98a36904e9e79eb54f27b0706b7fe750c971d01efaaf3514aebf443d158c42",
+        "start": "3f9680b284203e5fc06087781e06db38e472706fecca2c123b308660a4b53e4d",
+        "done": "773d5500d8ead62071e40511408dbf2c2517dc51fd459d38e31300bdc8194f16",
+        "rc": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "pins-after": "c7751fd0fd9107ea56bc77353be7a350757b0d294bdc15f70eda97221b2a4fdc"
+      },
+      "suites": {
+        "casefile": 2,
+        "resources": 23,
+        "restore": 15,
+        "guards": 4,
+        "ownership": 4,
+        "completion": 4,
+        "instances": 4,
+        "definitions": 3,
+        "decisions": 56,
+        "archive": 15
+      },
+      "diagnosticProof": {
+        "casefile": {
+          "receiptSHA256": "10a5eb118bea1b3f872e80db9274fba27d0501dadc9f7c90943c3be877d4deaf",
+          "namesSHA256": "a07c6f94170dcde064dbdb0321c88748055ef55bf19f8bebecbb60b7cc3384f4",
+          "fullSummary": true,
+          "testLabelsObserved": 2,
+          "expected": 2,
+          "completePassMarkers": 2
+        },
+        "resources": {
+          "receiptSHA256": "612a25654d98f8698fa7959a187017e9eecd40e2efd9002f2479ee0a92d3699b",
+          "namesSHA256": "9dd1b5151c101a847de1196c44940d1216d827b6ad56f5dccbaf9a24bcbecf5c",
+          "fullSummary": true,
+          "testLabelsObserved": 23,
+          "expected": 23,
+          "completePassMarkers": 23
+        },
+        "restore": {
+          "receiptSHA256": "67c2df487da28739bd2e7c5e70a53d4071be85ec874a52b09ea87c09a94289bc",
+          "namesSHA256": "a9c1cb44b8539dcc76d379e18de92c9dbdd8d2b41a2c7504a1f128a58c85ebe4",
+          "fullSummary": true,
+          "testLabelsObserved": 15,
+          "expected": 15,
+          "completePassMarkers": 14
+        },
+        "guards": {
+          "receiptSHA256": "a1206a8632e90e0ea863a0141c05514c5007aab64cfcd11660b88add15e53f68",
+          "namesSHA256": "00c8ece343322fdef4c76d8d5370747d42e5269e510496956dd0a2d74a3df2aa",
+          "fullSummary": true,
+          "testLabelsObserved": 4,
+          "expected": 4,
+          "completePassMarkers": 4
+        },
+        "ownership": {
+          "receiptSHA256": "8f2edf923fe904d30b8c17b956d7ed419963844a678e6394782fdf3fbbdba49d",
+          "namesSHA256": "e9494767160f35002b9d7a77af006ab0eb727d46b23e26d9b5e3018bb5385aac",
+          "fullSummary": true,
+          "testLabelsObserved": 4,
+          "expected": 4,
+          "completePassMarkers": 4
+        },
+        "completion": {
+          "receiptSHA256": "78138e194b468860b9216cf82402abc278832dd427cd15b3eb8c9e427331e44a",
+          "namesSHA256": "a4590b560d21225abd7d97fb5e74d7694d2b0001df84a23106534fa0869320b0",
+          "fullSummary": true,
+          "testLabelsObserved": 4,
+          "expected": 4,
+          "completePassMarkers": 4
+        },
+        "instances": {
+          "receiptSHA256": "88709c30072045ace83129bdee1867fbee837b1acdbd005952c88b9b5550143c",
+          "namesSHA256": "4b95aa9119edf9546ec0e3624375c80d77df7cb240da945d73bd2f6313572760",
+          "fullSummary": true,
+          "testLabelsObserved": 4,
+          "expected": 4,
+          "completePassMarkers": 4
+        },
+        "definitions": {
+          "receiptSHA256": "6bd943766773f6390001b823c43fa89c8a800ff6c2bf7813328af90edc9bd10d",
+          "namesSHA256": "5d7ee7f9b95125a354f5ae1564f613734bb635eb2f19920ee5fc63feff2a14db",
+          "fullSummary": true,
+          "testLabelsObserved": 3,
+          "expected": 3,
+          "completePassMarkers": 3
+        },
+        "decisions": {
+          "receiptSHA256": "852c88336dad6e1aeb94e7bc11f2875396497c38af1a952f1f39181c4c7390c8",
+          "namesSHA256": "eacc41890b5337bb82e32d2d612d6ff2b42ea0890157035a1b1d3da67dbcffda",
+          "fullSummary": true,
+          "testLabelsObserved": 56,
+          "expected": 56,
+          "completePassMarkers": 55
+        },
+        "archive": {
+          "receiptSHA256": "02a8132b779d6678794bfc594d2858d6f8db23cb1280b979c1b62d7f21f536ea",
+          "namesSHA256": "db79cd77066b6a05a7e126e303f1d354aea872a2f08842bce504b9630ac9c559",
+          "fullSummary": false,
+          "testLabelsObserved": 14,
+          "expected": 15,
+          "completePassMarkers": 13
+        }
+      },
+      "linesExamined": 49,
+      "caseLedger": "ef7e3cc77bc6d07867a11f26213563540df3e537859a389f4a5f54719d83d538",
+      "members": "1b679ce27fce1652ec816b294b0e3c7fc1ab0937e98d6ebfe985be2ccea40fdb",
+      "transferEvidence": "356c9925cf049884ec7b1a49d46e563656910f295da2ab8720d37913db02e58c",
+      "receiptID": "8be597b9bc35cb01b6e0a012092f7e66d829092e81f29fc859c63e2e60d9dd9f",
+      "profileCounts": {
+        "registry": 4,
+        "reads": 4,
+        "guards": 7,
+        "ownership": 10,
+        "decisions": 11,
+        "generations": 10,
+        "definitions": 6,
+        "bindings": 3,
+        "archive": 8,
+        "restore": 2
+      },
+      "caseIDs": [
+        "admission",
+        "registry",
+        "ordinary",
+        "public-view",
+        "membership",
+        "history",
+        "rotation",
+        "paired",
+        "cutover",
+        "lost-command",
+        "claim-versus-transfer",
+        "lease-expiry",
+        "credential-turnover",
+        "voting",
+        "attempt-time",
+        "proposal",
+        "new-edge",
+        "worker-change",
+        "actor-recheck",
+        "human-race",
+        "native-cut",
+        "mounted",
+        "cycle-pins",
+        "answer",
+        "approval-block",
+        "review-block",
+        "review-end",
+        "recover",
+        "substitution",
+        "unresolved",
+        "lost-settlement",
+        "settlement-order",
+        "producer",
+        "held",
+        "replacement",
+        "stop",
+        "receipts",
+        "restored-hold",
+        "restored-delivery",
+        "pending",
+        "restore-retry",
+        "restore-actions",
+        "archive-cut",
+        "archive-retry",
+        "install",
+        "activate",
+        "retire",
+        "profiles",
+        "invocation"
+      ],
+      "requirementsEvidence": [
+        {
+          "id": "admission",
+          "criteria": "A1",
+          "suite": "casefile",
+          "assertion": "negotiation_before_dispatch",
+          "result": "passed"
+        },
+        {
+          "id": "registry",
+          "criteria": "A1,A2",
+          "suite": "casefile",
+          "assertion": "registry",
+          "result": "passed"
+        },
+        {
+          "id": "ordinary",
+          "criteria": "A5",
+          "suite": "resources",
+          "assertion": "discovery_and_authority_are_scope_local",
+          "result": "passed"
+        },
+        {
+          "id": "public-view",
+          "criteria": "A5",
+          "suite": "resources",
+          "assertion": "public_catalog_is_stable_across_principals_and_restart",
+          "result": "passed"
+        },
+        {
+          "id": "membership",
+          "criteria": "A5",
+          "suite": "resources",
+          "assertion": "provider_registry_preserves_ordinary_owner_membership",
+          "result": "passed"
+        },
+        {
+          "id": "history",
+          "criteria": "A5",
+          "suite": "resources",
+          "assertion": "history::reader_and_writer_follow_the_grant_of_each_scope",
+          "result": "passed"
+        },
+        {
+          "id": "rotation",
+          "criteria": "A5",
+          "suite": "resources",
+          "assertion": "history::history_survives_editor_rotation_and_neighbor_updates",
+          "result": "passed"
+        },
+        {
+          "id": "paired",
+          "criteria": "A5",
+          "suite": "restore",
+          "assertion": "protected::paired_owner_visibility_and_unchanged_case_evidence",
+          "result": "passed"
+        },
+        {
+          "id": "cutover",
+          "criteria": "A2",
+          "suite": "guards",
+          "assertion": "cutover",
+          "result": "passed"
+        },
+        {
+          "id": "lost-command",
+          "criteria": "A2,A4",
+          "suite": "guards",
+          "assertion": "lost_reply_and_competing_transports",
+          "result": "passed"
+        },
+        {
+          "id": "claim-versus-transfer",
+          "criteria": "A2,A3",
+          "suite": "ownership",
+          "assertion": "locked_claim_and_handoff",
+          "result": "passed"
+        },
+        {
+          "id": "lease-expiry",
+          "criteria": "A3",
+          "suite": "ownership",
+          "assertion": "expiry_is_evaluated_after_lock_and_never_blocks_a_peer",
+          "result": "passed"
+        },
+        {
+          "id": "credential-turnover",
+          "criteria": "A3",
+          "suite": "ownership",
+          "assertion": "private_recovery_revocation_and_atomic_transfer",
+          "result": "passed"
+        },
+        {
+          "id": "voting",
+          "criteria": "A3",
+          "suite": "completion",
+          "assertion": "crossed_decisions_and_private_recovery",
+          "result": "passed"
+        },
+        {
+          "id": "attempt-time",
+          "criteria": "A3",
+          "suite": "completion",
+          "assertion": "completion_crosses_expiry",
+          "result": "passed"
+        },
+        {
+          "id": "proposal",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "orders::proposal_cannot_make_its_author_an_approver",
+          "result": "passed"
+        },
+        {
+          "id": "new-edge",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "orders::dependency_serializes_with_submission",
+          "result": "passed"
+        },
+        {
+          "id": "worker-change",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "orders::complete_competes_with_transfer_and_same_identity_turnover",
+          "result": "passed"
+        },
+        {
+          "id": "actor-recheck",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "orders::recovery_is_private_after_credential_and_membership_changes",
+          "result": "passed"
+        },
+        {
+          "id": "human-race",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "human_and_amendment_serial_orders",
+          "result": "passed"
+        },
+        {
+          "id": "native-cut",
+          "criteria": "A2",
+          "suite": "decisions",
+          "assertion": "orders::native_dispatch_survives_plan_change_but_managed_dispatch_does_not",
+          "result": "passed"
+        },
+        {
+          "id": "mounted",
+          "criteria": "A2,A3",
+          "suite": "decisions",
+          "assertion": "processes::mounted_result_and_retry",
+          "result": "passed"
+        },
+        {
+          "id": "cycle-pins",
+          "criteria": "A2,A3",
+          "suite": "decisions",
+          "assertion": "generations::shared_edition_actor_and_proof_are_checked_after_restart",
+          "result": "passed"
+        },
+        {
+          "id": "answer",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "generations::only_the_answering_human_can_project_the_decision",
+          "result": "passed"
+        },
+        {
+          "id": "approval-block",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "generations::shared::b_waits_for_an_answer",
+          "result": "passed"
+        },
+        {
+          "id": "review-block",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "generations::shared::b_waits_for_required_audit",
+          "result": "passed"
+        },
+        {
+          "id": "review-end",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "generations::shared::b_stops_after_one_failed_audit",
+          "result": "passed"
+        },
+        {
+          "id": "recover",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "delivery::recover_lost_start",
+          "result": "passed"
+        },
+        {
+          "id": "substitution",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "delivery::contention_and_substitution_are_effect_free",
+          "result": "passed"
+        },
+        {
+          "id": "unresolved",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "delivery::expiry_retains_the_start_but_never_renews_the_attempt",
+          "result": "passed"
+        },
+        {
+          "id": "lost-settlement",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "settlement::interrupted_success",
+          "result": "passed"
+        },
+        {
+          "id": "settlement-order",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "settlement::settlement_and_revocation_in_both_orders",
+          "result": "passed"
+        },
+        {
+          "id": "producer",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "settlement::nonmatching_runs_are_not_evidence",
+          "result": "passed"
+        },
+        {
+          "id": "held",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "continuation::expired_original_stays_held",
+          "result": "passed"
+        },
+        {
+          "id": "replacement",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "continuation::authorized_replacement",
+          "result": "passed"
+        },
+        {
+          "id": "stop",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "continuation::stopped_request_cannot_launch_another_run",
+          "result": "passed"
+        },
+        {
+          "id": "receipts",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "continuation::normal_receipts",
+          "result": "passed"
+        },
+        {
+          "id": "restored-hold",
+          "criteria": "A4,A6",
+          "suite": "decisions",
+          "assertion": "restored::held_delivery",
+          "result": "passed"
+        },
+        {
+          "id": "restored-delivery",
+          "criteria": "A4,A6",
+          "suite": "decisions",
+          "assertion": "restored::straight_delivery",
+          "result": "passed"
+        },
+        {
+          "id": "pending",
+          "criteria": "A4,A6",
+          "suite": "decisions",
+          "assertion": "restored::pending_continuation",
+          "result": "passed"
+        },
+        {
+          "id": "restore-retry",
+          "criteria": "A4,A6",
+          "suite": "decisions",
+          "assertion": "restored::restored_retry",
+          "result": "passed"
+        },
+        {
+          "id": "restore-actions",
+          "criteria": "A4,A6",
+          "suite": "decisions",
+          "assertion": "restored::restored_observations",
+          "result": "passed"
+        },
+        {
+          "id": "archive-cut",
+          "criteria": "A4",
+          "suite": "archive",
+          "assertion": "completion_and_cut_serialize_on_the_case_in_both_orders",
+          "result": "passed"
+        },
+        {
+          "id": "archive-retry",
+          "criteria": "A4",
+          "suite": "archive",
+          "assertion": "two_run_inventory_and_publication",
+          "result": "passed"
+        },
+        {
+          "id": "install",
+          "criteria": "A4",
+          "suite": "restore",
+          "assertion": "offline_admission_comparison_and_generation_fence",
+          "result": "passed"
+        },
+        {
+          "id": "activate",
+          "criteria": "A4",
+          "suite": "restore",
+          "assertion": "proof_commit_holds_destination_fence_and_activation_is_atomic",
+          "result": "passed"
+        },
+        {
+          "id": "retire",
+          "criteria": "A4",
+          "suite": "restore",
+          "assertion": "retire_verified_source_only",
+          "result": "passed"
+        },
+        {
+          "id": "profiles",
+          "criteria": "A1",
+          "suite": "definitions",
+          "assertion": "profile_fixtures",
+          "result": "passed"
+        },
+        {
+          "id": "invocation",
+          "criteria": "A2",
+          "suite": "instances",
+          "assertion": "guarded_editions",
+          "result": "passed"
+        }
+      ],
+      "decisionPairCount": 34,
+      "custodyPairCount": 9,
+      "localPairCount": 5,
+      "readbacks": [
+        65,
+        65
+      ],
+      "negativeCases": {
+        "localPairs": 5,
+        "noEffectContrasts": 65,
+        "syntax": 5,
+        "conflicts": 60
+      },
+      "totals": {
+        "authenticationChecks": 142,
+        "consumerCutLengths": [
+          [
+            21,
+            6
+          ],
+          [
+            30,
+            7
+          ],
+          [
+            34,
+            8
+          ]
+        ],
+        "providerPasses": 130,
+        "recoveryControls": 8,
+        "restartRelocationChecks": 6,
+        "deliveryControls": 18,
+        "sampleRefusals": 21,
+        "counts": 1,
+        "unresolvedRows": 0
+      },
+      "observedNames": "b165c043846cba999668f201d0cf9eb37e460939fabcf1a45908efff2fd63c7d",
+      "deliveryStatus": "hold"
+    },
+    "paired": {
+      "source": "a8c2168748a6f39d1bfa86a9f7208b377946190b",
+      "tree": "9a96f76caf0ac655c5ab05901a64284982d36236",
+      "mode": "paired",
+      "started": "2027-01-01T16:50:24.000Z",
+      "completed": "2027-01-01T17:45:56.000Z",
+      "elapsedSeconds": 3332,
+      "exitStatus": 0,
+      "stderrBytes": 0,
+      "installedPrograms": {
+        "bpim": "4b33791a60d2ea935c9dcadb09f7d4c06ab66485c5452b9ea9ba97a8d12a2d99",
+        "bpim-0.1.0.crate": "e94307b579322aaec372b244a5ebde00a8c5e7a5a429901be2350112d910a192",
+        "bpim-contract-driver": "1b82454d93798982258873412eaa7bd0261c1338a112d471675297330fed8d5f",
+        "bpimd": "5bf7d4f92fece0ecc803b7eb882b187280199202a9c455ff1d2e22b87da3dad0"
+      },
+      "installIdentitySHA256": "00791006ad873e5c374adff7a0ff12a3e6b99de74b5b2b70d8a5af8ea847dd53",
+      "sourceIdentity": {
+        "application": "5eb3c765ae68d51e7930a5f30cbed3d9687028a541182aef614df6f8b6048f96",
+        "consumerFixtures": "0de9ff62c4520ce5e261698adc31def1dc9e19b3c5b3afff3778df9518b97581",
+        "crate": "ee2796f5407b3fb0c2399d0bb41c6fc09d29bf70afec6a9382b723e0c1bd2fb1",
+        "lock": "a9c1bef64965ef6b64a9b98432603954e6c76bb7b84a32d49dde6902020e9a1d",
+        "consumerLock": "2f0a3d08dbb3b8073ee40a4e03b3a4e726820276d6932cd71eaef5f4647b6263",
+        "image": "f67ed0fd71923a18e1e67a6a1a3592056b3b85616fdff9c8dc17ef2ea0ebc729"
+      },
+      "diagnosticsSHA256": "74b47a710ca67973f2fdd8d05a702ce4ec30390039257c0659f74f0f17de0a69",
+      "qualification": {
+        "mode": "paired",
+        "positive": 65,
+        "negative": 61,
+        "paired": 65,
+        "tests": 49,
+        "missingReadBack": [],
+        "native": true,
+        "missing": [],
+        "qualified": true,
+        "inconsistentCopiesRefused": 447
+      },
+      "packageAdditionalOriginals": 144,
+      "observations": {
+        "qualified": true,
+        "origin": "local synthetic",
+        "native": "qualified",
+        "disposition": "qualified",
+        "observed": "installed exercise passed",
+        "external": "not admitted",
+        "privateInputs": "pinned",
+        "upstreamCertification": "unclaimed",
+        "externalCredit": 0,
+        "coreCredit": 0,
+        "comparisonObserved": true,
+        "exact": {
+          "verified": true,
+          "work": true,
+          "restarted": 3,
+          "relocated": 3,
+          "controls": 12,
+          "external": {
+            "attempts": 5,
+            "admitted": false
+          }
+        },
+        "originalComparison": {
+          "invocations": 5,
+          "integrityPassed": 5,
+          "admissionFailed": 5,
+          "originalExit": 1,
+          "downstream": "not reached"
+        },
+        "claim": "native observations complete",
+        "localAdmission": "baseline plus four separate contrasts",
+        "optionalFeatures": "no inferred support",
+        "cleaned": true
+      },
+      "proof": {
+        "json": "8a704b87d9b62db4a0bb3abd0a21d09213a9db6f98d82e70343962d8ad1ab0ba",
+        "audit": "2dcf105e76323ed6e808fc5cf4754415d286a6595b8faa89ea8c3e4b32e39cbf",
+        "digests": "b1dcd991ba24e0cfbbb9a80f2b743da6960c16bf46ffb4167e7363ed3b1cc9db",
+        "start": "5265777ae674a479afd7aef2175e0e014f4c4cc059db280c3e130bb8b5a15a27",
+        "done": "c2da65c469b25a071defe24dcdbca109f3bf31fcee02c83b8e7ad047932f0490",
+        "rc": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "pins-after": "c7751fd0fd9107ea56bc77353be7a350757b0d294bdc15f70eda97221b2a4fdc"
+      },
+      "suites": {
+        "casefile": 2,
+        "resources": 23,
+        "restore": 15,
+        "guards": 4,
+        "ownership": 4,
+        "completion": 4,
+        "instances": 4,
+        "definitions": 3,
+        "decisions": 56,
+        "archive": 15
+      },
+      "diagnosticProof": {
+        "casefile": {
+          "receiptSHA256": "1cbf1bf24d98e2289db94d7db2d85246be61b57d98f645426d31800043d29d64",
+          "namesSHA256": "a07c6f94170dcde064dbdb0321c88748055ef55bf19f8bebecbb60b7cc3384f4",
+          "fullSummary": true,
+          "testLabelsObserved": 2,
+          "expected": 2,
+          "completePassMarkers": 2
+        },
+        "resources": {
+          "receiptSHA256": "8890d1f596a6cebfdad600ec5886807b6ef19923bd606cc25a28af6fb4488794",
+          "namesSHA256": "9dd1b5151c101a847de1196c44940d1216d827b6ad56f5dccbaf9a24bcbecf5c",
+          "fullSummary": true,
+          "testLabelsObserved": 23,
+          "expected": 23,
+          "completePassMarkers": 23
+        },
+        "restore": {
+          "receiptSHA256": "79b910855e5af01f1399556b2bbf42d68376339f7a802892c40a2aeb6dc121cf",
+          "namesSHA256": "a9c1cb44b8539dcc76d379e18de92c9dbdd8d2b41a2c7504a1f128a58c85ebe4",
+          "fullSummary": true,
+          "testLabelsObserved": 15,
+          "expected": 15,
+          "completePassMarkers": 14
+        },
+        "guards": {
+          "receiptSHA256": "9a5043aecf6280d399065b8df30978ee01b19742fd4165cc1c1d1ee5dccc0d5f",
+          "namesSHA256": "00c8ece343322fdef4c76d8d5370747d42e5269e510496956dd0a2d74a3df2aa",
+          "fullSummary": true,
+          "testLabelsObserved": 4,
+          "expected": 4,
+          "completePassMarkers": 4
+        },
+        "ownership": {
+          "receiptSHA256": "98b7b9e6e8607f97f00f84a6291a3e2f3a39887c9bd6bb294d2efd52c2b87fc6",
+          "namesSHA256": "e9494767160f35002b9d7a77af006ab0eb727d46b23e26d9b5e3018bb5385aac",
+          "fullSummary": true,
+          "testLabelsObserved": 4,
+          "expected": 4,
+          "completePassMarkers": 4
+        },
+        "completion": {
+          "receiptSHA256": "9241c89ccc739ab8b92471fd0c1a6532d0cec2b6115922d4d278c3aa3554b826",
+          "namesSHA256": "a4590b560d21225abd7d97fb5e74d7694d2b0001df84a23106534fa0869320b0",
+          "fullSummary": true,
+          "testLabelsObserved": 4,
+          "expected": 4,
+          "completePassMarkers": 4
+        },
+        "instances": {
+          "receiptSHA256": "211ff068d067f2527bbda384b451d9965e63cc9eb3b6d1c6d3e392092283ca7f",
+          "namesSHA256": "4b95aa9119edf9546ec0e3624375c80d77df7cb240da945d73bd2f6313572760",
+          "fullSummary": true,
+          "testLabelsObserved": 4,
+          "expected": 4,
+          "completePassMarkers": 4
+        },
+        "definitions": {
+          "receiptSHA256": "e2c58546228e077627e7214ec1861cf7bb266f7e25d058ca2e5f76d9b9f51044",
+          "namesSHA256": "5d7ee7f9b95125a354f5ae1564f613734bb635eb2f19920ee5fc63feff2a14db",
+          "fullSummary": true,
+          "testLabelsObserved": 3,
+          "expected": 3,
+          "completePassMarkers": 3
+        },
+        "decisions": {
+          "receiptSHA256": "d98ac20578e432192819efdfed55ae4138339c9b770d7e65105917a2b89933de",
+          "namesSHA256": "eacc41890b5337bb82e32d2d612d6ff2b42ea0890157035a1b1d3da67dbcffda",
+          "fullSummary": true,
+          "testLabelsObserved": 56,
+          "expected": 56,
+          "completePassMarkers": 55
+        },
+        "archive": {
+          "receiptSHA256": "6caa19b4a09a7d33c2e849504a9a012f52659873ce80c83f6f202858fc7038f4",
+          "namesSHA256": "db79cd77066b6a05a7e126e303f1d354aea872a2f08842bce504b9630ac9c559",
+          "fullSummary": true,
+          "testLabelsObserved": 15,
+          "expected": 15,
+          "completePassMarkers": 15
+        }
+      },
+      "linesExamined": 49,
+      "caseLedger": "ef7e3cc77bc6d07867a11f26213563540df3e537859a389f4a5f54719d83d538",
+      "members": "1b679ce27fce1652ec816b294b0e3c7fc1ab0937e98d6ebfe985be2ccea40fdb",
+      "transferEvidence": "356c9925cf049884ec7b1a49d46e563656910f295da2ab8720d37913db02e58c",
+      "receiptID": "8a704b87d9b62db4a0bb3abd0a21d09213a9db6f98d82e70343962d8ad1ab0ba",
+      "profileCounts": {
+        "registry": 4,
+        "reads": 4,
+        "guards": 7,
+        "ownership": 10,
+        "decisions": 11,
+        "generations": 10,
+        "definitions": 6,
+        "bindings": 3,
+        "archive": 8,
+        "restore": 2
+      },
+      "caseIDs": [
+        "admission",
+        "registry",
+        "ordinary",
+        "public-view",
+        "membership",
+        "history",
+        "rotation",
+        "paired",
+        "cutover",
+        "lost-command",
+        "claim-versus-transfer",
+        "lease-expiry",
+        "credential-turnover",
+        "voting",
+        "attempt-time",
+        "proposal",
+        "new-edge",
+        "worker-change",
+        "actor-recheck",
+        "human-race",
+        "native-cut",
+        "mounted",
+        "cycle-pins",
+        "answer",
+        "approval-block",
+        "review-block",
+        "review-end",
+        "recover",
+        "substitution",
+        "unresolved",
+        "lost-settlement",
+        "settlement-order",
+        "producer",
+        "held",
+        "replacement",
+        "stop",
+        "receipts",
+        "restored-hold",
+        "restored-delivery",
+        "pending",
+        "restore-retry",
+        "restore-actions",
+        "archive-cut",
+        "archive-retry",
+        "install",
+        "activate",
+        "retire",
+        "profiles",
+        "invocation"
+      ],
+      "requirementsEvidence": [
+        {
+          "id": "admission",
+          "criteria": "A1",
+          "suite": "casefile",
+          "assertion": "negotiation_before_dispatch",
+          "result": "passed"
+        },
+        {
+          "id": "registry",
+          "criteria": "A1,A2",
+          "suite": "casefile",
+          "assertion": "registry",
+          "result": "passed"
+        },
+        {
+          "id": "ordinary",
+          "criteria": "A5",
+          "suite": "resources",
+          "assertion": "discovery_and_authority_are_scope_local",
+          "result": "passed"
+        },
+        {
+          "id": "public-view",
+          "criteria": "A5",
+          "suite": "resources",
+          "assertion": "public_catalog_is_stable_across_principals_and_restart",
+          "result": "passed"
+        },
+        {
+          "id": "membership",
+          "criteria": "A5",
+          "suite": "resources",
+          "assertion": "provider_registry_preserves_ordinary_owner_membership",
+          "result": "passed"
+        },
+        {
+          "id": "history",
+          "criteria": "A5",
+          "suite": "resources",
+          "assertion": "history::reader_and_writer_follow_the_grant_of_each_scope",
+          "result": "passed"
+        },
+        {
+          "id": "rotation",
+          "criteria": "A5",
+          "suite": "resources",
+          "assertion": "history::history_survives_editor_rotation_and_neighbor_updates",
+          "result": "passed"
+        },
+        {
+          "id": "paired",
+          "criteria": "A5",
+          "suite": "restore",
+          "assertion": "protected::paired_owner_visibility_and_unchanged_case_evidence",
+          "result": "passed"
+        },
+        {
+          "id": "cutover",
+          "criteria": "A2",
+          "suite": "guards",
+          "assertion": "cutover",
+          "result": "passed"
+        },
+        {
+          "id": "lost-command",
+          "criteria": "A2,A4",
+          "suite": "guards",
+          "assertion": "lost_reply_and_competing_transports",
+          "result": "passed"
+        },
+        {
+          "id": "claim-versus-transfer",
+          "criteria": "A2,A3",
+          "suite": "ownership",
+          "assertion": "locked_claim_and_handoff",
+          "result": "passed"
+        },
+        {
+          "id": "lease-expiry",
+          "criteria": "A3",
+          "suite": "ownership",
+          "assertion": "expiry_is_evaluated_after_lock_and_never_blocks_a_peer",
+          "result": "passed"
+        },
+        {
+          "id": "credential-turnover",
+          "criteria": "A3",
+          "suite": "ownership",
+          "assertion": "private_recovery_revocation_and_atomic_transfer",
+          "result": "passed"
+        },
+        {
+          "id": "voting",
+          "criteria": "A3",
+          "suite": "completion",
+          "assertion": "crossed_decisions_and_private_recovery",
+          "result": "passed"
+        },
+        {
+          "id": "attempt-time",
+          "criteria": "A3",
+          "suite": "completion",
+          "assertion": "completion_crosses_expiry",
+          "result": "passed"
+        },
+        {
+          "id": "proposal",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "orders::proposal_cannot_make_its_author_an_approver",
+          "result": "passed"
+        },
+        {
+          "id": "new-edge",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "orders::dependency_serializes_with_submission",
+          "result": "passed"
+        },
+        {
+          "id": "worker-change",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "orders::complete_competes_with_transfer_and_same_identity_turnover",
+          "result": "passed"
+        },
+        {
+          "id": "actor-recheck",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "orders::recovery_is_private_after_credential_and_membership_changes",
+          "result": "passed"
+        },
+        {
+          "id": "human-race",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "human_and_amendment_serial_orders",
+          "result": "passed"
+        },
+        {
+          "id": "native-cut",
+          "criteria": "A2",
+          "suite": "decisions",
+          "assertion": "orders::native_dispatch_survives_plan_change_but_managed_dispatch_does_not",
+          "result": "passed"
+        },
+        {
+          "id": "mounted",
+          "criteria": "A2,A3",
+          "suite": "decisions",
+          "assertion": "processes::mounted_result_and_retry",
+          "result": "passed"
+        },
+        {
+          "id": "cycle-pins",
+          "criteria": "A2,A3",
+          "suite": "decisions",
+          "assertion": "generations::shared_edition_actor_and_proof_are_checked_after_restart",
+          "result": "passed"
+        },
+        {
+          "id": "answer",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "generations::only_the_answering_human_can_project_the_decision",
+          "result": "passed"
+        },
+        {
+          "id": "approval-block",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "generations::shared::b_waits_for_an_answer",
+          "result": "passed"
+        },
+        {
+          "id": "review-block",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "generations::shared::b_waits_for_required_audit",
+          "result": "passed"
+        },
+        {
+          "id": "review-end",
+          "criteria": "A3",
+          "suite": "decisions",
+          "assertion": "generations::shared::b_stops_after_one_failed_audit",
+          "result": "passed"
+        },
+        {
+          "id": "recover",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "delivery::recover_lost_start",
+          "result": "passed"
+        },
+        {
+          "id": "substitution",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "delivery::contention_and_substitution_are_effect_free",
+          "result": "passed"
+        },
+        {
+          "id": "unresolved",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "delivery::expiry_retains_the_start_but_never_renews_the_attempt",
+          "result": "passed"
+        },
+        {
+          "id": "lost-settlement",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "settlement::interrupted_success",
+          "result": "passed"
+        },
+        {
+          "id": "settlement-order",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "settlement::settlement_and_revocation_in_both_orders",
+          "result": "passed"
+        },
+        {
+          "id": "producer",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "settlement::nonmatching_runs_are_not_evidence",
+          "result": "passed"
+        },
+        {
+          "id": "held",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "continuation::expired_original_stays_held",
+          "result": "passed"
+        },
+        {
+          "id": "replacement",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "continuation::authorized_replacement",
+          "result": "passed"
+        },
+        {
+          "id": "stop",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "continuation::stopped_request_cannot_launch_another_run",
+          "result": "passed"
+        },
+        {
+          "id": "receipts",
+          "criteria": "A6",
+          "suite": "decisions",
+          "assertion": "continuation::normal_receipts",
+          "result": "passed"
+        },
+        {
+          "id": "restored-hold",
+          "criteria": "A4,A6",
+          "suite": "decisions",
+          "assertion": "restored::held_delivery",
+          "result": "passed"
+        },
+        {
+          "id": "restored-delivery",
+          "criteria": "A4,A6",
+          "suite": "decisions",
+          "assertion": "restored::straight_delivery",
+          "result": "passed"
+        },
+        {
+          "id": "pending",
+          "criteria": "A4,A6",
+          "suite": "decisions",
+          "assertion": "restored::pending_continuation",
+          "result": "passed"
+        },
+        {
+          "id": "restore-retry",
+          "criteria": "A4,A6",
+          "suite": "decisions",
+          "assertion": "restored::restored_retry",
+          "result": "passed"
+        },
+        {
+          "id": "restore-actions",
+          "criteria": "A4,A6",
+          "suite": "decisions",
+          "assertion": "restored::restored_observations",
+          "result": "passed"
+        },
+        {
+          "id": "archive-cut",
+          "criteria": "A4",
+          "suite": "archive",
+          "assertion": "completion_and_cut_serialize_on_the_case_in_both_orders",
+          "result": "passed"
+        },
+        {
+          "id": "archive-retry",
+          "criteria": "A4",
+          "suite": "archive",
+          "assertion": "two_run_inventory_and_publication",
+          "result": "passed"
+        },
+        {
+          "id": "install",
+          "criteria": "A4",
+          "suite": "restore",
+          "assertion": "offline_admission_comparison_and_generation_fence",
+          "result": "passed"
+        },
+        {
+          "id": "activate",
+          "criteria": "A4",
+          "suite": "restore",
+          "assertion": "proof_commit_holds_destination_fence_and_activation_is_atomic",
+          "result": "passed"
+        },
+        {
+          "id": "retire",
+          "criteria": "A4",
+          "suite": "restore",
+          "assertion": "retire_verified_source_only",
+          "result": "passed"
+        },
+        {
+          "id": "profiles",
+          "criteria": "A1",
+          "suite": "definitions",
+          "assertion": "profile_fixtures",
+          "result": "passed"
+        },
+        {
+          "id": "invocation",
+          "criteria": "A2",
+          "suite": "instances",
+          "assertion": "guarded_editions",
+          "result": "passed"
+        }
+      ],
+      "decisionPairCount": 34,
+      "custodyPairCount": 9,
+      "localPairCount": 5,
+      "readbacks": [
+        65,
+        65
+      ],
+      "negativeCases": {
+        "localPairs": 5,
+        "noEffectContrasts": 65,
+        "syntax": 5,
+        "conflicts": 60
+      },
+      "totals": {
+        "authenticationChecks": 142,
+        "consumerCutLengths": [
+          [
+            21,
+            6
+          ],
+          [
+            30,
+            7
+          ],
+          [
+            34,
+            8
+          ]
+        ],
+        "providerPasses": 130,
+        "recoveryControls": 8,
+        "restartRelocationChecks": 6,
+        "deliveryControls": 18,
+        "sampleRefusals": 21,
+        "counts": 1,
+        "unresolvedRows": 0
+      },
+      "observedNames": "b165c043846cba999668f201d0cf9eb37e460939fabcf1a45908efff2fd63c7d",
+      "deliveryStatus": "qualified"
+    }
+  },
+  "matchedExtensionInputs": {
+    "source": true,
+    "tree": true,
+    "postgresImage": true,
+    "fixtures": true,
+    "package": true,
+    "namedConsumerAssertions": true,
+    "providerCaseNames": true,
+    "memberOrder": true,
+    "ledgerMeaning": true,
+    "sequential": true,
+    "packageAndExecutableDigestEquality": {
+      "bpim-0.1.0.crate": true,
+      "bpim": false,
+      "bpimd": false,
+      "bpim-contract-driver": false
+    },
+    "evidenceFromSeparateProcesses": true,
+    "differentReceipts": true,
+    "installedBinariesKeptDistinct": true,
+    "componentReceiptSHA256": {
+      "public": "8be597b9bc35cb01b6e0a012092f7e66d829092e81f29fc859c63e2e60d9dd9f",
+      "paired": "8a704b87d9b62db4a0bb3abd0a21d09213a9db6f98d82e70343962d8ad1ab0ba"
+    },
+    "noUnion": true,
+    "readerScope": "The installed audit card was regenerated independently once per receipt. The ten diagnostic snapshots per arm are supplemental observations. One public archive snapshot ends during case 14 of 15. It has 13 explicit pass markers and no suite footer. The completed release command records the full 15 using its own suite exit, name set and footer. All ten paired snapshots have complete successful summaries. Neither snapshot set substitutes for a gate or replaces the other run."
+  },
+  "claims": {
+    "criteria": {
+      "A1": [
+        "admission",
+        "registry",
+        "profiles"
+      ],
+      "A2": [
+        "registry",
+        "cutover",
+        "lost-command",
+        "claim-versus-transfer",
+        "native-cut",
+        "mounted",
+        "cycle-pins",
+        "invocation"
+      ],
+      "A3": [
+        "claim-versus-transfer",
+        "lease-expiry",
+        "credential-turnover",
+        "voting",
+        "attempt-time",
+        "proposal",
+        "new-edge",
+        "worker-change",
+        "actor-recheck",
+        "human-race",
+        "mounted",
+        "cycle-pins",
+        "answer",
+        "approval-block",
+        "review-block",
+        "review-end"
+      ],
+      "A4": [
+        "lost-command",
+        "restored-hold",
+        "restored-delivery",
+        "pending",
+        "restore-retry",
+        "restore-actions",
+        "archive-cut",
+        "archive-retry",
+        "install",
+        "activate",
+        "retire"
+      ],
+      "A5": [
+        "ordinary",
+        "public-view",
+        "membership",
+        "history",
+        "rotation",
+        "paired"
+      ],
+      "A6": [
+        "recover",
+        "substitution",
+        "unresolved",
+        "lost-settlement",
+        "settlement-order",
+        "producer",
+        "held",
+        "replacement",
+        "stop",
+        "receipts",
+        "restored-hold",
+        "restored-delivery",
+        "pending",
+        "restore-retry",
+        "restore-actions"
+      ]
+    },
+    "method": "Trace IDs are from each identical 49-row passing test inventory. They describe the direct native feature checks, not an expansion of the external contract. A scenario associated with more than one criterion appears in each applicable group.",
+    "operations": 65,
+    "requirements": 65,
+    "profiles": 10,
+    "publicPositive": 65,
+    "publicNegative": 61,
+    "installedNegative": 65,
+    "withLocalReadBack": 65,
+    "restoredReadBacks": 65,
+    "installedCustody": 9,
+    "installedDecisionRows": 34,
+    "refusalPairs": 5,
+    "providerTestsPerInstall": 130,
+    "caseIDs": 49,
+    "positiveReadsAreSeparateFromProviderSuites": true,
+    "purpose": "Operational observations under the recorded casefile service/driver bindings only",
+    "externalDraft": {
+      "rootAuthoritative": true,
+      "externalFiles": 25,
+      "selectedInputs": 13,
+      "integrityCheckedBeforeAdmission": true,
+      "selectedContrasts": 4,
+      "original": 1,
+      "integrityPassed": 5,
+      "admissionFailures": 5,
+      "originalExit": 1,
+      "downstream": "not reached",
+      "externalCredit": 0,
+      "upstreamCertification": "unclaimed",
+      "installationIdentityVerified": true,
+      "inferredOptionalSupport": false
+    },
+    "packageContract": "BPIM native Casefile v1.0.0, local synthetic actors. Identity continuity, guarded refusal, replay, authority checks, installed recovery, verified archive, permissions and child settlement remain distinct assertions.",
+    "limitations": [
+      "No raw fixture, private location, database address, credential or transcript is published. Input pins stay in the existing consumer package.",
+      "Public mode has no private admission evidence. Its exit 0 is exercise completion, not a release qualification.",
+      "Upstream refused the integrity-checked unmodified fixtures at admission. No external or optional downstream result is inferred.",
+      "Core qualification is regression only. Two unchanged extension-level package findings in Core are explicitly outside its covered inventory.",
+      "The public diagnostic copy of the archive suite is partial. Final status comes from each runner, charge ledger and audit, never pooled case names.",
+      "Provider checks are internal probes. The separately built Rust contract driver, not provider suite volume, supplies independent client observations.",
+      "Earlier interrupted, nested-clone and compare-only observations are excluded. A fresh installation has its own executable identity."
+    ]
+  },
+  "core": [
+    {
+      "id": "A",
+      "source": "a8c2168748a6f39d1bfa86a9f7208b377946190b",
+      "tree": "9a96f76caf0ac655c5ab05901a64284982d36236",
+      "phase": "regression only",
+      "extensionCredit": 0,
+      "externalCredit": 0,
+      "command": "CARGO_NET_OFFLINE=true bash scripts/check --qualification",
+      "returnCode": 0,
+      "passed": true,
+      "providerVersion": "0.1.0",
+      "toolchain": {
+        "compiler": "1.101.0",
+        "cargo": "1.101.0",
+        "node": "v24.22.1",
+        "postgres": "16.16",
+        "postgresImageID": "f67ed0fd71923a18e1e67a6a1a3592056b3b85616fdff9c8dc17ef2ea0ebc729",
+        "architecture": "x86_64",
+        "system": "Linux"
+      },
+      "start": "2027-01-01T14:17:13Z",
+      "gateEnd": "2027-01-01T14:31:38Z",
+      "cleanupEnd": "2027-01-01T14:31:41Z",
+      "seconds": 868,
+      "crateSHA256": "e94307b579322aaec372b244a5ebde00a8c5e7a5a429901be2350112d910a192",
+      "binarySHA256": {
+        "daemon": "555c4d21255e239ff905a7973e7ed5c3b349fdcc812cb0872eb7756d58d46508",
+        "cli": "a30462a37d53f80645fd5ed281e43e4c33b3d2354c4610603c58a89ae2fb3342",
+        "gate": "69b58fc40444e1a66d727d2eef99102a73a92c2c5b5177eec9977f3c5c8551bc",
+        "client": "c0b5997917127dff38d81d8d61dbacf643d9b8d97b2eee8bcd572a3f68d20f78"
+      },
+      "installationSHA256": "9fb0b284d3f863bb747f5c851dfdab9529fa60924cd809ab81dbc1208f85257d",
+      "isolatedLabelDigest": "ace1446308a3fbd6a8f0fe96a33c79b7d1a93701c4d198fa77a75a7d65f3cc1e",
+      "disposableInstallation": true,
+      "observed": {
+        "clientRequests": 1096,
+        "operations": 46,
+        "effectsCompared": 288,
+        "ledgerAuthenticated": true,
+        "kitRuns": [
+          {
+            "profile": "read-only",
+            "exit": 0,
+            "pass": 26,
+            "excluded": 8
+          },
+          {
+            "profile": "read-write",
+            "exit": 0,
+            "pass": 65,
+            "excluded": 7
+          }
+        ],
+        "providerSuites": {
+          "resources": 23,
+          "restore": 15
+        },
+        "assertionsRegistered": 38,
+        "gateCases": 78,
+        "structuralSites": 269,
+        "controls": 69,
+        "prerequisites": [
+          "fmt",
+          "locked Clippy",
+          "workspace tests",
+          "release",
+          "package",
+          "clean install",
+          "PostgreSQL script",
+          "external consumer",
+          "distribution twice",
+          "inventory comparison",
+          "live controls"
+        ],
+        "inventory": {
+          "covered": 491,
+          "fragment": 1019,
+          "excluded": 303,
+          "binding-note": 79,
+          "metadata": 1388,
+          "harness": 72,
+          "supplement": 18,
+          "static": 1
+        },
+        "total": 3371,
+        "unresolved": 0,
+        "section4Outstanding": 0,
+        "packageProblems": [
+          "extension/stdlib/query-capability-unsupported",
+          "extension/stdlib/malformed-query"
+        ],
+        "database": {
+          "absentDatabaseRejected": true,
+          "oldListenerGone": true,
+          "postgresReadback": true,
+          "realExecutable": true,
+          "reaped": true,
+          "restarted": true,
+          "samePin": true,
+          "versionChainDurable": true
+        },
+        "cargoPasses": 163,
+        "ignoredUnlessExplicit": [
+          "upstream",
+          "live_native_predecessor"
+        ]
+      },
+      "selectorSupplements": {
+        "beforeRestart": [
+          26,
+          18
+        ],
+        "afterRestart": [
+          3,
+          2
+        ],
+        "sameDatabaseAndScope": true,
+        "installedDaemonVerified": true,
+        "distinctDaemonPids": true,
+        "selectorEnabled": true,
+        "cleanupPassed": true
+      },
+      "cleaned": true,
+      "proof": {
+        "receipt": "22dc75c5abf8a50c82e07fcade08b9fa2131293363879b696bce5f661c6de906",
+        "fullLog": "107855cc4d1e2f3483d27beba60091f3b38ab2e7370ac5f2dbe7d5144f3d7e18",
+        "identity": "10e80326d786f146601dcd93e3702a9d4a17f2caa78f98a8aa4058eaea4b8809",
+        "summary": "9e6889db7781b2d7d26d7f6799323d8417f968e9a207872a1f1ac31055cae2a2",
+        "readBack": "8662f57612ba4954dbc4b4dd9851b661c335953edf328d5d47b3e9eb20b5e80c",
+        "serviceLifecycle": "8899695d87c85d687ec84254ab86ac426e36f77dc6316c0f946ceaa5b6922534",
+        "clientReceipts": "3efbfd24bab37774e41d1fbc7f2954f235176023d86bf127c006182871f5e217",
+        "effectLedger": "08d0242ab570c3a7d848420cc35579af80afd7f94e5b27f50605548070d6787d",
+        "review": "bb71955fd03bbf70858e692aed22b02657a5a7fdef1d5f7e0ac09bc67d83bd49",
+        "states": "ccc7590987b356ea850f089bdd0d70a7c77e14da999b1dc088c5ce5e14c36623",
+        "namedTests": "89264ca8e4b1ba106d0e242faab029497d7c592d58614778b9bb094d74c54997",
+        "extraClient": "ce1b6b86eb2f52151c8926d1fbfdf7b40553eccf9726d128073853da9c16fc4d",
+        "installationInputs": "fa383770c54fde54e27bb8bd742667ed7d020fc41a60f2f46ff575650b37cb3d",
+        "extraChecks": "35b56713ee48bb2b4ff0a450d4dbc605c02b501017c4e62b1b9060c2fc454548",
+        "coverageDigest": "6a6b306ab4499ec25417ebc308ed73371db6c619a8a1000370212bc175559c9f",
+        "digestFiles": 42
+      }
+    },
+    {
+      "id": "B",
+      "source": "a8c2168748a6f39d1bfa86a9f7208b377946190b",
+      "tree": "9a96f76caf0ac655c5ab05901a64284982d36236",
+      "phase": "regression only",
+      "extensionCredit": 0,
+      "externalCredit": 0,
+      "command": "CARGO_NET_OFFLINE=true bash scripts/check --qualification",
+      "returnCode": 0,
+      "passed": true,
+      "providerVersion": "0.1.0",
+      "toolchain": {
+        "compiler": "1.101.0",
+        "cargo": "1.101.0",
+        "node": "v24.22.1",
+        "postgres": "16.16",
+        "postgresImageID": "f67ed0fd71923a18e1e67a6a1a3592056b3b85616fdff9c8dc17ef2ea0ebc729",
+        "architecture": "x86_64",
+        "system": "Linux"
+      },
+      "start": "2027-01-01T14:31:41Z",
+      "gateEnd": "2027-01-01T14:45:58Z",
+      "cleanupEnd": "2027-01-01T14:46:02Z",
+      "seconds": 861,
+      "crateSHA256": "e94307b579322aaec372b244a5ebde00a8c5e7a5a429901be2350112d910a192",
+      "binarySHA256": {
+        "daemon": "555c4d21255e239ff905a7973e7ed5c3b349fdcc812cb0872eb7756d58d46508",
+        "cli": "a30462a37d53f80645fd5ed281e43e4c33b3d2354c4610603c58a89ae2fb3342",
+        "gate": "d93973349cc71e4995e9b1ebb67a4e70f1b662b0d4de42b7afa510ee99aed478",
+        "client": "989fbe7592e4d9dcb422d0121c45d7485f893a511041782c3675f1cb8c64eed5"
+      },
+      "installationSHA256": "ad06bdedc3c00f1ac71135ed5e6ad7b526f3b5d634cf0dbc6b8c8f73b0e96084",
+      "isolatedLabelDigest": "e8bad29ba0239bcfd991f1e349fd49aeac438a35786ccac5fcd211c4b2806599",
+      "disposableInstallation": true,
+      "observed": {
+        "clientRequests": 1096,
+        "operations": 46,
+        "effectsCompared": 288,
+        "ledgerAuthenticated": true,
+        "kitRuns": [
+          {
+            "profile": "read-only",
+            "exit": 0,
+            "pass": 26,
+            "excluded": 8
+          },
+          {
+            "profile": "read-write",
+            "exit": 0,
+            "pass": 65,
+            "excluded": 7
+          }
+        ],
+        "providerSuites": {
+          "resources": 23,
+          "restore": 15
+        },
+        "assertionsRegistered": 38,
+        "gateCases": 78,
+        "structuralSites": 269,
+        "controls": 69,
+        "prerequisites": [
+          "fmt",
+          "locked Clippy",
+          "workspace tests",
+          "release",
+          "package",
+          "clean install",
+          "PostgreSQL script",
+          "external consumer",
+          "distribution twice",
+          "inventory comparison",
+          "live controls"
+        ],
+        "inventory": {
+          "covered": 491,
+          "fragment": 1019,
+          "excluded": 303,
+          "binding-note": 79,
+          "metadata": 1388,
+          "harness": 72,
+          "supplement": 18,
+          "static": 1
+        },
+        "total": 3371,
+        "unresolved": 0,
+        "section4Outstanding": 0,
+        "packageProblems": [
+          "extension/stdlib/query-capability-unsupported",
+          "extension/stdlib/malformed-query"
+        ],
+        "database": {
+          "absentDatabaseRejected": true,
+          "oldListenerGone": true,
+          "postgresReadback": true,
+          "realExecutable": true,
+          "reaped": true,
+          "restarted": true,
+          "samePin": true,
+          "versionChainDurable": true
+        },
+        "cargoPasses": 163,
+        "ignoredUnlessExplicit": [
+          "upstream",
+          "live_native_predecessor"
+        ]
+      },
+      "selectorSupplements": {
+        "beforeRestart": [
+          26,
+          18
+        ],
+        "afterRestart": [
+          3,
+          2
+        ],
+        "sameDatabaseAndScope": true,
+        "installedDaemonVerified": true,
+        "distinctDaemonPids": true,
+        "selectorEnabled": true,
+        "cleanupPassed": true
+      },
+      "cleaned": true,
+      "proof": {
+        "receipt": "e3ce056d0cb75dc17c723d04d3c3b2bb3db48ef353ce99e9f6634de76be82d1c",
+        "fullLog": "5a169f36e915c18ec0b013257c7433d493a38fd0e1cf08bc9e6fa4132ffa7236",
+        "identity": "51a98f2833ac395857d024117b1e0b49a8c081983575317199d0496dfe9c5c95",
+        "summary": "9e6889db7781b2d7d26d7f6799323d8417f968e9a207872a1f1ac31055cae2a2",
+        "readBack": "8662f57612ba4954dbc4b4dd9851b661c335953edf328d5d47b3e9eb20b5e80c",
+        "serviceLifecycle": "8899695d87c85d687ec84254ab86ac426e36f77dc6316c0f946ceaa5b6922534",
+        "clientReceipts": "3efbfd24bab37774e41d1fbc7f2954f235176023d86bf127c006182871f5e217",
+        "effectLedger": "08d0242ab570c3a7d848420cc35579af80afd7f94e5b27f50605548070d6787d",
+        "review": "bb71955fd03bbf70858e692aed22b02657a5a7fdef1d5f7e0ac09bc67d83bd49",
+        "states": "ccc7590987b356ea850f089bdd0d70a7c77e14da999b1dc088c5ce5e14c36623",
+        "namedTests": "89264ca8e4b1ba106d0e242faab029497d7c592d58614778b9bb094d74c54997",
+        "extraClient": "ce1b6b86eb2f52151c8926d1fbfdf7b40553eccf9726d128073853da9c16fc4d",
+        "installationInputs": "fa383770c54fde54e27bb8bd742667ed7d020fc41a60f2f46ff575650b37cb3d",
+        "extraChecks": "35b56713ee48bb2b4ff0a450d4dbc605c02b501017c4e62b1b9060c2fc454548",
+        "coverageDigest": "b97ba83a74b3608c1e09d9616bd9c37f950c44c5286b78cdeff795ad63e12d8b",
+        "digestFiles": 42
+      }
+    }
+  ],
+  "coreComparison": {
+    "sourceIdentical": true,
+    "inventoryIdentical": true,
+    "packageIdentical": true,
+    "installedCliAndDaemonIdentical": true,
+    "supplementsIdentical": true,
+    "isolatedPrefixes": true,
+    "independentDatabases": true,
+    "serial": true,
+    "identicalGates": true,
+    "allRegressionOnly": true,
+    "ledgerReadback": true,
+    "unresolved": 0,
+    "unassignedSection4": 0,
+    "effectComparisonsPerLane": 288,
+    "clientRequestsPerLane": 1096,
+    "readOnlySupplement": 26,
+    "transferSupplement": 18,
+    "readOnlyAfterRestart": 3,
+    "transferAfterRestart": 2,
+    "frozenResultsReplayed": true,
+    "historyUnchanged": true,
+    "differentClientAndGateBinaries": true,
+    "reportedPassedPerLane": 163,
+    "upstreamReplayedThroughInstalledGate": true,
+    "v5ReplayedSeparately": true,
+    "receiptDigest": "4a34430e2bd72b966b28445099e659555996654800dadd51f94496aac2fb52b3"
+  },
+  "upgrade": {
+    "base": "afc1312a618cc6f808897abc94f4bf76f81d6e73",
+    "source": "a8c2168748a6f39d1bfa86a9f7208b377946190b",
+    "archivedFromGit": true,
+    "predecessorArchiveSHA256": "ca78ba7f417e23ac1d14eb36f33a6d7b8e33d602bc7d564caa1e900b77082845",
+    "currentArchiveSHA256": "1768c71458b092b20a08403f092d0f8987cf11fa31c1f57282829a8be918dfba",
+    "v5DaemonSHA256": "6b4999950ed37f4b06a964036aaf89cf3925bcbb5ed44ccc483a92343d6285ed",
+    "predecessorTestSelection": "BPIM_TEST_V5_BINARY supplied; exact test order, include ignored, serial, private offline locked builds",
+    "liveTarget": "guards_upgrade",
+    "passed": [
+      "guarded_predecessor_requires_exact_wire_and_function_before_v7",
+      "live_native_predecessor",
+      "native_upgrade_is_rollback_safe"
+    ],
+    "ignored": 0,
+    "contractTarget": "casefile",
+    "contractsPassed": [
+      "negotiation_before_dispatch",
+      "registry"
+    ],
+    "ownedCleanupPassed": true,
+    "proof": {
+      "upgradeLog": "146bf99cb0a451aeb461e1550e10b369d85bdd40f804c001fd0299e1f630d46b",
+      "contractsLog": "2757a724d5bfeb0c750fb6a177424989ba946d7de68752075d8a155df7322103",
+      "nativeBuild": "c8276883d5d0f03b30ae75a3451561c42197d718ad5fe1a4c1c34bd410dd6fda",
+      "currentBuild": "b81fe33c419ed84c756651136dd8eccf8392e4d34ff5b1bdd1e14ccfe5009d84",
+      "retainedPrivateReceipt": "4a34430e2bd72b966b28445099e659555996654800dadd51f94496aac2fb52b3"
+    }
+  },
+  "operatorProof": {
+    "operatorWrapper": "0265d249fd9aeff5f1d5773bea685e24d4e95e2028803809396c361b38969fc0",
+    "deliveryTree": "9b746be5e0729cbf5ba46f3d8c7d63867ccfa9ceabbc85488e688d79b34abd87",
+    "inputList": "331f26428f0d3902225c883817966ff7efc1f2ee1dfabb90347b386e43dd0006",
+    "testCommit": "fa383770c54fde54e27bb8bd742667ed7d020fc41a60f2f46ff575650b37cb3d",
+    "terminalStatus": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "preflight": "c7751fd0fd9107ea56bc77353be7a350757b0d294bdc15f70eda97221b2a4fdc",
+    "postPublic": "c7751fd0fd9107ea56bc77353be7a350757b0d294bdc15f70eda97221b2a4fdc",
+    "postPaired": "c7751fd0fd9107ea56bc77353be7a350757b0d294bdc15f70eda97221b2a4fdc",
+    "externalInventories": {
+      "files": 25,
+      "inputs": 13,
+      "readerExit": 0,
+      "manifestDigest": "3afcfa9d583c0a31195ba13f549a914d1920c2cca60d3b2cff802d3cc3b51682"
+    },
+    "replayAuditCardsIdentical": true,
+    "ownedCleanupCheckedByRunnerExit": true,
+    "sourceAndGitTreeChecked": true,
+    "aggregateRows": 3371,
+    "matchedLanes": 2,
+    "limitations": [
+      "Per-run transient Podman stores and live credentials were retired by the runner. No live database, activation token or upstream bytes are included.",
+      "The installation host tool list is recorded from the source-matched regression environment. The two operator receipts supply the actual image and native identities, without a separate Rust build transcript.",
+      "Receipt hashes attest retained bytes, not upstream acceptance, a signature or portability of executable hashes across installations."
+    ]
+  }
+}
