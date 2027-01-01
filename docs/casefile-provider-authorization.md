@@ -1,6 +1,6 @@
 # Casefile provider authorization evidence
 
-The [issue 7 functional review](../conformance/CASEFILE-REVIEW.md#p5) maps each evidence category to [CF-Boundary](specs/casefile-v1.md#cf-boundary) and identifies the remaining cross-team witness. The [member index](specs/casefile-v1.md#members) lists the actor restriction per call.
+The [issue 7 functional review](../conformance/CASEFILE-REVIEW.md#p5) maps each evidence category to [CF-Boundary](specs/casefile-v1.md#cf-boundary) and describes the paired cross-team witness. The [member index](specs/casefile-v1.md#members) lists the actor restriction per call.
 
 These checks use synthetic identities and loopback providers with disposable databases. The ordinary HTTP requests in `tests/resources.rs` and `tests/history/mod.rs` use reqwest and JSON or newline-delimited JSON. Test setup handles provisioning, daemon restarts and independent accounting. The HTTP caller has no database session. The history comparison also checks counts obtained separately by the fixture.
 
@@ -45,3 +45,7 @@ When checking an existing provider change, select the relevant fixture in the fo
 3. For the actor and lifecycle checks run `cargo test --locked --test decisions orders::` and the groups above. Additional named tests in that target are `sealing::owner_lifecycle`, `delivery::recover_lost_start`, `continuation::authorized_replacement` and `settlement::settlement_and_revocation_in_both_orders`. The independent HTTP tests and the application fixtures are separate sources of evidence.
 
 The role checks cover the named permissions and normal requests in these fixtures. The two owner registrations use distinct principals in the same installation. The overlapping ordinary records use independently scoped ownership and a shared test administrator. This evidence does not establish every team, generation, operation, actor and lifecycle combination. No generalized bypass testing, vulnerability discovery, production traffic, external team records or real credentials are part of the procedure. The public metadata assertions cover static discovery. The complete independent evidence inventory and full cross-product of protected effects remain unverified.
+
+## Two-owner functional regression
+
+The [paired case](../tests/calls/protected.rs) observes an ordinary positive write and read, a successful authorized protected change, ordinary and managed refusal responses, and the authorized owner’s protected evidence on the same temporary installation. The [P5 assessment](../conformance/CASEFILE-REVIEW.md#p5) distinguishes the HTTP observations from the independent database and evidence comparisons. Execute the named case with `cargo test --locked --test restore protected::paired_owner_visibility_and_unchanged_case_evidence -- --exact`.

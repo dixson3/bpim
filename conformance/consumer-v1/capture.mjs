@@ -28,7 +28,7 @@ export async function capture({
   assert.equal(hash(readFileSync(anchor)), receipt.anchor_sha256);
   const moved = resolve(destination, story + ".cut");
   renameSync(path, moved);
-  const fresh = session(driver, inputs, {}, 60000);
+  const fresh = session(driver, inputs, {}, 180000);
   try {
     const api = fresh.request;
     const probe = await api("probe");
@@ -73,7 +73,7 @@ export async function capture({
 export async function parents(options) {
   const { driver, inputs, root } = options;
   for (const story of ["normal", "held"]) {
-    const peer = session(driver, inputs, {}, 60000);
+    const peer = session(driver, inputs, {}, 180000);
     try {
       const call = peer.request;
       const locator = resolve(root, story + ".locator");

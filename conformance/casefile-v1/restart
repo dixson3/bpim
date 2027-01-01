@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+bin=$1
+export PATH="$bin:$PATH"
+driver=$2
+inputs=$3
+parent=$4
+work=$(mktemp -d "$parent/http.XXXXXXXX")
+export BPIM_POSTGRES_CONTAINER="bpim-pair-${work##*.}"
+started=false
+service=
+cleanup(){
+  rc=$?
+  trap - EXIT
+  if [[ -n $service ]]; then
+    kill -TERM "$service" 2>/dev/null || true
+    wait "$service" || true
+  fi
+  if $started; then bash scripts/postgres stop || rc=1; fi
+  rm -rf -- "$work" || rc=1
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+BPIM_DATABASE_URL=$(bash scripts/postgres start)
+started=true
+[[ $BPIM_DATABASE_URL == postgresql://bpim_app@* ]]
+export BPIM_DATABASE_URL
+export BPIM_BIND="127.0.0.1:${STORY_PORT:-18726}"
+export BPIM_BASE_URL="http://$BPIM_BIND"
+export STORY_VOTER=reviewer STORY_ACTOR=worker
+export BPIM_HUMANS
+BPIM_HUMANS=$(node -p 'JSON.stringify([process.env.STORY_VOTER,"second"])')
+export BPIM_CREDENTIALS
+BPIM_CREDENTIALS=$(node -e 'const {randomUUID}=require("node:crypto"); console.log(JSON.stringify(Object.fromEntries(["owner",process.env.STORY_ACTOR,"outsider",process.env.STORY_VOTER,"second"].map(name=>[name,randomUUID()]))))')
+export STORY_RECEIPTS="$work/http.log"
+BPIM_HTTP_RECEIPTS=1 "$bin/bpimd" >"$STORY_RECEIPTS" 2>&1 &
+service=$!
+for ((i=0;i<100;i++)); do
+  kill -0 "$service"
+  if curl --silent --output /dev/null --max-time 1 "$BPIM_BASE_URL/"; then break; fi
+  sleep 0.1
+done
+kill -0 "$service"
+credential() { node -p 'JSON.parse(process.env.BPIM_CREDENTIALS)[process.argv[1]]' "$1"; }
+export BPIM_TOKEN STORY_WORKER STORY_SUBMITTER STORY_REVIEWER STORY_ACTOR
+BPIM_TOKEN=$(credential owner)
+STORY_WORKER=$(credential "$STORY_ACTOR")
+STORY_SUBMITTER=$(credential outsider)
+STORY_REVIEWER=$(credential "$STORY_VOTER")
+saved_db=$BPIM_DATABASE_URL; saved_login=$BPIM_CREDENTIALS; saved_people=$BPIM_HUMANS; unset BPIM_DATABASE_URL BPIM_CREDENTIALS BPIM_HUMANS
+export GATE_SERVICE_PID="$service"
+node conformance/casefile-v1/live.mjs "$driver" "$inputs" "$work" first
+kill -TERM "$service"
+wait "$service" || true
+service=
+BPIM_DATABASE_URL="$saved_db" BPIM_CREDENTIALS="$saved_login" BPIM_HUMANS="$saved_people" BPIM_HTTP_RECEIPTS=1 "$bin/bpimd" >"$work/next-http" 2>&1 &
+service=$!
+export GATE_SERVICE_PID="$service"
+for i in {1..100}; do kill -0 "$service"; if curl -sS "$BPIM_BASE_URL/" -o /dev/null 2>/dev/null; then break; fi; sleep 0.1; done
+node conformance/casefile-v1/live.mjs "$driver" "$inputs" "$work" again
+kill -TERM "$service"
+wait "$service" || true
+service=
+# A stopped endpoint must refuse even when a prior locator exists.
+node conformance/casefile-v1/live.mjs "$driver" "$inputs" "$work" down
+bash scripts/postgres stop
+started=false
+if timeout 12s env BPIM_DATABASE_URL="$saved_db" BPIM_CREDENTIALS="$saved_login" BPIM_HUMANS="$saved_people" "$bin/bpimd" >"$work/no-store" 2>&1; then
+  exit 1
+else
+  code=$?
+  [[ $code == 1 ]]
+fi
+cp "$work/observations" "$parent/observations"

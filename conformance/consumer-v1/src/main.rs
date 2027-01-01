@@ -306,7 +306,10 @@ async fn main() {
             reader.dispatch(op, &q["args"])
         } else if let Some(s) = session.as_mut() {
             last = id;
-            tokio::time::timeout(Duration::from_millis(15000), s.dispatch(op, &q["args"]))
+            // The compatibility fixture combines setup and all child and parent calls
+            // in one frame. Leave single-operation deadlines intact.
+            let budget = if op == "delivery_story" { 150 } else { 15 };
+            tokio::time::timeout(Duration::from_secs(budget), s.dispatch(op, &q["args"]))
                 .await
                 .unwrap_or(Err("timeout"))
         } else {
