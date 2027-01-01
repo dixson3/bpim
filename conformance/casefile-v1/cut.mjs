@@ -48,6 +48,32 @@ function compare() {
   assert.match(ticket.entry.locator, /^[a-zA-Z0-9._-]+$/);
   assert(![".", ".."].includes(ticket.entry.locator));
   const args = ["--package", at("store/bundles/" + ticket.entry.locator)];
+  // Inspect only public inspection files. The command receives neither login
+  // nor store key. Bind the failure control to an actual changed digest.
+  const directory = resolve(args[1], "inspection");
+  function inspect(digest) {
+    return execFileSync(
+      resolve(driver, "../bpim"),
+      ["inspect", directory, "--expected-digest", digest],
+      {
+        env: { PATH: process.env.PATH },
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+  }
+  const expected = ticket.entry.public_digest;
+  assert.match(expected, /^[a-f0-9]{64}$/);
+  const first = JSON.parse(inspect(expected));
+  assert(Number.isSafeInteger(first.cut) && first.cut > 0);
+  assert.equal(first.cut, ticket.entry.cut.seq);
+  assert.equal(first.handle, ticket.entry.handle);
+  const changed = (expected[0] === "0" ? "1" : "0") + expected.slice(1);
+  assert.throws(
+    () => inspect(changed),
+    (e) => e.status === 1 && e.signal === null && e.stdout.length === 0,
+  );
+  assert.deepEqual(JSON.parse(inspect(expected)), first);
+  console.log("PASS operator inspection, changed digest refusal and readback");
   const imported = cli("import-case", ...args);
   assert.equal(imported.case_id, ticket.case_id);
   assert.deepEqual(cli("import-case", ...args), imported);

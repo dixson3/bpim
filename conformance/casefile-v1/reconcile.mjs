@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { byMember, collect, validateCalls } from "./calls.mjs";
 import { boundaries, contractRow } from "./boundary.mjs";
+import { checkLedger, definitions, ledger } from "./ledger.mjs";
+import { audit, challenge } from "./audit.mjs";
 const [root, mode, phase] = process.argv.slice(2),
   here = fileURLToPath(new URL(".", import.meta.url));
 const at = (p) => resolve(root, p),
@@ -90,6 +92,7 @@ const inputs = () => ({
   bins: binaries(),
 });
 function inventory() {
+  definitions();
   const spec = read("docs/specs/casefile-v1.md");
   const review = read("conformance/CASEFILE-REVIEW.md");
   const native = read("docs/native-casefile.md");
@@ -311,6 +314,7 @@ function evaluate(x, disposition) {
     assert.equal(x.cleaned, !fs.existsSync(at("private")));
   assert(!JSON.stringify(x).includes("local-sentinel-" + x.nonce));
   validateCalls(x.calls, mode);
+  checkLedger(x);
   assert.equal(x.callDigest, hash(JSON.stringify(x.calls)));
   const h = x.wire;
   assert.equal(h.identity, x.finish.bins["bpim-contract-driver"]);
@@ -428,6 +432,25 @@ function controls(base) {
     (x) => x.proposal.coreCredit++,
     (x) => (x.proposal.disposition = "release"),
   );
+  const ledgerFaults = [
+    (x) => x.checks.pop(),
+    (x) => x.checks[0].positive.settlements.splice(0),
+    (x) => (x.checks[0].positive.settlements[0].slot = "worker"),
+    (x) => (x.checks[0].positive.settlements[0].effect = "receipt"),
+    (x) => x.checks[1].refusal.settlements.splice(0),
+    (x) => (x.checks[1].expected = "unrelated"),
+    (x) => (x.checks[1].protectedReadBack = "unchecked"),
+    (x) => (x.checks[1].provider.test = "unregistered"),
+    (x) => (x.checks[1].witness = "missing"),
+    (x) => (x.checks[1].schema.input = "stale"),
+    (x) => (x.checks[1].qualification = "qualified"),
+    (x) => (x.checks[1].object = "wrong case"),
+    (x) => (x.checks[1].readBack = null),
+    (x) => (x.checks[1].condition = "omitted"),
+    (x) => (x.checks[1].guard = "removed"),
+    (x) => (x.checks[1].positive.settlements[0].status = 202),
+  ];
+  changes.push(...ledgerFaults);
   for (const change of changes) {
     evaluate(base, "hold");
     const copy = structuredClone(base);
@@ -466,6 +489,7 @@ function main() {
       expectedAssertions: cases.map(([id, , suite, name]) => [id, suite, name]),
       cleaned: null,
     };
+    sample.checks = ledger(sample);
     evaluate(sample, "hold");
     fs.writeFileSync(at("window.json"), JSON.stringify(sample), {
       flag: "wx",
@@ -551,6 +575,17 @@ function main() {
     ...sample.proposal,
     origin: "local synthetic",
     links: rows,
+    caseLedger: {
+      version: 1,
+      cases: sample.checks,
+      requirementOrder: sample.checks.map((x) => x.requirement),
+      positive: sample.checks.filter((x) => x.positive.settlements.length)
+        .length,
+      negative: sample.checks.filter((x) => x.refusal.settlements.length)
+        .length,
+      withLocalReadBack: sample.checks.filter((x) => x.readBack).length,
+      perMemberDecision: "independent review required",
+    },
     installedContrasts: [
       {
         suite: "transfer",
@@ -684,6 +719,12 @@ function main() {
       externalCredit: 0,
     },
     requirements: "incomplete per-member runtime observations",
+  };
+  // Challenge the serialized operator projection, not just the in-run state.
+  const projection = JSON.parse(JSON.stringify(report));
+  report.audit = {
+    ...audit(projection),
+    inconsistentCopiesRefused: challenge(projection),
   };
   const emitted = JSON.stringify(report);
   assert(!emitted.includes("local-sentinel-" + sample.nonce));

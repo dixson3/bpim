@@ -1,0 +1,66 @@
+operation	object	condition	expected	contrast	protectedReadBack	providerReference
+reflect	installed registry	accepted service revision	published bodies and catalog agree in declaration order	incompatible backend revision	no case or command admitted	admission
+provision	new registry entry	unused principal key	single stable identity on the original title	same key different title	original visible once after restart	registry
+list	principal registry	two callers with separate cases	visible IDs are exactly the local assignments	unrelated owner has a different case	each list retains its own set	paired
+open	new case identity	saved generation before restart	same address and generation after restart	prior locator with incompatible profile	no admission with the changed profile	registry
+candidates	worker queue	enrolled case with no authorized job	case absent until assignment	grant with no runnable occurrence	nothing enters the queue	credential-turnover
+ready	assigned occurrence	ready head on the authorized run	candidate points to same occurrence revision	completed occurrence	no second claimable row	claim-versus-transfer
+resolve-pin	retained revision	exact visible address and revision	historical head resolves at the pinned revision	missing historical revision	current body unchanged	registry
+show	revision head	committed public resource	returned identifier and body agree with put	invisible subject	no body joins the foreign view	paired
+guard-state	case admission	current enrollment heads	guard inputs match installation heads	earlier observed heads	adoption leaves current anchors intact	cutover
+history	synthetic note	two revisions and one removal	read back three revisions after activation	stale removal attempt	read back two versions before successful removal	history
+submission-context	assigned live attempt	observed acquisition and head	same attempt and generation for submitter	after authority changes	no submission created from the old context	credential-turnover
+configure-policy	plan gates	active head and policy absent	observed review policy becomes current	changed policy against stale base	original gate remains current	proposal
+propose-plan	candidate plan	policy and exact active edition	one pending proposal with base and supplied plan	new proposal while first remains pending	first proposal remains the pending subject	voting
+decide-plan	proposal subject	human mandate and frozen plan	decision resolves the exact proposed edition	another decision on same proposal	one decision and one effective edition	human-race
+complete	attempt submission	active token and observed execution head	receipt names one retained submission and terminal attempt	different request on original key	original submission and successor count stable	attempt-time
+submission	settled attempt	pinned historical submission	selected record matches exported revision and body	non-submission revision	no substituted record	receipts
+evidence	attempt evidence	historical evidence subject	typed evidence equals pinned projection	revision of a different kind	no substituted evidence	receipts
+outcome	terminal disposition	recorded outcome revision	result body and subject match the historical view	revision from a different kind	no synthetic result	receipts
+proposal	human review input	observed proposal edition	proposal identity and base preserved	decision pin used in proposal view	no substituted proposal	proposal
+decision	recorded approval	recorded decision pin	same human decision and fixed subject	proposal pin used in decision view	decision set unchanged	voting
+audit	command trail	visible audit revision	exact stored actor and operation record	ordinary input pin	no fabricated command row	native-cut
+failed-submissions	failed attempt	pinned failed verdict	only the failed submission is returned	successful submission supplied to failure view	no failure inferred from successful work	review-block
+enable-guard	active plan edge	dependent and predecessor both current	guard bound to this required predecessor	edge changed before commit	no superseded obligation credited	new-edge
+seal-guard	dependency issue	current guarded edge and edition	guard cut contains the authoritative pins	stale edge	no mixed-edition cut	cycle-pins
+answer-request	pending question	eligible named person and exact request	one human answer on the current cycle	question already resolved	no second accepted answer	answer
+claim-observer	observer task	live eligible occurrence	one recorded observer assignment	competing claim on same subject	winner remains unique	human-race
+submit-observer	observer report	held assignment and generation	report preserved under exact authority	prior generation or different holder	no second report	actor-recheck
+close-occurrence	occurrence barrier	required human and guard facts present	one closed occurrence tied to its cause	unanswered mandatory review	occurrence remains open	approval-block
+reopen-occurrence	closed attempt	eligible later cycle with budget	new head linked to previous decision	zero remaining cycles	no additional acquisition	review-end
+evidence-authority	acknowledgement root	authenticated case at known revision	live authority matches offline trusted source	different origin or trust anchor	no licensed archive open	native-cut
+case-evidence	evidence snapshot	visible case at a durable cut	authenticated disconnected read agrees on all revisions	changed authenticated cut or missing required row	opening refused before business data	paired
+owner-status	case status	known pending or settled subject	owner can read its current blockers	nonparticipant receives only own projection	authoritative decision remains unchanged	voting
+process-checkpoint	parent delivery cursor	known plan and disposition	last committed receipt agrees through restart	duplicate delivery after commit	no additional durable work	lost-settlement
+start-child	pinned parent action	current claim and child binding	one child bound to the requesting occurrence	lost response and redelivery	same child and original start receipt	recover
+case-recovery	parent and child state	authorized public recovery reader	recovery exposes unresolved or actionable state	expired parent with a live child	no invented permission to settle	unresolved
+tombstone	synthetic note	second head revision retained	one removal and both prior revisions	historical first head supplied	new head and two prior entries preserved	history
+register-blob	local object	stable key and exact bytes	same reference and receipt returned on retry	different bytes under same key	published blob remains bound to first command	archive-retry
+close	archive admission	service-owned managed case	closure receipt repeats unchanged after sealing	pending unfulfilled work	no new ordinary admission	archive-cut
+seal	retained history cut	closed scope with no outstanding work	one immutable cut on replay	mandatory pending work or missing bytes	no seal receipt on incomplete state	archive-cut
+export	sealed cut	same checked package and local root	original receipt and digest on re-publication	damaged protected object	no accepted substitute under old cut	archive-retry
+status	publication metadata	sealed source before and after verification	state changes from unexported to verified	verification before publication	status remains unexported at same cut	archive-retry
+restore-status	paired installations	verified source and replay-only destination	same digest and cut with distinct source and destination states	destination fence stale	no live destination before activation	install
+activate	verified destination	owner at imported generation and verifier permit	one generation step and same receipt on repeat	stale activation basis	no extra generation advance	activate
+verify	synthetic export	sealed cut and publication present	independent verification agrees on published digest	missing export	cut and unpublished status unchanged	archive-retry
+retire	sealed source	corresponding committed destination report	source reads retired after repeated identical terminal call	incorrect source binding	retirement withheld from unrelated source	retire
+recover-start	original child launch	lost start acknowledgement	lookup returns original child binding	another actor lacks the original start	no new child call or exposed private material	actor-recheck
+definition-profile	process capabilities	case bound to current provider	client checks native and mounted revisions independently	unsupported descriptor revision	no story dispatch	profiles
+validate-definition	definition candidate	exact profile and grammar inputs	admitted native input reproducibly validates	ill-formed plan or unsupported profile	nothing published by validation	profiles
+publish-definition	definition edition	observed predecessor or explicit absence	stored edition agrees with validation	contradictory base revision	prior edition retained	profiles
+invoke-definition	new process	specific live edition and supplied inputs	one pinned invocation with original worker set	edition replacement after preparation	rejected invocation creates no process	invocation
+process-result	delivery run	accepted submission with dispatch pins	pinned result equals the independent resource read	plan-only submission	no promoted process result	invocation
+enroll	existing unmanaged case	exact legacy guard state	only the observed prior generation is enrolled	stale admission cut	no accidental guard adoption	cutover
+grant-worker	second synthetic worker	nonmember against enrolled case	authorized worker obtains its second assignment	same command from a worker	prior owner capabilities remain unchanged	credential-turnover
+put-revision	synthetic note	observed absence then current revision	two distinct revisions visible with exact bodies	changed value on the first key	same head and one historical record	history
+create-occurrence	paired activity	plan pin and absent activity	new concrete occurrence references pinned plan	identifier already in use	one occurrence for that identifier	new-edge
+add-dependency	successor barrier	both exact endpoint pins	dependent waits until the required release	predecessor revision changed concurrently	no edge on superseded revision	new-edge
+authorize-run	synthetic task	worker membership and fresh assignment key	two worker bindings for the same pinned occurrence	ineligible worker	no additional authorization	credential-turnover
+revoke-run	second assignment	cancelled reservation and settled owner head	one revocation with identical replay receipt	owner head advanced concurrently	no revocation of another attempt	credential-turnover
+claim	single shared occurrence	authorized worker with observed empty head	fresh exclusive attempt for the named worker	owner attempts worker-only action	no impediment to subsequent worker claim	claim-versus-transfer
+heartbeat	live attempt	worker holds current receipt and head	renewed head and stable receipt on replay	past head after handoff	no renewal of displaced lease	lease-expiry
+release	redeemed attempt	recipient holds transferred attempt	ended receipt identifies recipient attempt	old attempt after handoff	no release of recipient lease by former holder	claim-versus-transfer
+handoff	worker reservation	current holder and authorized second run	reservation without a worker token	stale holder after transfer	no second reservation on consumed claim	claim-versus-transfer
+redeem	transfer proposal	named recipient and current reservation	recipient gets distinct attempt and replay receipt	original holder asks to settle	no effect on recipient redemption	claim-versus-transfer
+cancel-handoff	second outstanding offer	recipient run and matching reservation	owner cancellation replays unchanged	already consumed reservation	current owner head unchanged	lease-expiry
+expire	short claim	current overdue assignment on database clock	expiry identifies the expired attempt and replays once	same command while still live	early denial followed by single lawful end	lease-expiry

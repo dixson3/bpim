@@ -17,10 +17,40 @@ const series = [first, ...rest].map((file) => {
   const raw = readFileSync(file, "utf8");
   for (const line of raw.split("\n")) {
     if (!line.startsWith("casefile-v1")) continue;
-    const [tag, name, status, ...extra] = line.split("\t");
+    const [tag, name, status, slot, effect, ...extra] = line.split("\t");
     assert(tag === "casefile-v1" && !extra.length && known.has(name));
     assert(status === "200" || status === "409");
-    const entry = hits.get(name) ?? { name, accepted: 0, conflicts: 0 };
+    assert(
+      [
+        "owner",
+        "worker",
+        "reviewer",
+        "submitter",
+        "second",
+        "public",
+        "other",
+      ].includes(slot),
+    );
+    assert(
+      (status === "200"
+        ? ["read", "registry", "receipt"]
+        : ["guard", "conflict"]
+      ).includes(effect),
+    );
+    const entry = hits.get(name) ?? {
+      name,
+      accepted: 0,
+      conflicts: 0,
+      observed: [],
+    };
+    let seen = entry.observed.find(
+      (x) => x.slot === slot && x.effect === effect,
+    );
+    if (!seen) {
+      seen = { slot, effect, status: Number(status), count: 0 };
+      entry.observed.push(seen);
+    }
+    seen.count++;
     if (status === "200") entry.accepted++;
     else entry.conflicts++;
     hits.set(name, entry);

@@ -849,9 +849,7 @@ pub(super) async fn call(
         .iter()
         .find(|name| path(name) == id)
         .ok_or(NOT_FOUND)?;
-    let mut response = invoke(provider, name, headers, raw).await?;
-    response.extensions_mut().insert(CasefileMethod(name));
-    Ok(response)
+    invoke(provider, name, headers, raw).await
 }
 
 async fn invoke(
@@ -878,6 +876,30 @@ async fn invoke(
     if key.len() > 200 {
         return Err(INVALID);
     }
+    // Only synthetic slots described by the public exercise are identifiable.
+    // No principal string or credential can be emitted by this code.
+    let slot = match actor.as_ref().map(|session| session.principal.as_str()) {
+        None => "public",
+        Some("owner") => "owner",
+        Some("worker") => "worker",
+        Some("outsider") => "submitter",
+        Some("reviewer") => "reviewer",
+        Some("second") => "second",
+        Some(_) => "other",
+    };
+    let observed = |mut response: Response, settlement: &'static str| {
+        response.extensions_mut().insert(CasefileMethod {
+            operation: name,
+            actor: slot,
+            settlement,
+        });
+        response
+    };
+    let mut effect = if name == "provision" {
+        "registry"
+    } else {
+        "read"
+    };
     let outcome = if let Some(actor) = actor {
         let result = if WRITES.contains(&name) {
             let request: GuardedCommand = decode(args)?;
@@ -887,10 +909,11 @@ async fn invoke(
             let binding = json!({"cause":input.get("causedBy").and_then(Value::as_str).or(context.inherited),"calledBy":input.get("calledBy"),"metadata":input.get("metadata").or(header_metadata.as_ref()),"provenance":context.provenance});
             match actor.guarded_call(name, key, &request, binding).await {
                 Ok(committed) => {
-                    return settle(
+                    let message = settle(
                         json!({"outcome":{"kind":"success","value":committed.value},"callId":committed.call_id,"transaction":committed.transaction,"cause":committed.cause}),
                         false,
-                    );
+                    )?;
+                    return Ok(observed(message, "receipt"));
                 }
                 Err(e) => Err(e),
             }
@@ -900,6 +923,11 @@ async fn invoke(
         match result {
             Ok(v) => json!({"kind":"success","value":v}),
             Err(e @ (Error::Conflict | Error::Guard(_))) => {
+                effect = if matches!(e, Error::Conflict) {
+                    "conflict"
+                } else {
+                    "guard"
+                };
                 json!({"kind":"failure","error":{"kind":"bpim.casefile","code":e.to_string(),"retry":"after-state-change"}})
             }
             Err(e) => return Err(e.into()),
@@ -907,8 +935,9 @@ async fn invoke(
     } else {
         json!({"kind":"success","value":MEMBERS.iter().map(|name|member(name)).collect::<Vec<_>>()})
     };
-    settle(
+    let message = settle(
         json!({"outcome":outcome,"callId":call,"cause":context.cause}),
         false,
-    )
+    )?;
+    Ok(observed(message, effect))
 }

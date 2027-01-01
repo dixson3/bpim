@@ -18,6 +18,7 @@ export function collect(root, mode) {
     .filter((line) => line.startsWith("PASS "));
   assert.deepEqual(checks, [
     "PASS checked origin",
+    "PASS operator inspection, changed digest refusal and readback",
     "PASS transfer and independent verification",
     "PASS checked activate",
     "PASS checked retire",
@@ -46,7 +47,50 @@ export function validateCalls(facts, mode) {
       assert(Array.isArray(stage) && stage.length > 0);
       assert.equal(new Set(stage.map((x) => x.name)).size, stage.length);
       for (const item of stage) {
-        assert.deepEqual(Object.keys(item), ["name", "accepted", "conflicts"]);
+        assert.deepEqual(Object.keys(item), [
+          "name",
+          "accepted",
+          "conflicts",
+          "observed",
+        ]);
+        assert(Array.isArray(item.observed) && item.observed.length > 0);
+        const tagged = new Set();
+        let accepted = 0,
+          conflicts = 0;
+        for (const fact of item.observed) {
+          assert.deepEqual(Object.keys(fact), [
+            "slot",
+            "effect",
+            "status",
+            "count",
+          ]);
+          assert(
+            [
+              "owner",
+              "worker",
+              "reviewer",
+              "submitter",
+              "second",
+              "public",
+              "other",
+            ].includes(fact.slot),
+          );
+          assert.equal(fact.slot === "public", item.name === "reflect");
+          assert(Number.isSafeInteger(fact.count) && fact.count > 0);
+          const k = fact.slot + ":" + fact.effect;
+          assert(!tagged.has(k));
+          tagged.add(k);
+          if (fact.status === 200) {
+            assert(["read", "registry", "receipt"].includes(fact.effect));
+            accepted += fact.count;
+          } else {
+            assert.equal(fact.status, 409);
+            assert(["guard", "conflict"].includes(fact.effect));
+            conflicts += fact.count;
+          }
+        }
+        assert.equal(accepted, item.accepted);
+        assert.equal(conflicts, item.conflicts);
         assert(members.has(item.name));
         for (const n of [item.accepted, item.conflicts])
           assert(Number.isSafeInteger(n) && n >= 0);
@@ -56,11 +100,11 @@ export function validateCalls(facts, mode) {
   }
   const [first, again] = facts.registry;
   const count = (stage, name) => stage.find((item) => item.name === name);
-  assert.deepEqual(count(first, "provision"), {
-    name: "provision",
-    accepted: 2,
-    conflicts: 1,
-  });
+  const primary = count(first, "provision");
+  assert(primary);
+  assert.equal(primary.accepted, 2);
+  assert.equal(primary.conflicts, 1);
+  assert(primary.observed.every((x) => x.slot === "owner"));
   for (const name of ["reflect", "open", "list", "provision"])
     assert(count(again, name)?.accepted > 0, name);
   const [source, destination, retired] = facts.transfer;
@@ -107,7 +151,10 @@ export function validateCalls(facts, mode) {
   // Refusals alone cannot establish a positive installed dispatch. Explicit
   // scope and effect obligations remain independent of this minimum.
   for (const name of members) {
-    assert(byMember(facts, name).some((hit) => hit.http200 > 0), name);
+    assert(
+      byMember(facts, name).some((hit) => hit.http200 > 0),
+      name,
+    );
   }
   // The consumer checks returned facts separately. Require actual public
   // workflow dispatch on each fresh service, even if its text summary survived.
@@ -128,6 +175,7 @@ export function byMember(facts, name) {
               installation: index + 1,
               http200: call.accepted,
               http409: call.conflicts,
+              observed: call.observed,
             },
           ]
         : [];

@@ -145,7 +145,21 @@ export function boundaries() {
         related,
         route: null,
         availability: "operator only",
-        installed: "unobserved",
+        installed:
+          {
+            bootstrap:
+              "installer prerequisite: postgres helper successfully prepared both local stores",
+            install:
+              "installer prerequisite: installed service started against both stores",
+            "installation-id":
+              "returned installation identifier used by the destination verifier",
+            "import-case": "matching case and identical repeat import result",
+            "verify-restore":
+              "source and destination agreement with identical repeat verdict",
+            inspect:
+              "offline manifest cut, changed-digest refusal and exact re-read",
+          }[command] ?? "unobserved",
+        memberCredit: 0,
       }),
     ),
     profiles: [...pins.required, ...pins.optional].map((name) => ({

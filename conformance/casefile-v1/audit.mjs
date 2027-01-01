@@ -1,0 +1,237 @@
+// Consistency audit of the redacted machine projection. A projection does not
+// replace the installed tests, run-owned observations or the private corpus.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { boundaries, contractRow } from "./boundary.mjs";
+import { definitions, ledger } from "./ledger.mjs";
+import { byMember, validateCalls } from "./calls.mjs";
+const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+const table = (name) =>
+  read(name)
+    .trimEnd()
+    .split("\n")
+    .slice(1)
+    .map((line) => line.split("\t"));
+const facts = table("inventory.tsv");
+const targets = table("witnesses.tsv");
+const pins = JSON.parse(read("members.json"));
+
+// Rebuild the phase feeds from the links. The same caller may appear again on
+// a new installation. Neither the operation nor the slot alone identifies it.
+export function recover(links, mode) {
+  const suite = { registry: [[], []], transfer: [[], [], []] };
+  if (mode !== "focus")
+    Object.assign(suite, { offline: [[]], cycles: [[]], recovery: [[]] });
+  for (const row of links) {
+    for (const call of row.http) {
+      const store = suite[call.suite]?.[call.installation - 1];
+      assert(store && Number.isSafeInteger(call.installation));
+      store.push({
+        name: row.operation,
+        accepted: call.http200,
+        conflicts: call.http409,
+        observed: call.observed,
+      });
+    }
+  }
+  for (const sequence of Object.values(suite))
+    for (const server of sequence)
+      server.sort((a, b) => a.name.localeCompare(b.name));
+  validateCalls(suite, mode);
+  return suite;
+}
+
+export function audit(item) {
+  const mode = item.selection;
+  assert(["focus", "public", "paired"].includes(mode));
+  assert.equal(item.format, 1);
+  assert.equal(item.qualified, false);
+  assert.equal(item.disposition, "hold");
+  assert.equal(item.coreCredit, 0);
+  assert.equal(item.draftComparison.externalCredit, 0);
+  assert.equal(item.nativeGate.externalCertificationRequired, false);
+  assert.equal(item.nativeGate.selection, mode);
+  assert.equal(item.nativeGate.status, "held");
+  assert.equal(item.nativeGate.requiresPairedObservations, true);
+  assert.equal(item.observed, "installed exercise passed");
+  assert.equal(
+    item.external,
+    mode === "paired" ? "not admitted" : "unobserved",
+  );
+  assert.equal(
+    item.privateInputs,
+    mode === "paired" ? "pinned" : "unavailable",
+  );
+  const comparison =
+    mode === "paired"
+      ? {
+          invocations: 5,
+          integrityPassed: 5,
+          admissionFailed: 5,
+          originalExit: 1,
+          downstream: "not reached",
+        }
+      : null;
+  assert.deepEqual(item.draftComparison.observations, comparison);
+  if (mode === "paired")
+    assert.equal(item.signals.exact.external.admitted, false);
+  else assert.equal(item.signals.exact, undefined);
+  assert.deepEqual(item.boundaries, boundaries());
+  assert.equal(item.caseLedger.version, 1);
+  assert.equal(item.links.length, pins.operations.length);
+  assert.deepEqual(
+    item.caseLedger.requirementOrder,
+    definitions().map((x) => x.requirement),
+  );
+  const streams = recover(item.links, mode);
+  const tests = targets.map(
+    ([id, criteria, suite, assertion, expected, contrast]) => ({
+      id,
+      criteria,
+      suite,
+      assertion,
+      expected,
+      contrast,
+      result: item.signals.casesRun[suite]?.includes(assertion)
+        ? "passed"
+        : "unobserved",
+    }),
+  );
+  assert.deepEqual(item.tests, tests);
+  for (const row of tests) {
+    if (
+      mode !== "focus" ||
+      ["resources", "casefile"].includes(row.suite) ||
+      row.id === "paired"
+    )
+      assert.equal(row.result, "passed", row.id);
+  }
+  const checks = ledger({ calls: streams, support: item.signals });
+  assert.deepEqual(item.caseLedger.cases, checks);
+  for (const [i, row] of item.links.entries()) {
+    assert.deepEqual(
+      [
+        row.operation,
+        row.requirement,
+        row.profile,
+        row.actor,
+        row.mode,
+        row.criteria,
+        row.route,
+        row.fields,
+        row.guard,
+        row.want,
+        row.denial,
+        row.family,
+      ],
+      facts[i],
+    );
+    assert.deepEqual(row.contract, contractRow(row.requirement));
+    assert.deepEqual(row.installed, pins.declarations[i]);
+    assert.deepEqual(row.http, byMember(streams, row.operation));
+    assert.equal(
+      row.dispatch,
+      row.http.some((x) => x.http200 > 0) ? "settled" : "unattributed",
+    );
+    assert.equal(row.credit, "held");
+    assert.equal(row.denialPaired, row.operation === "provision");
+  }
+  const positive = checks.filter((x) => x.positive.settlements.length).length;
+  const negative = checks.filter((x) => x.refusal.settlements.length).length;
+  const paired = checks.filter((x) => x.readBack).length;
+  assert.equal(item.settledMembers, positive);
+  assert.equal(item.caseLedger.positive, positive);
+  assert.equal(item.caseLedger.negative, negative);
+  assert.equal(item.caseLedger.withLocalReadBack, paired);
+  assert.equal(paired, 5);
+  const original = item.links.find(
+    (x) => x.operation === "provision",
+  ).directObservation;
+  assert.deepEqual(original.statuses, [200, 200, 409]);
+  assert(
+    original.originalRepeated &&
+      original.replayedAcrossRestart &&
+      original.unchangedOriginal,
+  );
+  for (const k of ["bpim", "bpimd", "bpim-contract-driver"])
+    assert.match(item.identities.bins[k], /^[a-f0-9]{64}$/);
+  assert.equal(new Set(Object.values(item.identities.bins)).size, 3);
+  return {
+    mode,
+    positive,
+    negative,
+    paired,
+    tests: tests.filter((x) => x.result === "passed").length,
+    missingReadBack: checks
+      .filter((x) => !x.readBack)
+      .map((x) => x.requirement),
+    qualified: false,
+  };
+}
+
+export function challenge(base) {
+  audit(base);
+  let refused = 0;
+  function reject(change) {
+    const report = structuredClone(base);
+    change(report);
+    assert.throws(() => audit(report), { code: "ERR_ASSERTION" });
+    refused++;
+  }
+  for (const [i, row] of base.links.entries()) {
+    reject((x) => x.links.splice(i, 1));
+    reject((x) => x.caseLedger.cases.splice(i, 1));
+    if (row.http.length) reject((x) => x.links[i].http.splice(0));
+  }
+  for (let i = 0; i < base.tests.length; i++)
+    reject((x) => x.tests.splice(i, 1));
+  for (let i = 0; i < base.boundaries.refusals.length; i++)
+    reject((x) => x.boundaries.refusals.splice(i, 1));
+  for (const mutate of [
+    (x) => (x.qualified = true),
+    (x) => (x.disposition = "qualified"),
+    (x) => (x.nativeGate.status = "qualified"),
+    (x) => x.coreCredit++,
+    (x) => x.draftComparison.externalCredit++,
+    (x) => (x.external = "admitted"),
+    (x) => (x.privateInputs = "unverified"),
+    (x) => x.caseLedger.positive++,
+    (x) => x.caseLedger.negative++,
+    (x) => (x.caseLedger.cases[0].positive.settlements[0].effect = "receipt"),
+    (x) => (x.caseLedger.cases[0].condition = "unbound"),
+    (x) => (x.links[0].installed.rev = "changed"),
+    (x) => (x.tests[0].result = "unobserved"),
+    (x) => (x.links[0].credit = "granted"),
+    (x) => (x.links[1].directObservation.replayedAcrossRestart = false),
+    (x) => (x.links[1].directObservation.statuses[2] = 200),
+    (x) => (x.caseLedger.cases[1].readBack = null),
+    (x) => (x.caseLedger.cases[1].refusal.settlements[0].slot = "second"),
+    (x) => x.boundaries.profiles.pop(),
+    (x) => x.boundaries.operators.pop(),
+    (x) => (x.boundaries.refusals[0].code = "undocumented"),
+  ])
+    reject(mutate);
+  return refused;
+}
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  try {
+    const report = JSON.parse(readFileSync(0, "utf8"));
+    const card = {
+      ...audit(report),
+      inconsistentCopiesRefused: challenge(report),
+    };
+    if (report.audit) assert.deepEqual(report.audit, card);
+    console.log(JSON.stringify(card));
+  } catch (error) {
+    console.error(
+      "Inconsistent projection",
+      error.stack?.match(/(?:audit|ledger|calls)\.mjs:\d+/g)?.slice(0, 2),
+    );
+    process.exitCode = 1;
+  }
+}
