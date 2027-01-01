@@ -26,12 +26,21 @@ pub(crate) fn verify(
     let source = resolve(&g["binding"]["plan_pin"])?;
     let node = &origin["nodes"][element];
     let template = resolve(&edge["template"])?;
-    let plan_role = &plan.body["role_pins"][string(&node["executor"]["role"])?];
-    let role = resolve(&plan_role["pin"])?;
+    let expected_role = if hook == "approval" && node["executor"] == json!({"kind":"observer"}) {
+        None
+    } else {
+        let plan_role = &plan.body["role_pins"][string(&node["executor"]["role"])?];
+        let role = resolve(&plan_role["pin"])?;
+        require(
+            plan_role["digest"] == hash(string(&role.body["source"])?)
+                && role.body["path"] == node["executor"]["role"]
+                && pin(&role) == plan_role["pin"],
+            "stale-subject",
+        )?;
+        Some(plan_role)
+    };
     require(
-        plan_role["digest"] == hash(string(&role.body["source"])?)
-            && role.body["path"] == node["executor"]["role"]
-            && template.body["definition"] == binding["definition"]
+        template.body["definition"] == binding["definition"]
             && template.body["selector"] == binding["selector"]
             && template.body["graph"] == *graph
             && plan.body["hook_bindings"][hook] == *binding
@@ -95,7 +104,7 @@ pub(crate) fn verify(
         producer["executor"] == node["executor"]
             && producer["step"] == element
             && producer["digest"] == edition.body["digest"]
-            && producer["role_pin"] == plan.body["role_pins"][string(&node["executor"]["role"])?],
+            && producer.get("role_pin") == expected_role,
         "stale-dispatch",
     )?;
     if graph["parameters"].get("subject").is_some() {
@@ -159,8 +168,7 @@ pub(crate) fn verify(
             claim.body["dispatch"] == *producer
                 && packet["verdict"] == trial["verdict"]
                 && outcome.body["verdict"] == trial["verdict"]
-                && node["policy"]["required"] == true
-                && node["policy"]["max_cycles"] == 0,
+                && definitions::portable::mandatory_review(node, binding),
             "invalid-outcome",
         )?;
         if trial["verdict"] == "failed" {

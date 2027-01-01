@@ -182,7 +182,7 @@ impl Work<'_> {
                 policy["mounted_plan"]["format"] == definitions::portable::CASEFILE_PLAN,
                 "formula-not-authorized",
             )?;
-            self.check_roles(graph, &role_pins)?;
+            self.check_roles(graph, &role_pins, args["_guard"]["hook"] == "approval")?;
             context = self.casefile_context(policy, plan, args.get("_guard"))?;
             if graph["parameters"].get("subject").is_some() {
                 let subject = string(&context["consumer_subject"])?;
@@ -332,7 +332,7 @@ impl Work<'_> {
             linkage["step"] = json!(name);
             if mounted {
                 linkage["executor"] = graph["provenance"]["nodes"][name]["executor"].clone();
-                if casefile {
+                if casefile && linkage["executor"].get("role").is_some() {
                     let role = string(&linkage["executor"]["role"])?;
                     linkage["role_pin"] = role_pins[role].clone();
                 }

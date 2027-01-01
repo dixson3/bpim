@@ -163,113 +163,64 @@ async function main() {
   const primary = { file: def.original, sha256: hash(read(def.original)) };
   assert.equal(digest(valid).length, 64);
   assert.ok(profile.capabilities);
-  let blocked = 0;
-  for (const variant of Object.keys(expected.semantic_negative_probes)) {
+  const observations = [];
+  for (const [label, expectations] of Object.entries(
+    expected.semantic_negative_probes,
+  )) {
     const edition = {
-      file: def[variant],
-      sha256: manifest.inputs[def[variant]].sha256,
+      file: def[label],
+      sha256: manifest.inputs[def[label]].sha256,
     };
-    for (const probe of ["accepts-schema", "summary-projection"]) {
-      try {
-        const result = await guarded(() =>
-          observeDeclaration(
-            { driver, inputs, scratch, story: mapping },
-            edition,
-            probe,
-          ),
-        );
-        assert.equal(
-          result.diagnostic === null ? "pass" : "fail",
-          expected.semantic_negative_probes[variant][probe],
-        );
-      } catch (error) {
-        if (
-          error.message !== "mount checks" ||
-          !/^mount (provider_error|missing_field)/.test(error.cause?.message)
-        )
-          throw error;
-        blocked++;
-        console.log("exact shared mount refused before claim", probe);
-      }
-    }
-  }
-  if (!blocked) {
-    for (const name of ["success", "retry", "failure"])
-      await guarded(() =>
-        exercise(
-          {
-            driver,
-            inputs,
-            scratch,
-            story: mapping,
-            edition: primary,
-            scenario: story,
-            expected,
-          },
-          name,
+    for (const criterion of ["accepts-schema", "summary-projection"]) {
+      const row = await guarded(() =>
+        observeDeclaration(
+          { driver, inputs, scratch, story: mapping },
+          edition,
+          criterion,
         ),
       );
-    return;
+      assert.equal(row.source_sha256, edition.sha256);
+      assert.equal(row.claimed, true);
+      if (criterion === "summary-projection") assert.equal(row.retained, true);
+      const outcome = row.diagnostic === null ? "pass" : "fail";
+      assert.equal(outcome, expectations[criterion]);
+      assert.equal(expectations.verified_pin, true);
+      const control = Object.values(
+        JSON.parse(
+          readFileSync(new URL("./declarations.json", import.meta.url)),
+        ),
+      )[observations.length >> 1];
+      assert.equal(outcome, control[criterion]);
+      if (observations.length % 2)
+        assert.equal(row.digest, observations.at(-1).digest);
+      observations.push(row);
+      console.log("Exact own pin mounted and claimed", criterion, outcome);
+    }
   }
-  assert.equal(blocked, 8);
-  console.log(
-    "Exact four-mount story FAILED. Remaining runs are separate public-hook comparisons, excluded from exact verdicts.",
-  );
-  process.exitCode = 1;
-  process.env.STORY_PUBLIC_INPUTS = resolve("conformance/consumer-v1/inputs");
-  const subset = {
-    ...mapping,
-    comparison: true,
-    owner: {
-      ...mapping.owner,
-      public_control: true,
-      names: {
-        ...names,
-        review_process: "inspect",
-        approval_process: "signoff",
-      },
-    },
-    mounts: { ...mapping.mounts, checks: "review.edn" },
-  };
-  for (const n of ["success", "retry", "failure"])
+  assert.equal(observations.length, 8);
+  assert.equal(new Set(observations.map((row) => row.digest)).size, 4);
+  for (const name of ["success", "retry", "failure"]) {
     await guarded(() =>
       exercise(
         {
           driver,
           inputs,
           scratch,
-          story: subset,
+          story: mapping,
           edition: primary,
           scenario: story,
           expected,
         },
-        n,
+        name,
       ),
     );
-  for (const [key, probe] of Object.entries(
-    expected.semantic_negative_probes,
-  )) {
-    const entry = { file: def[key], sha256: manifest.inputs[def[key]].sha256 };
-    for (const criterion of ["accepts-schema", "summary-projection"]) {
-      const row = await guarded(() =>
-        observeDeclaration(
-          {
-            driver,
-            inputs,
-            scratch: mkdtempSync(join(scratch, "aux-")),
-            story: subset,
-          },
-          entry,
-          criterion,
-        ),
-      );
-      assert.equal(row.source_sha256, entry.sha256);
-      const observed = row.diagnostic === null ? "pass" : "fail";
-      assert.equal(observed, probe[criterion]);
-      console.log("independent control", criterion, observed);
-    }
   }
+  verify();
+  console.log(
+    "Supplemental scenarios and later generation cases unexecuted. Optional command receipts unsupported.",
+  );
 }
+
 try {
   await main();
 } catch (e) {
@@ -289,7 +240,11 @@ try {
       "process_definition_sha256",
       "missing relation endpoint",
     ].find((k) => e.message.startsWith(k)),
-    e.stack?.match(/\b(?:local|controls|session|work)\.mjs:\d+/g)?.slice(0, 3),
+    e.stack
+      ?.match(
+        /\b(?:local|controls|session|local-work|native-admission|work)\.mjs:\d+/g,
+      )
+      ?.slice(0, 3),
   );
   process.exitCode = 1;
 }

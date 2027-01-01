@@ -210,7 +210,26 @@ pub(crate) async fn casefile_pair(
     c: &Case,
     work_source: &str,
 ) -> [Value; 2] {
-    let [leaf, a, b, review] = editions(work_source);
+    assemble_pair(owner, c, work_source, false).await
+}
+
+// A public synthetic approval follows the gate principal directly. This variant
+// also exercises a separate, explicit review mandate in the plan grant.
+pub(crate) async fn assemble_pair(
+    owner: &CasefileClient<'_>,
+    c: &Case,
+    work_source: &str,
+    use_gate: bool,
+) -> [Value; 2] {
+    let [leaf, a, b, mut review] = editions(work_source);
+    if use_gate {
+        review.source = review
+            .source
+            .replace(":role \"roles/observer.md\"", "")
+            .replace(":required true :max_cycles 0", ":rework {:max_cycles 0}");
+        assert_ne!(review.source, REVIEW);
+        assert!(!review.source.contains("roles/observer.md"));
+    }
     let mut pins = Vec::new();
     for edition in [&leaf, &a, &b, &review] {
         let id = format!("definition/{}", edition.name);
@@ -237,6 +256,9 @@ pub(crate) async fn casefile_pair(
         ("agent-input", "roles/audit.md"),
         ("human-input", "roles/observer.md"),
     ] {
+        if use_gate && id == "human-input" {
+            continue;
+        }
         let note = "Observe the synthetic case.";
         let digest = format!(
             "{:x}",
@@ -259,7 +281,9 @@ pub(crate) async fn casefile_pair(
     }
 
     [(a,a_pin),(b,b_pin)].map(|(plan_source,a_pin)| {
-json!({"id":"plan","kind":"plan","body":{"formula_pins":[first,hooks],"closure":{"review":hooks,"approval":hooks,"reviewer":"reviewer"},"plan_pin":a_pin,"hook_bindings":{"review":{"definition":hooks,"selector":"inspect"},"approval":{"definition":hooks,"selector":"signoff"}},"role_pins":roles,"mounted_plan":plan_source,"dependent":"publish","work_binding":{"definition":first,"selector":"task","hook":"work"},"owner":"controller","subject":"ticket","hook":"work"}})
+let mut request=json!({"id":"plan","kind":"plan","body":{"formula_pins":[first,hooks],"closure":{"review":hooks,"approval":hooks,"reviewer":"reviewer"},"plan_pin":a_pin,"hook_bindings":{"review":{"definition":hooks,"selector":"inspect"},"approval":{"definition":hooks,"selector":"signoff"}},"role_pins":roles,"mounted_plan":plan_source,"dependent":"publish","work_binding":{"definition":first,"selector":"task","hook":"work"},"owner":"controller","subject":"ticket","hook":"work"}});
+if use_gate {request["body"]["hook_bindings"]["review"]["required"]=json!(true);}
+request
     })
 }
 

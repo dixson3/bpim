@@ -108,7 +108,14 @@ export async function preflight(
       const path = existing ? locator : join(scratch, "absent");
       const before = existing ? await invoke("cursor") : null;
       const size = readFileSync(receipt).length;
-      const discovered = await invoke("probe");
+      const readOnly = session(driver, inputs);
+      let discovered;
+      try {
+        discovered = await readOnly.request("probe");
+        await readOnly.stop();
+      } finally {
+        readOnly.kill();
+      }
       assert.equal(discovered.source_revision, probe.source_revision);
       const rule = oracle[change.case];
       mutation(profile, change, rule);
@@ -120,6 +127,7 @@ export async function preflight(
         .trim()
         .split("\n");
       assert.ok(rows.length > 0);
+
       for (const row of rows)
         assert.match(row, /^GET\t(?:\/|\/target|\/sys\/capabilities)\t200$/);
       assert.equal(existsSync(path), existing);

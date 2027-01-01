@@ -25,9 +25,8 @@ export async function mountStory(call, inputs, edition, profile, story) {
     b: "plan-b",
     checks: "review",
   })) {
-    const publicControl = alias === "checks" && story?.comparison;
     const path = resolve(
-      publicControl ? process.env.STORY_PUBLIC_INPUTS : inputs,
+      inputs,
       alias === "leaf" ? edition.file : (story?.mounts[alias] ?? file + ".edn"),
     );
     const sha256 = hash(readFileSync(path));
@@ -38,7 +37,6 @@ export async function mountStory(call, inputs, edition, profile, story) {
       path,
       sha256,
       profile,
-      public_control: Boolean(publicControl),
     }).catch((e) => {
       throw new Error(`mount ${alias}`, { cause: e });
     });

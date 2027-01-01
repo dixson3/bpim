@@ -20,9 +20,16 @@ pub(super) async fn install(s: &Setup, prior: &Value, id: &str, mut request: Val
 }
 
 pub(super) async fn shared(s: &Setup) -> (Value, Value, Value) {
+    paired(s, false).await
+}
+async fn paired(s: &Setup, use_gate: bool) -> (Value, Value, Value) {
     let setup = stage(s, false).await;
     let api = s.http.casefile().await.unwrap();
-    let [a, b] = casefile_pair(&api, &s.case, LEAF).await;
+    let [a, b] = if use_gate {
+        crate::processes::assemble_pair(&api, &s.case, LEAF, true).await
+    } else {
+        casefile_pair(&api, &s.case, LEAF).await
+    };
     let base = install(s, &setup, "edition-A", a).await;
     let owner = new_task(s, &base, "ticket").await;
     let dependent = new_task(s, &base, "publish").await;
@@ -259,8 +266,15 @@ async fn live_pin(api: &CasefileClient<'_>, c: &Case, reference: &Value) -> Reso
     row
 }
 async fn cycle(branch: Branch) {
+    history_cycle(branch, false).await;
+}
+#[tokio::test]
+async fn reviewer_bound_approval_across_histories() {
+    history_cycle(Branch::AwaitAnswer, true).await;
+}
+async fn history_cycle(branch: Branch, use_gate: bool) {
     let mut s = Setup::start().await;
-    let (a, revision, first) = shared(&s).await;
+    let (a, revision, first) = paired(&s, use_gate).await;
     let api = s.http.casefile().await.unwrap();
     let c = &s.case;
     assert_eq!(

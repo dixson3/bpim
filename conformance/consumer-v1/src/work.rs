@@ -175,13 +175,8 @@ async fn owner_plan(
         ("agent-input", "roles/audit.md", "audit.md"),
         ("human-input", "roles/observer.md", "observer.md"),
     ] {
-        let public_hooks = options["public_control"] == true && id != "role-input";
-        let path = if public_hooks {
-            path
-        } else {
-            options["roles"][id]["role"].as_str().unwrap_or(path)
-        };
-        let file = if options["roles"].is_object() && !public_hooks {
+        let path = options["roles"][id]["role"].as_str().unwrap_or(path);
+        let file = if options["roles"].is_object() {
             if id == "human-input" && options["roles"][id].is_null() {
                 continue;
             }
@@ -189,20 +184,13 @@ async fn owner_plan(
         } else {
             file
         };
-        let directory = if public_hooks {
-            PathBuf::from(env::var_os("STORY_PUBLIC_INPUTS").ok_or("configuration")?)
-                .canonicalize()
-                .map_err(|_| "missing_input")?
-        } else {
-            inputs.to_path_buf()
-        };
-        let path_on_disk = directory
+        let path_on_disk = inputs
             .join(file)
             .canonicalize()
             .map_err(|_| "missing_role")?;
-        check(path_on_disk.starts_with(&directory), "input_scope")?;
+        check(path_on_disk.starts_with(inputs), "input_scope")?;
         let note = fs::read_to_string(path_on_disk).map_err(|_| "missing_role")?;
-        if options["roles"].is_object() && !public_hooks {
+        if options["roles"].is_object() {
             check(
                 options["roles"][id]["sha256"] == sha(note.as_bytes()),
                 "wrong_pin",
@@ -229,10 +217,13 @@ async fn owner_plan(
     let subject = names["owner"].as_str().unwrap_or("ticket");
     let dependent = names["dependent"].as_str().unwrap_or("publish");
     let hook = names["work_hook"].as_str().unwrap_or("work");
-    let definition = json!({"id":"plan","kind":"plan","body":{
+    let mut definition = json!({"id":"plan","kind":"plan","body":{
         "formula_pins":[leaf,review],"closure":{"review":review,"approval":review,"reviewer":"reviewer"},
         "plan_pin":edition.id,"hook_bindings":{"review":{"definition":review,"selector":names["review_process"].as_str().unwrap_or("inspect")},"approval":{"definition":review,"selector":names["approval_process"].as_str().unwrap_or("signoff")}},
         "role_pins":roles,"mounted_plan":edition_source,"dependent":dependent,"work_binding":{"definition":leaf,"selector":names["work_process"].as_str().unwrap_or("task"),"hook":hook},"owner":"controller","subject":subject,"hook":hook}});
+    if names["required_hook"] == "review" {
+        definition["body"]["hook_bindings"]["review"]["required"] = json!(true);
+    }
     let pinned = write(
         api,
         c,
@@ -271,19 +262,7 @@ impl Live {
                 let path = PathBuf::from(word(&a["path"])?)
                     .canonicalize()
                     .map_err(|_| "missing_input")?;
-                let control = a["public_control"] == true;
-                if control {
-                    let provided =
-                        PathBuf::from(env::var_os("STORY_PUBLIC_INPUTS").ok_or("configuration")?)
-                            .canonicalize()
-                            .map_err(|_| "missing_input")?;
-                    check(
-                        path == provided.join("review.edn") && a["alias"] == "checks",
-                        "input_scope",
-                    )?;
-                } else {
-                    check(path.starts_with(root), "input_scope")?;
-                }
+                check(path.starts_with(root), "input_scope")?;
                 let name = word(&a["alias"])?;
                 check(ALIASES.contains(&name), "unsupported_alias")?;
                 let source = fs::read_to_string(path).map_err(|_| "invalid_source")?;
@@ -303,8 +282,9 @@ impl Live {
             }
             "describe" => {
                 let reference = reference(word(&a["definition"])?, c)?;
+                let selector = word(&a["process"])?;
                 let graph = api
-                    .describe_casefile_process(c, &reference, word(&a["process"])?)
+                    .describe_casefile_process(c, &reference, selector)
                     .await
                     .map_err(refusal)?;
                 let stored = api
@@ -313,7 +293,11 @@ impl Live {
                     .map_err(refusal)?;
                 check(
                     graph["digest"] == stored.body["digest"]
-                        && graph["graph"] == stored.body["graph"]
+                        && &graph["graph"]
+                            == stored.body["graph"]
+                                .get("processes")
+                                .map(|all| &all[selector])
+                                .unwrap_or(&stored.body["graph"])
                         && graph["source_id"] == stored.body["source_id"],
                     "wrong_provenance",
                 )?;

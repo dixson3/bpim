@@ -114,11 +114,14 @@ impl Work<'_> {
                 let graph = &selected["provenance"];
                 let node = &graph["nodes"][string(&dispatch["step"])?];
                 if definition.body["profile"] == definitions::portable::CASEFILE_PROFILE {
-                    allow_retry = node["policy"]["max_cycles"] != 0;
+                    allow_retry = node["policy"]["max_cycles"] != 0
+                        && node["policy"]["rework"]["max_cycles"] != 0;
                     if dispatch["guard"]["hook"] == "review" {
                         require(
-                            node["policy"]["required"] == true
-                                && !allow_retry
+                            definitions::portable::mandatory_review(
+                                node,
+                                &self.pinned(&dispatch["plan"], "plan")?.body["hook_bindings"]["review"],
+                            ) && !allow_retry
                                 && dispatch["guard"]["consumer_subject"]
                                     == dispatch["consumer_subject"],
                             "stale-dispatch",

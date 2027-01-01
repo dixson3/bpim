@@ -122,6 +122,39 @@ export async function exercise(
     assert.deepEqual(approval.hook_bindings.approval.definition, review);
     assert.deepEqual(approval.closure.review, review);
     assert.deepEqual(approval.closure.approval, review);
+    assert.equal(approval.hook_bindings.review.required, true);
+    const reviewRole = story.owner.roles["agent-input"];
+    for (const hook of ["review", "approval"]) {
+      const binding = approval.hook_bindings[hook];
+      const selector = scenario.logical_names[hook + "_process"];
+      const element = scenario.logical_names[hook + "_step"];
+      assert.equal(binding.selector, selector);
+      const task = await call("describe", {
+        definition: rel(binding.definition),
+        process: binding.selector,
+        element,
+      });
+      assert.equal(task.digest, byAlias.checks.digest);
+      assert.equal(task.source_id, byAlias.checks.source_id);
+      assert.equal(task.element, element);
+      const executor = task.provenance.nodes[element].executor;
+      if (hook === "review") {
+        assert.equal(executor.role, reviewRole.role);
+        assert.equal(executor.kind, "agent");
+        assert.equal(
+          task.provenance.nodes[element].policy.rework.max_cycles,
+          0,
+        );
+        const input = approval.role_pins[executor.role];
+        assert.equal(input.digest, reviewRole.sha256);
+        const item = await call("record", { pin: input.pin });
+        assert.equal(item.body.path, executor.role);
+        assert.equal(
+          item.body.source,
+          readFileSync(resolve(inputs, reviewRole.file), "utf8"),
+        );
+      } else assert.deepEqual(executor, { kind: "observer" });
+    }
     const rolePin = approval.role_pins[role];
     const input = await call("record", { pin: rolePin.pin });
     assert.equal(input.body.path, role);
@@ -252,6 +285,12 @@ export async function exercise(
     assert.deepEqual(await call("cursor"), cursor);
     assert.deepEqual(await call("outcome", { run }), history);
     const receipt = history.evidence.at(-1).ack;
+    assert.equal(schema.provenance.end, story.names.work_end);
+    assert.deepEqual(JSON.parse(entry.submission.evidence.report), packet);
+    assert.equal(accepted.occurrence, lease.occurrence);
+    assert.equal(accepted.attempt, lease.attempt);
+    assert.equal(entry.producer.run, run);
+    assert.equal(entry.producer.step, story.names.work_step);
     const projection = {
       producer:
         projected.producer.step === story.names.work_step
@@ -274,12 +313,15 @@ export async function exercise(
     values(rules["summary-projection"], {
       outcome: history.outcome,
       success: history.success,
-      end: story.names.work_end,
+      end: schema.provenance.end,
       summary: projected.value,
       producer_element: entry.producer.step,
       artifact_sha256: entry.result.artifact_sha256,
     });
-    const checkCursor = (point) => ({ head: point.head, seq: point.seq });
+    const checkCursor = (point) => {
+      assert.ok(point.head && Number.isInteger(point.seq));
+      return { head: point.head, seq: point.seq };
+    };
     const receipts = {
       ...observed,
       initial: { ...command, store: opened.store },

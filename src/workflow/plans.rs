@@ -27,11 +27,14 @@ impl Work<'_> {
         }
         Ok(self.write(id, kind, a["body"].clone()))
     }
-    pub(super) fn check_roles(&self, graph: &Value, roles: &Value) -> Result<()> {
+    pub(super) fn check_roles(&self, graph: &Value, roles: &Value, approval: bool) -> Result<()> {
         let nodes = graph["provenance"]["nodes"]
             .as_object()
             .ok_or(Error::Invalid)?;
         for node in nodes.values().filter(|node| node["kind"] == "task") {
+            if approval && node["executor"] == json!({"kind":"observer"}) {
+                continue;
+            }
             let role = string(&node["executor"]["role"])?;
             let reference = &roles[role];
             let input = self.pinned(&reference["pin"], "input")?;
@@ -103,7 +106,7 @@ impl Work<'_> {
         )?;
         let graph = definitions::portable::select_process(&leaf.body, string(&work["selector"])?)?;
         let roles = &plan_body["role_pins"];
-        self.check_roles(graph, roles)?;
+        self.check_roles(graph, roles, false)?;
         let shared = self.pinned(&inspect["definition"], "workflow-definition")?;
         require(
             shared.body["graph"]["processes"].is_object(),
@@ -112,13 +115,13 @@ impl Work<'_> {
         for (hook, binding) in [("review", inspect), ("approval", approve)] {
             let graph =
                 definitions::portable::select_process(&shared.body, string(&binding["selector"])?)?;
-            Self::verify_hook(hook, graph)?;
-            self.check_roles(graph, roles)?;
+            Self::verify_hook(hook, graph, binding)?;
+            self.check_roles(graph, roles, hook == "approval")?;
         }
         Ok(())
     }
 
-    fn verify_hook(hook: &str, selected: &Value) -> Result<()> {
+    fn verify_hook(hook: &str, selected: &Value, binding: &Value) -> Result<()> {
         let [step] = array(&selected["steps"])? else {
             return Err(Error::Guard("formula-not-authorized"));
         };
@@ -128,9 +131,7 @@ impl Work<'_> {
         require(task["kind"] == "task", "formula-not-authorized")?;
         if hook == "review" {
             require(
-                task["executor"]["kind"] == "agent"
-                    && task["policy"]["required"] == true
-                    && task["policy"]["max_cycles"] == 0,
+                definitions::portable::mandatory_review(task, binding),
                 "formula-not-authorized",
             )?;
         } else {

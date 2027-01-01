@@ -132,7 +132,7 @@ pub(super) fn task(node: &Node, name: &str, independent: bool) -> Result<Value> 
         name,
         &["title", "executor"],
         if independent {
-            &["accepts", "required", "max_cycles"]
+            &["accepts", "required", "max_cycles", "rework"]
         } else {
             &["accepts"]
         },
@@ -149,35 +149,64 @@ pub(super) fn task(node: &Node, name: &str, independent: bool) -> Result<Value> 
         };
         policy["required"] = json!(required);
     }
-    if let Some(value) = fields.get("max_cycles") {
+    let cycles = if let Some(spec) = fields.get("rework") {
+        check(!fields.contains_key("max_cycles"), name, "ambiguous-cycles")?;
+        Some(spec.fields(name, &["max_cycles"], &[])?["max_cycles"])
+    } else {
+        fields.get("max_cycles").copied()
+    };
+    if let Some(value) = cycles {
         check(
             matches!(value, Node::Integer(0)),
             name,
             "unsupported-cycles",
         )?;
-        policy["max_cycles"] = json!(0);
+        if fields.contains_key("rework") {
+            policy["rework"] = json!({"max_cycles":0});
+        } else {
+            policy["max_cycles"] = json!(0);
+        }
     }
-    let executor = fields["executor"].fields(name, &["kind", "role"], &[])?;
+    let executor = fields["executor"].fields(name, &["kind"], &["role"])?;
     let kind = executor["kind"].keyword(name)?;
-    let role = executor["role"].string(name)?;
-    check(
-        (kind == "agent" || (independent && kind == "observer"))
-            && role.len() <= 256
-            && role.split('/').all(|component| {
-                !matches!(component, "" | "." | "..")
-                    && component
-                        .bytes()
-                        .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
-            }),
-        name,
-        "invalid-role",
-    )?;
-    let mut task = json!({"kind":"task","title":fields["title"].string(name)?,"executor":{"kind":kind,"role":role},"accepts":accepts});
+    // A policy-bound human action need not refer to a role document. Preserve
+    // the declaration exactly: a missing role is distinct from an invalid role.
+    let mut assignment = json!({"kind":kind});
+    if let Some(value) = executor.get("role") {
+        let role = value.string(name)?;
+        check(
+            (kind == "agent" || (independent && kind == "observer"))
+                && role.len() <= 256
+                && role.split('/').all(|component| {
+                    !matches!(component, "" | "." | "..")
+                        && component
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+                }),
+            name,
+            "invalid-role",
+        )?;
+        assignment["role"] = json!(role);
+    } else {
+        check(independent && kind == "observer", name, "missing-field")?;
+    }
+    let mut task = json!({"kind":"task","title":fields["title"].string(name)?,"executor":assignment,"accepts":accepts});
     if independent {
         task["policy"] = policy;
     }
     Ok(task)
 }
+/// Explicit step policy takes precedence. A nested zero-cycle declaration
+/// can instead be made mandatory by a revision-pinned review binding on the active plan.
+pub(crate) fn mandatory_review(task: &Value, binding: &Value) -> bool {
+    let policy = &task["policy"];
+    task["executor"]["kind"] == "agent"
+        && (policy["required"] == true && policy["max_cycles"] == 0
+            || policy["rework"]["max_cycles"] == 0
+                && (policy["required"] == true
+                    || (policy.get("required").is_none() && binding["required"] == true)))
+}
+
 pub(super) fn outputs(node: &Node) -> Result<Value> {
     declarations(node.fields("end", &["outputs"], &[])?["outputs"], true)
 }
@@ -304,4 +333,67 @@ fn plan(root: &Node, siblings: bool) -> Result<Value> {
         body["description"] = json!(description.string("description")?);
     }
     Ok(body)
+}
+
+#[cfg(test)]
+mod policy_tests {
+    use super::*;
+
+    #[test]
+    fn approval_is_not_an_agent_role() {
+        let build = |source: &str, independent| {
+            let node = reader::parse(source, CASEFILE)?;
+            task(&node, "safety", independent)
+        };
+        let input = r#"{:title "Original audit" :executor {:kind :observer}}"#;
+        let step = build(input, true).unwrap();
+        assert_eq!(step["executor"], json!({"kind":"observer"}));
+        assert!(!mandatory_review(&step, &json!({"required":true})));
+        for bad_input in [
+            r#"{:title "Work" :executor {:kind :agent}}"#,
+            r#"{:title "Work" :executor {:kind :observer :role "../escape"}}"#,
+            r#"{:title "Work" :executor {:kind :observer :role nil}}"#,
+            r#"{:title "Work" :executor {:kind :observer :name "made-up"}}"#,
+        ] {
+            assert!(build(bad_input, true).is_err());
+        }
+        assert!(build(input, false).is_err());
+    }
+
+    #[test]
+    fn bounded_review_needs_a_real_mandate() {
+        let step = |policy: &str| {
+            let source = format!(
+                r#"{{:title "Public quality check" :executor {{:kind :agent :role "roles/audit.md"}} {policy}}}"#
+            );
+            task(&reader::parse(&source, CASEFILE)?, "audit", true)
+        };
+        let bounded = step(":rework {:max_cycles 0}").unwrap();
+        let grant = json!({"required":true});
+        assert!(mandatory_review(&bounded, &grant));
+        assert!(bounded["policy"].get("required").is_none());
+        for invalid in [
+            json!({}),
+            json!({"required":false}),
+            json!({"required":"true"}),
+        ] {
+            assert!(!mandatory_review(&bounded, &invalid));
+        }
+        for unapproved in [
+            ":required false :rework {:max_cycles 0}",
+            ":max_cycles 0",
+            ":required true",
+            "",
+        ] {
+            assert!(!mandatory_review(&step(unapproved).unwrap(), &grant));
+        }
+        for invalid in [
+            ":rework {:max_cycles 1}",
+            ":rework {:max_cycles 0 :ignored true}",
+            ":max_cycles 0 :rework {:max_cycles 0}",
+            ":rework {}",
+        ] {
+            assert!(step(invalid).is_err());
+        }
+    }
 }
