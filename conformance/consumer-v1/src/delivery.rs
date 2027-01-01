@@ -287,7 +287,12 @@ impl Delivery {
     }
 }
 
-async fn test_child(s: &Setup<'_>, case: &Case, start: &Value, verdict: &str) -> Step<Value> {
+async fn child_packet(
+    s: &Setup<'_>,
+    case: &Case,
+    start: &Value,
+    verdict: &str,
+) -> Step<(String, GuardedCommand, Value)> {
     let master = s.http;
     let actor = s.agent;
     let row = &start["steps"]["verify"]["occurrence"];
@@ -325,10 +330,14 @@ async fn test_child(s: &Setup<'_>, case: &Case, start: &Value, verdict: &str) ->
     if verdict == "passed" {
         done.input["submission"]["evidence"]["result"] = json!({"producer":dispatch,"attempt":lease["attempt"],"digest":dispatch["digest"],"outputs":{"commit":SHA}});
     }
+    Ok((format!("tested-{}", assignment.run), done, lease))
+}
+async fn test_child(s: &Setup<'_>, case: &Case, start: &Value, verdict: &str) -> Step<Value> {
+    let (key, done, _) = child_packet(s, case, start, verdict).await?;
     Ok(s.submitter
         .casefile()
         .await?
-        .guarded("complete", &format!("tested-{}", assignment.run), &done)
+        .guarded("complete", &key, &done)
         .await?
         .value)
 }
@@ -443,3 +452,5 @@ impl Live {
         script(&scenario, mode == "held").await.map_err(refusal)
     }
 }
+
+mod interruption;

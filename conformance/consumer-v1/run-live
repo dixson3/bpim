@@ -78,13 +78,15 @@ STORY_REVIEWER=$(credential "$STORY_VOTER")
 unset BPIM_DATABASE_URL BPIM_CREDENTIALS BPIM_HUMANS
 if [[ ${STORY_SUITE:-} == local ]]; then
   node conformance/consumer-v1/local.mjs "$driver" "$inputs" "$work"
+elif [[ ${STORY_SUITE:-} == recovery ]]; then
+  node conformance/consumer-v1/recovery.mjs "$driver" "$inputs" "$work" live
 elif [[ ${STORY_SUITE:-} == cycles ]]; then
   node conformance/consumer-v1/rounds.mjs "$driver" "$inputs" "$work" live
 else
   node conformance/consumer-v1/check.mjs "$driver" "$inputs" "$work"
 fi
 
-if [[ ${STORY_SUITE:-} == offline || ${STORY_SUITE:-} == cycles ]]; then
+if [[ ${STORY_SUITE:-} == offline || ${STORY_SUITE:-} == cycles || ${STORY_SUITE:-} == recovery ]]; then
   kill -TERM "$service"
   wait "$service" || true
   service=
@@ -92,7 +94,10 @@ if [[ ${STORY_SUITE:-} == offline || ${STORY_SUITE:-} == cycles ]]; then
   started=false
   if curl --silent --output /dev/null --max-time 1 "$BPIM_BASE_URL/"; then exit 1; fi
   unset BPIM_TOKEN BPIM_BASE_URL STORY_WORKER STORY_SUBMITTER STORY_REVIEWER STORY_ACTOR STORY_RECEIPTS
-  if [[ ${STORY_SUITE:-} == cycles ]]; then
+  if [[ ${STORY_SUITE:-} == recovery ]]; then
+    unset STORY_VOTER
+    node conformance/consumer-v1/recovery.mjs "$driver" "$inputs" "$work" offline
+  elif [[ ${STORY_SUITE:-} == cycles ]]; then
     unset STORY_VOTER
     node conformance/consumer-v1/rounds.mjs "$driver" "$inputs" "$work" offline
   else

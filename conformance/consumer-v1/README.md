@@ -128,3 +128,23 @@ For a paired run, export CYCLE_INPUTS pointing at the authorized, pinned read-on
 Each branch closes A, reopens on B, refuses a stale response, and checks the remaining blockers after the first hook. Two branches finish in opposite orders. The third exhausts mandatory review and checks the blocked dependent. The reader compares live and restarted evidence, follows the revision history back to the older closure, and verifies the pins behind each output. The launcher stops the service and database before starting the authenticated offline readers.
 
 The checker requires a passing baseline and the intended diagnostic on each perturbed copy. It also opens a changed archive with the original trust anchor and checks the actual refusal. The paired run resolves the pinned expectations in memory. Only aggregate counts are reported for each profile. An unexpected error, missing control, ambiguous match, or incomplete inventory fails the command.
+
+## Public recovery supplements
+
+Run these synthetic stories with the installed casefile service and Rust contract driver, the public fixture directory and an empty scratch parent. The launcher starts a disposable database and stops both services before the disconnected checks.
+
+```bash
+STORY_SUITE=recovery bash conformance/consumer-v1/run-live "$bin" "$driver" "$inputs" "$scratch"
+```
+
+### Interrupted delivery (#84, review 8139690415)
+
+The Rust consumer records a launch before dispatch and uses a private journal beside the test locator. Each synthetic worker has a session and turn. The fixture provides explicit worker and writer closure observations, with a separate writer in the delegated case. The consumer checks the envelope, original deadline, release and final formatted artifact before first submission. The scratch files represent synthetic inputs from a trusted test producer. The fixture uses no model or session controller.
+
+On incomplete evidence the journal retains the attempt, missing fact and operator action. A new reader checks both the summary and full record on two resumes. It checks that the authenticated provider cursor, child submissions, parent settlement and integration readiness show no progress. Refusal is a consumer decision. Authorization, command preconditions, stored results and original acknowledgment replay come from the authenticated public Casefile API.
+
+The lost-response branch discards the first response and reopens by locator. It reads the prior child submission before replay, changes local formatted bytes and uses the recorded intent. The same key with a different payload and a replay by an unauthorized caller must both fail. After relocation, the offline process checks the archived producer, dispatch, attempt, typed output, actor, acknowledgment pins and closure against independent live observations. Diagnostic controls perturb a passing sample one relation at a time.
+
+### Serial parent experiment
+
+The companion experiment uses four fresh reader processes for guarded parent settlement, integration, retention and cleanup. It checks readiness and retained submissions at each cut, then resolves the exact settlement evidence and successor in the relocated archive. Both supplements use synthetic public data and have separate coverage from the draft and provider tests. The launcher deletes its transient journal and comparison files on exit.

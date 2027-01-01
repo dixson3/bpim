@@ -244,6 +244,10 @@ impl Live {
         }
         let c = self.case.as_ref().ok_or("not_open")?;
         match op {
+            "interrupt_next" | "interrupt_prepare" | "interrupt_resume" | "interrupt_status"
+            | "interrupt_summary" | "interrupt_close" | "interrupt_advance" | "interrupt_stage" => {
+                self.interruption(op, a).await
+            }
             "delivery_story" => self.delivery_story(word(&a["route"])?).await,
             "recovered" => self
                 .worker
