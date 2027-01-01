@@ -24,20 +24,23 @@ pub struct Setup {
     _cluster: Cluster,
 }
 enum Listener {
+    Stopped,
     Local(tokio::task::JoinHandle<std::io::Result<()>>),
     Installed(Box<tokio::process::Child>, tempfile::NamedTempFile),
 }
 
 impl Listener {
     async fn shutdown(&mut self) {
-        match self {
+        // Transfer fixtures first shut down public traffic, then call stop
+        // after inspecting the private database. A JoinHandle is single-use.
+        match std::mem::replace(self, Self::Stopped) {
+            Self::Stopped => {}
             Self::Local(task) => {
                 task.abort();
                 let _ = task.await;
             }
-            Self::Installed(child, log) => {
+            Self::Installed(mut child, _log) => {
                 child.kill().await.unwrap();
-                log.as_file().sync_all().unwrap();
             }
         }
     }
