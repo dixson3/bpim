@@ -360,7 +360,7 @@ const decisionFixtures = [
   [
     "lease_effects::custody_changes_once_and_denials_preserve_the_cut",
     [custody],
-    leaseOperations(custody).map((x) => x[0]),
+    [...leaseOperations(custody).map((x) => x[0]), "expire"],
   ],
   [
     "lease_effects::live_expiry_refusal_preserves_the_key_until_deadline",
@@ -383,6 +383,9 @@ const decisionFixtures = [
 // typed error to the daemon's settlement, independently of transfer failures.
 const losingCalls = {
   [custody]: [
+    // The transfer fixture also refuses early expiry while the first
+    // worker is live. That refusal is independent of the timed retry.
+    ["owner", "expire", "lease-live"],
     ["worker", "heartbeat", "stale-head"],
     ["worker", "release", "stale-head"],
     ["worker", "handoff", "stale-head"],
