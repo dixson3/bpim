@@ -13,6 +13,10 @@ use std::{
     path::Path,
 };
 mod closure;
+mod managed;
+// Validate managed links independently from the portable profile index.
+mod admission;
+pub(crate) use managed::{ARCHIVE_WRITES, validate_operation};
 mod files;
 mod projection;
 mod repair;
@@ -220,6 +224,7 @@ impl Session {
         op: &str,
         key: &str,
         mut args: Value,
+        binding: Option<Value>,
     ) -> Result<Value> {
         let (current, scope, owner, _) = self.descriptor(&mut tx, &case.id).await?;
         if !owner {
@@ -230,8 +235,10 @@ impl Session {
         }
         let id = case.id.0.to_string();
         if op == "retire" {
+            // Each durable retirement phase reacquires the case lock and verifies
+            // the original authority. Release the dispatch transaction first.
             tx.commit().await?;
-            return self.retirement(case, key, args).await;
+            return self.retirement(case, key, args, binding).await;
         }
         if op == "status" && matches!(current.state.as_str(), "retiring" | "retired") {
             fields(&args, "scope_id cut")?;
@@ -247,6 +254,13 @@ impl Session {
             let cut = sealed_cut(&mut tx, &id).await?;
             guard(args["cut"] == cut.seq)?;
             let entry = self.publish(&mut tx, &id, cut, op).await?;
+            if let Some(proof) = binding {
+                let response = self
+                    .confirm_publication(&mut tx, case, args, proof, entry)
+                    .await?;
+                tx.commit().await?;
+                return Ok(response);
+            }
             tx.commit().await?;
             return Ok(entry);
         }
@@ -284,8 +298,29 @@ impl Session {
             .fetch_optional(&mut *tx)
             .await?
         {
-            if args != row.get::<Value, _>("args") {
+            let mut saved = row.get::<Value, _>("args");
+            let original = saved
+                .as_object_mut()
+                .ok_or(Error::Installation)?
+                .remove("_casefile");
+            if saved != args
+                || original.as_ref().map(|m| &m["identity"])
+                    != binding.as_ref().map(|m| &m["identity"])
+            {
                 return Err(Error::Conflict);
+            }
+            if let Some(previous) = original {
+                if let Some((item, _)) = &upload {
+                    self.storage()?
+                        .verify_blob(&scope, &item.digest, item.length)?;
+                }
+                let result = row.get("result");
+                if op == "seal" {
+                    let snapshot = self.snapshot(&inventory(&mut tx, &id).await?)?;
+                    guard(snapshot.cut == sealed_cut(&mut tx, &id).await?)?;
+                }
+                tx.commit().await?;
+                return Ok(managed::reply(&previous, result));
             }
             if upload.is_some() && current.state == "sealed" {
                 return Err(Error::Guard("case-immutable"));
@@ -343,6 +378,9 @@ impl Session {
             }
             _ => return Err(Error::Invalid),
         };
+        if let Some(meta) = &binding {
+            args["_casefile"] = meta.clone();
+        }
         sqlx::query("SELECT bpim.commit_work($1,$2,$3,$4,$5,$6,$7,'[]'::jsonb)")
             .bind(&id)
             .bind(case.generation)
@@ -360,7 +398,11 @@ impl Session {
             finalize(&mut tx, &id, &snapshot.cut, None).await?;
         }
         tx.commit().await?;
-        Ok(result)
+        Ok(if let Some(meta) = binding {
+            managed::reply(&meta, result)
+        } else {
+            result
+        })
     }
 }
 
@@ -375,9 +417,22 @@ macro_rules! operations {
  pub async fn export(&self,case:&Case,cut:i64)->Result<Value>{self.workflow(case,"export","export",scope_cut(case,cut)?).await}
  pub async fn archive_status(&self,case:&Case,cut:i64)->Result<Value>{self.workflow(case,"status","status",scope_cut(case,cut)?).await}
  pub async fn retire_case(&self,case:&Case,entry:&Entry,key:&str)->Result<Value>{
- self.workflow(case,"retire",key,json!({"scope_id":scope_of(case)?,"cut":entry.cut.seq,"handle":entry.handle,"locator":entry.locator,"inspection_digest":entry.public_digest,"private_digest":entry.private_digest})).await}
+ self.workflow(case,"retire",key,entry.retirement_subject(scope_of(case)?)).await}
  pub async fn verify_archive(&self,case:&Case,cut:i64)->Result<Value>{self.workflow(case,"verify","verify",scope_cut(case,cut)?).await}
  }}
+}
+impl Entry {
+    // Both transports and the SQL phase guard bind this exact descriptor.
+    fn retirement_subject(&self, scope: &str) -> Value {
+        json!({
+            "scope_id":scope,
+            "cut":self.cut.seq,
+            "handle":self.handle,
+            "locator":self.locator,
+            "inspection_digest":self.public_digest,
+            "private_digest":self.private_digest
+        })
+    }
 }
 fn scope_of(case: &Case) -> Result<&str> {
     case.address

@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Launch from the checked-out delivery root. Arguments never include credentials.
+set -euo pipefail
+umask 077
+root=$(pwd -P)
+base="$root/conformance/casefile-v1"
+consumer="$root/conformance/consumer-v1"
+mode=${1:-}
+case "$mode:$#" in
+  public:1|paired:2|compare:2|focus:1) ;;
+  *) echo 'Usage: bash conformance/casefile-v1/run focus | public | compare ABSOLUTE_AUTHORIZED_ROOT | paired ABSOLUTE_AUTHORIZED_ROOT' >&2; exit 64;;
+esac
+if [[ ( $mode == paired || $mode == compare ) && ( $2 != /* || ! -d $2 ) ]];then exit 2; fi
+unset BPIM_CASEFILE_RECEIPTS CASEFILE_PUBLIC_MEMBERS NODE_OPTIONS NODE_PATH
+[[ -f $base/members.json && -f Cargo.lock && -f $consumer/Cargo.lock ]]
+for tool in git node cargo podman tar flock curl sha256sum rg awk; do command -v "$tool" >/dev/null; done
+# The completion fixture records an actual revision. Refuse an unborn source
+# checkout before staging the package, image or database.
+git rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null || { echo 'A source commit is required for the completion fixture.' >&2; exit 2; }
+mkdir -p target
+scratch=$(mktemp -d "$root/target/casefile-v1.XXXXXXXX")
+work=$scratch/private
+mkdir -m 700 "$work" "$work/wrapper" "$work/home" "$work/tmp"
+real_podman=$(command -v podman)
+engine="$work/wrapper/podman"
+export CARGO_TARGET_DIR="$work/build"
+unset BPIM_DATABASE_URL BPIM_TOKEN BPIM_POSTGRES_CONTAINER BPIM_CREDENTIALS BPIM_BASE_URL BPIM_HUMANS CYCLE_INPUTS STORY_INPUTS STORY_SUITE NODE_PATH NODE_OPTIONS STORY_REQUIRE_REVISION CYCLE_CONTROL_DIR
+clean(){
+  rc=$?
+  trap - EXIT
+  set +e
+  cd "$root" || exit 2
+  if [[ -x $engine ]]; then
+    owned=$("$engine" ps -aq) || rc=2
+    if [[ -n $owned ]]; then
+      rc=2
+      "$engine" rm -f --volumes --all >"$work/forced" 2>&1 || rc=2
+    fi
+    "$engine" unshare rm -rf -- "$work/storage" >"$work/dispose" 2>&1 || rc=2
+  fi
+  if [[ $rc == 0 ]];then
+    rm -rf -- "$work" || rc=2
+    if [[ $rc == 0 && ! -e $work ]];then
+      node "$base/reconcile.mjs" "$scratch" "$mode" >"$scratch/status" 2>&1 || rc=$?
+    else rc=2; fi
+  else
+    rm -rf -- "$work" || rc=2
+  fi
+  local summary
+  if [[ $rc == 0 ]];then
+    summary=$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1])); console.log(JSON.stringify(j))' "$scratch/report.json") || rc=2
+  fi
+  rm -rf -- "$scratch" || rc=2
+  if [[ -e $scratch ]];then rc=2; fi
+  if [[ $rc == 0 ]];then
+    printf '%s\n' "$summary" || rc=2
+    # Local native delivery requires both verified comparisons. External
+    # certification has its own verdict and cannot substitute for those facts.
+    if [[ $rc == 0 && $mode == compare ]]; then
+      # A scoped comparison cannot satisfy the complete release gate.
+      rc=3
+    elif [[ $rc == 0 && $mode == paired ]]; then
+      node -e 'const x=JSON.parse(require("fs").readFileSync(0)); if(x.qualified!==true || x.privateInputs!=="pinned" || !x.draftComparison?.observations || x.coreCredit!==0||x.draftComparison.externalCredit!==0)process.exit(3)' <<<"$summary" || rc=$?
+    fi
+  fi
+  if [[ $rc != 0 ]];then echo 'Casefile v1 refused. No qualification.' >&2; fi
+  exit "$rc"
+}
+trap clean EXIT
+trap 'exit 2' INT TERM
+# The staging database image must already have been admitted locally.
+cat >"$work/engine.conf" <<'EOF'
+[engine]
+lock_type="file"
+EOF
+printf '#!/usr/bin/env bash\nexport CONTAINERS_CONF_OVERRIDE=%q\nexec %q --root %q --runroot %q --tmpdir %q --storage-driver vfs "$@"\n' "$work/engine.conf" "$real_podman" "$work/storage" "$work/runroot" "$work/podtmp" >"$engine"
+chmod 700 "$engine"
+"$real_podman" save postgres:16-alpine | "$engine" load >"$work/image" 2>&1
+"$engine" image inspect postgres:16-alpine --format '{{.Id}}' >"$work/image.id"
+export PATH="$work/wrapper:$PATH"
+# New artifacts and no existing installation are visible on this path.
+# A clean operator can fetch pinned dependencies before going offline.
+if [[ ${CASEFILE_OFFLINE_BUILD:-0} != 1 ]];then
+  cargo fetch --locked >"$work/fetch" 2>&1
+  cargo fetch --locked --manifest-path "$consumer/Cargo.toml" >>"$work/fetch" 2>&1
+fi
+export CARGO_NET_OFFLINE=true
+cargo package --locked --offline --allow-dirty --no-verify >"$work/pack" 2>&1
+packages=("$CARGO_TARGET_DIR"/package/bpim-*.crate)
+[[ ${#packages[@]} == 1 && -s ${packages[0]} ]]
+mkdir -p "$work/crate" "$work/separate/conformance/consumer-v1" "$work/separate/tests/fixtures/definitions/delivery"
+tar xf "${packages[0]}" --strip-components=1 -C "$work/crate"
+cp -R "$consumer"/{Cargo.lock,Cargo.toml,local-pins.json,src} "$work/separate/conformance/consumer-v1/"
+cp tests/fixtures/definitions/delivery/{parent,child}.edn "$work/separate/tests/fixtures/definitions/delivery/"
+# The dependency points at the extracted public package, outside the driver root.
+sed -i 's@path = "../.."@path = "../../../crate"@' "$work/separate/conformance/consumer-v1/Cargo.toml"
+grep -Fq 'path = "../../../crate"' "$work/separate/conformance/consumer-v1/Cargo.toml"
+cargo install --debug --offline --locked --path "$work/crate" --root "$work/prefix" >"$work/service-install" 2>&1
+cargo install --debug --offline --locked --path "$work/separate/conformance/consumer-v1" --root "$work/prefix" >"$work/client-install" 2>&1
+# Use a separate per-installation process and store for each suite.
+export STORY_PORT=${CASEFILE_TEST_PORT:-19119}
+[[ $STORY_PORT =~ ^[1-9][0-9]{3,4}$ ]] && (( STORY_PORT<=65535 )) || exit 2
+if curl -s --max-time 2 -o /dev/null "http://127.0.0.1:$STORY_PORT/";then exit 2; fi
+node "$base/reconcile.mjs" "$work" "$mode" start
+bash "$base/observe" "$work" "$@" >"$work/transient" 2>&1 || { grep -E "^(provider target |location: tests/|test [[:alnum:]_:]+ [.]+ FAILED$)" "$work/transient" >&2 || true; exit 2; }
+node "$base/reconcile.mjs" "$work" "$mode" project
+mv "$work/window.json" "$scratch/window.json"

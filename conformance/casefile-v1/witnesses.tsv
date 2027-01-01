@@ -1,0 +1,50 @@
+id	criteria	suite	assertion	expected	contrast
+admission	A1	casefile	negotiation_before_dispatch	trusted descriptor before POST	changed origin or signature leaves zero writes
+registry	A1,A2	casefile	registry	admitted calls and current and historic reference agree	foreign or stale binding gets no private result
+ordinary	A5	resources	discovery_and_authority_are_scope_local	scope-local caller visibility	neighbor grant cannot confer authority
+public-view	A5	resources	public_catalog_is_stable_across_principals_and_restart	metadata stable after reboot	identity change cannot alter public declarations
+membership	A5	resources	provider_registry_preserves_ordinary_owner_membership	preserve allocation identity	different principal excluded
+history	A5	resources	history::reader_and_writer_follow_the_grant_of_each_scope	granted ordinary edit	unassigned access denied on equal local ID
+rotation	A5	resources	history::history_survives_editor_rotation_and_neighbor_updates	editor rotates while history remains readable	old grant has no renewed right
+paired	A5	restore	protected::paired_owner_visibility_and_unchanged_case_evidence	ordinary B read and write plus protected B change	A stays absent, three 404s and unchanged protected ledger and both cuts
+cutover	A2	guards	cutover	guard adoption at observed heads	no legacy mutation after cutover
+lost-command	A2,A4	guards	lost_reply_and_competing_transports	original accepted command wins once	competing intent cannot double commit
+claim-versus-transfer	A2,A3	ownership	locked_claim_and_handoff	locked winner owns attempt	competitor sees current acquisition
+lease-expiry	A3	ownership	expiry_is_evaluated_after_lock_and_never_blocks_a_peer	current deadline after lock	expired holder fenced
+credential-turnover	A3	ownership	private_recovery_revocation_and_atomic_transfer	current authorized holder only	revocation cannot disclose a grant
+voting	A3	completion	crossed_decisions_and_private_recovery	eligible decision and private receipt	loser cannot decide again
+attempt-time	A3	completion	completion_crosses_expiry	live acquisition compared under lock	timeout prevents settlement
+proposal	A3	decisions	orders::proposal_cannot_make_its_author_an_approver	real eligible reviewer	proposal cannot elevate its author
+new-edge	A3	decisions	orders::dependency_serializes_with_submission	both commit orders verified	winning blocker fences earlier observation
+worker-change	A3	decisions	orders::complete_competes_with_transfer_and_same_identity_turnover	both commit orders audited	superseded attempts write nothing
+actor-recheck	A3	decisions	orders::recovery_is_private_after_credential_and_membership_changes	recheck recovery authority	prior credential no longer grants visibility
+human-race	A3	decisions	human_and_amendment_serial_orders	distinct human and amendment commit orders	reject competing decision without second effect
+native-cut	A2	decisions	orders::native_dispatch_survives_plan_change_but_managed_dispatch_does_not	native historical pins retained	obsolete managed dispatch refused
+mounted	A2,A3	decisions	processes::mounted_result_and_retry	producer and typed result on restart	bad result cannot supply output
+cycle-pins	A2,A3	decisions	generations::shared_edition_actor_and_proof_are_checked_after_restart	both editions reopened exactly	wrong hook identity cannot close new cycle
+answer	A3	decisions	generations::only_the_answering_human_can_project_the_decision	named observer can project	other actor refused
+approval-block	A3	decisions	generations::shared::b_waits_for_an_answer	second edition still requires a vote	old decision not counted
+review-block	A3	decisions	generations::shared::b_waits_for_required_audit	second edition still requires an audit	old result not counted
+review-end	A3	decisions	generations::shared::b_stops_after_one_failed_audit	zero-rework failure terminates	dependent stays blocked
+recover	A6	decisions	delivery::recover_lost_start	recover original binding from case identity	no duplicate child
+substitution	A6	decisions	delivery::contention_and_substitution_are_effect_free	matching parent and child pins	no competing or substituted effect
+unresolved	A6	decisions	delivery::expiry_retains_the_start_but_never_renews_the_attempt	hold with retained original child	expiry cannot settle or renew
+lost-settlement	A6	decisions	settlement::interrupted_success	matching receipt releases one successor	changed replay or extra effect refused
+settlement-order	A6	decisions	settlement::settlement_and_revocation_in_both_orders	winner decides successor	loser cannot append another successor
+producer	A6	decisions	settlement::nonmatching_runs_are_not_evidence	selected producer run and outputs	other success cannot substitute
+held	A6	decisions	continuation::expired_original_stays_held	retain operator hold	no forced closure
+replacement	A6	decisions	continuation::authorized_replacement	independent replacement only after decision	old work lacks new authority
+stop	A6	decisions	continuation::stopped_request_cannot_launch_another_run	stopped continuation stays held	zero replacement run
+receipts	A6	decisions	continuation::normal_receipts	serial follow-up receipts kept separately	no conflation of work and external effects
+restored-hold	A4,A6	decisions	restored::held_delivery	held result survives move	no fabricated successor
+restored-delivery	A4,A6	decisions	restored::straight_delivery	original settlement across generation	no new successor on retry
+pending	A4,A6	decisions	restored::pending_continuation	open obligation visible through restore	pending authority cannot bypass replacement
+restore-retry	A4,A6	decisions	restored::restored_retry	original observation recovered	no new acceptance on retry
+restore-actions	A4,A6	decisions	restored::restored_observations	serial evidence stays linked	signer scope retained
+archive-cut	A4	archive	completion_and_cut_serialize_on_the_case_in_both_orders	compare both lock orders	late completion cannot change cut
+archive-retry	A4	archive	two_run_inventory_and_publication	cut bytes and publication agree	stale publication rejected
+install	A4	restore	offline_admission_comparison_and_generation_fence	exact cut verification and access transition	old address and credentials refused
+activate	A4	restore	proof_commit_holds_destination_fence_and_activation_is_atomic	proof and destination fence checked	no partial authority
+retire	A4	restore	retire_verified_source_only	valid source receipt	unverified source preserved
+profiles	A1	definitions	profile_fixtures	pinned grammar	unsupported shape rejected
+invocation	A2	instances	guarded_editions	checked invocation and pinned source	wrong edition refused

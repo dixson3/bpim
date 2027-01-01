@@ -1,0 +1,7 @@
+(pim {:format :pim/document :version 1 :role :definition :id "build"}
+  (namespace build {:app process}
+    (process build {:title "Build" :parameters {:subject {:type :string :required true}}}
+      (start begin)
+      (task verify {:title "verify" :executor {:kind :agent :role "agents/worker.md"} :accepts {:commit {:type :string :required true}}})
+      (end done {:outputs {:commit {:type :string :from :verify}}})
+      (sequence-flow f1 begin verify) (sequence-flow f2 verify done))))

@@ -129,6 +129,7 @@ impl Ticket {
                 && Authority::historical(history)? == self.authority,
         )?;
         closure::validate(history)?;
+        admission::validate(history)?;
         validate_rows(history, self)
     }
     pub(crate) fn address(&self, base: &str) -> String {
@@ -206,7 +207,7 @@ pub struct RestoreReceipt {
 async fn connect(url: &str, role: &str) -> Result<PgConnection> {
     let mut db = PgConnection::connect_with(&database_options(url)?).await?;
     check_role(&mut db, Some(role)).await?;
-    verify_schema(&mut db, 5).await?;
+    verify_schema(&mut db, 12).await?;
     Ok(db)
 }
 async fn install_lock(tx: &mut Tx<'_>, exclusive: bool) -> Result<Uuid> {
@@ -275,7 +276,21 @@ fn validate_rows(data: &Value, ticket: &Ticket) -> Result<()> {
                     let op = string(&row["operation"])?;
                     let key = string(&row["key"])?;
                     ensure(receipts.insert((actor, op, key), row).is_none())?;
-                    if op == "claim" {
+                    if op == "handoff" {
+                        let hold = &row["result"]["reservation"];
+                        ensure(
+                            live.insert(
+                                string(&hold["id"])?,
+                                (
+                                    string(&row["result"]["target"])?,
+                                    "reserved".to_owned(),
+                                    string(&row["args"]["occurrence"]["id"])?,
+                                ),
+                            )
+                            .is_none(),
+                        )?;
+                    }
+                    if matches!(op, "claim" | "redeem") {
                         let proof = string(&row["result"]["token"])?;
                         let lease = string(&row["result"]["attempt"]["id"])?;
                         ensure(
@@ -551,8 +566,18 @@ pub async fn verify_restore(
     src.commit().await?;
     dst.commit().await?;
     Ok(
-        json!({"state":"restore-verified","case_id":ticket.case_id,"scope_id":ticket.scope_id,"cut":ticket.entry.cut.seq,"destination":request.destination.installation,"private_digest":ticket.entry.private_digest}),
+        json!({"activation_permit":permit(&proof,&storage.key)?,"state":"restore-verified","case_id":ticket.case_id,"scope_id":ticket.scope_id,"cut":ticket.entry.cut.seq,"destination":request.destination.installation,"private_digest":ticket.entry.private_digest}),
     )
+}
+
+pub(super) fn permit(proof: &Value, key: &[u8]) -> Result<String> {
+    Ok(digest(
+        sign(
+            &secretless(&json!(["bpim.managed-activation/1", proof]))?,
+            key,
+        )
+        .as_bytes(),
+    ))
 }
 
 /// Reopen against live installation constraints before accepting traffic. The
@@ -656,6 +681,118 @@ impl Provenance {
     }
 }
 impl Session {
+    /// This check happens with the destination case locked. The verifier issues
+    /// the compact permit only after committing the signed record at origin.
+    pub(crate) async fn managed_activation(
+        &self,
+        mut tx: Tx<'_>,
+        request: &GuardedCommand,
+        key: &str,
+        context: Value,
+    ) -> Result<CommittedCall> {
+        let case = &request.case;
+        let (live, scope, owner, _) = self.descriptor(&mut tx, &case.id).await?;
+        if !owner {
+            return Err(Error::Refused("owner-required"));
+        }
+        let (managed, collision) = self.fence(&mut tx, case, "activate", key).await?;
+        ensure(managed && !collision && live.address == case.address)?;
+        let mut args = request.normalize("activate")?;
+        let id = case.id.0.to_string();
+        let row: Value =
+            sqlx::query_scalar("SELECT to_jsonb(r) FROM bpim.restored r WHERE case_id=$1")
+                .bind(&id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(Error::Guard("not-restored"))?;
+        let ticket: Ticket = decode(&row["ticket"])?;
+        let store = self.storage()?;
+        ticket.authenticate(&store.key)?;
+        let root = store.root.identity()?;
+        let mut proof = json!({"format":"bpim.restore-proof/1","ticket":ticket,"destination":row["destination"],"target":row["target"],"store":root});
+        proof["attestation"] = json!(sign(&secretless(&proof)?, &store.key));
+        let expected = permit(&proof, &store.key)?;
+        ensure(
+            ticket.case_id == case.id.0
+                && ticket.generation == case.generation
+                && ticket.scope_id.to_string() == scope
+                && ticket.address(&self.provider.0.origin) == case.address
+                && row["store"] == root
+                && row["target"] == self.provider.0.origin
+                && ticket.origin != row["target"]
+                && row["destination"] != json!(ticket.installation)
+                && args["cut"] == ticket.entry.cut.seq
+                && args["private_digest"] == ticket.entry.private_digest
+                && bool::from(
+                    expected
+                        .as_bytes()
+                        .ct_eq(string(&args["permit"])?.as_bytes()),
+                ),
+        )?;
+        args["scope_id"] = json!(scope);
+        args["context"] = context.clone();
+        if let Some(original) = row["activation"].as_object() {
+            if original["key"] != key || original["args"]["context"] != context {
+                return Err(Error::Conflict);
+            }
+            args["receipt"] = original["args"]["receipt"].clone();
+        } else {
+            ensure(live.state == "replay-only" && live.generation == ticket.generation)?;
+            let history = self
+                .provider
+                .0
+                .provenance
+                .as_ref()
+                .and_then(|p| p.sealed_history.as_ref())
+                .ok_or(Error::Installation)?;
+            ensure(!list(&history["receipts"])?.iter().any(|r| r["key"] == key))?;
+            let call = Uuid::new_v4();
+            let cause = context["cause"]
+                .as_str()
+                .map(str::to_owned)
+                .unwrap_or_else(|| call.to_string());
+            args["receipt"] = json!({"callId":call,"cause":cause,"transaction":Uuid::new_v4()});
+            let request = ImportRequest {
+                ticket: ticket.clone(),
+                destination: Destination {
+                    installation: decode(&row["destination"])?,
+                    origin: string(&row["target"])?.into(),
+                    authority: ticket.authority.clone(),
+                },
+            };
+            request.validate()?;
+            let snapshot = store.snapshot(history)?;
+            ensure(
+                snapshot.cut == ticket.entry.cut
+                    && digest(&snapshot.public) == ticket.entry.public_digest,
+            )?;
+            let mut current = inventory(&mut tx, &id).await?;
+            ensure(
+                current["case"]["state"] == "replay-only" && list(&current["leases"])?.is_empty(),
+            )?;
+            current["case"]["state"] = json!("sealed");
+            current["case"]["address"] = json!(ticket.address(&ticket.origin));
+            current["leases"] = sqlx::query_scalar("SELECT bpim.inert_history($1)")
+                .bind(&id)
+                .fetch_one(&mut *tx)
+                .await?;
+            ensure(current == *history)?;
+        }
+        let result: Value = sqlx::query_scalar("SELECT bpim.activate($1,$2,$3,$4,$5)")
+            .bind(&id)
+            .bind(case.generation)
+            .bind(&self.principal)
+            .bind(key)
+            .bind(&args)
+            .fetch_one(&mut *tx)
+            .await?;
+        let mut reply = args["receipt"].clone();
+        reply["value"] = result;
+        let ack = decode(&reply)?;
+        tx.commit().await?;
+        Ok(ack)
+    }
+
     pub(crate) async fn restore_action(
         &self,
         mut tx: Tx<'_>,

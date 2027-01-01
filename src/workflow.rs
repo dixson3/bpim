@@ -7,8 +7,16 @@ use serde_json::json;
 use sqlx::Transaction;
 use std::collections::{BTreeMap, BTreeSet};
 mod commands;
+pub(crate) mod guards;
+pub use guards::{CommittedCall, GuardedCommand};
+mod children;
+// Uses existing submission and decision transactions for both delivery routes.
+mod continuation;
+pub(crate) mod decisions;
 mod execution;
+pub(crate) mod generations;
 mod instances;
+pub(crate) mod ownership;
 mod plans;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
@@ -190,6 +198,7 @@ fn flag(ok: bool) -> Result<()> {
     if ok { Ok(()) } else { Err(Error::Invalid) }
 }
 
+#[derive(Clone)]
 struct Lease {
     principal: String,
     attempt: String,
@@ -208,6 +217,7 @@ struct Work<'a> {
     history: HashMap<(String, Uuid), Resource>,
     leases: HashMap<String, Lease>,
     writes: Vec<Resource>,
+    eligible_humans: Option<BTreeSet<String>>,
 }
 impl Work<'_> {
     fn write(&mut self, id: &str, kind: &str, body: Value) -> Value {
@@ -295,6 +305,7 @@ impl Work<'_> {
             ready,
         })
     }
+    // Read current principal capabilities before looking at any private receipt.
     fn authorize(&self, op: &str, args: &Value) -> Result<()> {
         match op {
             "claim" | "heartbeat" | "release" | "complete" => {
@@ -367,8 +378,8 @@ impl Work<'_> {
             "decide-plan" => self.decide_plan(a),
             "claim" => self.claim(a),
             "heartbeat" | "release" | "complete" => self.finish(op, a),
-            "publish-definition" => self.publish(a),
-            "invoke-definition" => self.invoke(a),
+            "publish-definition" => self.publish(a, false),
+            "invoke-definition" => self.invoke(a, false),
             _ => Err(Error::Invalid),
         }
     }
@@ -403,6 +414,11 @@ impl Session {
         discovery_only: bool,
     ) -> Result<Work<'_>> {
         let (case, scope, owner, worker) = self.descriptor(tx, id).await?;
+        // Once intent commits only the retained descriptor and archive controls
+        // remain available. Never assemble a partial cut during reclamation.
+        if matches!(case.state.as_str(), "retiring" | "retired") {
+            return Err(Error::Missing);
+        }
         let case_id = case.id.0.to_string();
         let mut heads = BTreeMap::new();
         let mut history = HashMap::new();
@@ -469,6 +485,7 @@ impl Session {
             history,
             leases,
             writes: vec![],
+            eligible_humans: None,
             now: DateTime::from_timestamp_micros(micros).ok_or(Error::Installation)?,
         })
     }
@@ -479,6 +496,21 @@ impl Session {
             .execute(&mut *tx)
             .await?;
         Ok(tx)
+    }
+    pub async fn submission_context(
+        &self,
+        case: &Case,
+        attempt: &Pin,
+        head: &Pin,
+    ) -> Result<Value> {
+        let mut tx = self.locked(&case.id).await?;
+        let work = self.load_work(&mut tx, &case.id, false).await?;
+        work.bind_case(case, "submission-context")?;
+        let row = work.head(&attempt.id, "attempt")?;
+        require(row.id == *attempt, "stale-acquisition")?;
+        let observed = work.submission_authority(row, &json!(head))?;
+        tx.commit().await?;
+        Ok(observed)
     }
     pub async fn ready(&self, id: &CaseId) -> Result<Discovery> {
         let mut tx = self.locked(id).await?;
@@ -537,7 +569,35 @@ impl Session {
         arguments: Value,
     ) -> Result<Value> {
         commands::validate_key(key)?;
+        if arguments.get("expected").is_some() {
+            let mut input = arguments;
+            let fields = input.as_object_mut().ok_or(Error::Invalid)?;
+            let expected = fields.remove("expected").ok_or(Error::Invalid)?;
+            flag(fields.remove("scope") == Some(json!(case.address)))?;
+            return Ok(self
+                .guarded(
+                    operation,
+                    key,
+                    &GuardedCommand {
+                        case: case.clone(),
+                        expected,
+                        input,
+                    },
+                )
+                .await?
+                .value);
+        }
         let mut tx = self.locked(&case.id).await?;
+        // The enrollment mode is private. Apply native visibility before consulting it.
+        let (visible, _, _, _) = self.descriptor(&mut tx, &case.id).await?;
+        flag(visible.address == case.address && case.generation > 0)?;
+        let (managed, _) = self.fence(&mut tx, case, operation, key).await?;
+        if managed
+            && (crate::archive::handles(operation)
+                || matches!(operation, "restore-status" | "activate"))
+        {
+            return Err(Error::Guard("guard-required"));
+        }
         if matches!(operation, "restore-status" | "activate") {
             return self
                 .restore_action(tx, case, operation, key, arguments)
@@ -545,7 +605,7 @@ impl Session {
         }
         if crate::archive::handles(operation) {
             return self
-                .archive_operation(tx, case, operation, key, arguments)
+                .archive_operation(tx, case, operation, key, arguments, None)
                 .await;
         }
         let mut work = self.load_work(&mut tx, &case.id, false).await?;
@@ -573,7 +633,11 @@ impl Session {
             (&work.case.address, original.as_deref()),
         )?;
         work.authorize(operation, &args)?;
-        if operation == "put-revision"
+        if matches!(operation, "propose-plan" | "complete") {
+            work.review_pool(&mut tx).await?;
+        }
+        if !managed
+            && operation == "put-revision"
             && work
                 .heads
                 .get(string(&args["id"])?)
@@ -613,6 +677,20 @@ impl Session {
                 .bind(args["attempt_id"].as_str())
                 .fetch_optional(&mut *tx)
                 .await?;
+        if managed {
+            // Retain authenticated historical recovery. Never create a new native
+            // key alias, synthesize missing guards, or reinterpret a managed receipt.
+            let old = previous.ok_or(Error::Guard("guard-required"))?;
+            let original: Value = old.get("args");
+            require(
+                old.get::<bool, _>("key_match") && original.get("_casefile").is_none(),
+                "guard-required",
+            )?;
+            if original != args {
+                return Err(Error::Conflict);
+            }
+            return Ok(old.get("result"));
+        }
         let result = if let Some(row) = previous {
             let stored: Value = row.get("args");
             if stored != args {

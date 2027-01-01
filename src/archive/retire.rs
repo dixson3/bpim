@@ -2,9 +2,20 @@
 use super::*;
 use restore::Ticket;
 
+pub(super) const CASEFILE_INTENT: &str = "casefile/1:";
+
 impl Session {
-    pub(super) async fn retirement(&self, case: &Case, key: &str, args: Value) -> Result<Value> {
+    pub(super) async fn retirement(
+        &self,
+        case: &Case,
+        key: &str,
+        mut args: Value,
+        binding: Option<Value>,
+    ) -> Result<Value> {
         let id = case.id.0.to_string();
+        let request = args.as_object_mut().ok_or(Error::Invalid)?;
+        let permit = request.remove("permit");
+        let destination = request.remove("destination");
         loop {
             let mut tx = self.locked(&case.id).await?;
             let (live, scope, owner, _) = self.descriptor(&mut tx, &case.id).await?;
@@ -39,20 +50,55 @@ impl Session {
                     && evidence["destination"]
                         .as_str()
                         .is_some_and(|d| Uuid::parse_str(d).is_ok())
-                    && args
-                        == json!({"scope_id":scope,"cut":entry.cut.seq,
-                    "handle":entry.handle,"locator":entry.locator,"inspection_digest":entry.public_digest,
-                    "private_digest":entry.private_digest}),
+                    && args == entry.retirement_subject(&scope),
             )?;
+            // Enrollment receipts are themselves purge targets. Persist the original
+            // managed identity and reply IDs in the intent's opaque request key so
+            // the same acknowledged transaction survives source cleanup.
+            let mut encoded = key.to_owned();
+            let mut envelope = None;
+            if let Some(meta) = &binding {
+                let authorization = restore::permit(evidence, &store.key)?;
+                let presented = permit.as_ref().ok_or(Error::Invalid)?;
+                guard(
+                    bool::from(
+                        authorization
+                            .as_bytes()
+                            .ct_eq(string(presented)?.as_bytes()),
+                    ) && destination.as_ref() == Some(&evidence["destination"])
+                        && live.address == case.address
+                        && ticket.origin == self.provider.0.origin,
+                )?;
+                let saved = if intent.is_null() {
+                    meta.clone()
+                } else {
+                    let raw = string(&intent["request_key"])?
+                        .strip_prefix(CASEFILE_INTENT)
+                        .ok_or(Error::Conflict)?;
+                    let prior: Value = serde_json::from_str(raw).map_err(|_| Error::Invalid)?;
+                    if prior["identity"] != meta["identity"] {
+                        return Err(Error::Conflict);
+                    }
+                    prior
+                };
+                encoded = format!("{CASEFILE_INTENT}{saved}");
+                envelope = Some(saved);
+            } else {
+                guard(permit.is_none() && destination.is_none())?;
+            }
+            let respond = |value: Value| match &envelope {
+                Some(meta) => managed::reply(meta, value),
+                None => value,
+            };
             if !intent.is_null() {
                 guard(
-                    intent["request_key"] == key
+                    intent["request_key"] == encoded
                         && intent["arguments"] == args
                         && intent["evidence"] == *evidence,
                 )?;
             }
             if live.state == "retired" && intent["cleaned"] == true {
-                return Ok(intent["terminal"].clone());
+                return Ok(respond(intent["terminal"].clone()));
             }
             let package =
                 store
@@ -94,7 +140,7 @@ impl Session {
             let result: Value = sqlx::query_scalar("SELECT bpim.retire_step($1,$2,$3,$4,$5,$6,$7)")
                 .bind(&id)
                 .bind(&self.principal)
-                .bind(key)
+                .bind(&encoded)
                 .bind(&args)
                 .bind(evidence)
                 .bind(phase)
@@ -104,7 +150,7 @@ impl Session {
             tx.commit().await?;
             (store.retirement_observer)(phase);
             if phase == "cleanup" {
-                return Ok(result);
+                return Ok(respond(result));
             }
         }
     }

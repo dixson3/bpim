@@ -157,7 +157,7 @@ pub(super) fn definition(rep: &Value) -> Checked<()> {
     stored(rep).map(|_| ())
 }
 
-fn envelope(value: Value) -> Checked<Value> {
+pub(super) fn envelope(value: Value) -> Checked<Value> {
     fields(
         &value,
         &[
@@ -237,7 +237,7 @@ fn bind(args: &Value, signature: &Value) -> Checked<()> {
     }
     Ok(())
 }
-fn settle(mut result: Value, lines: bool) -> Checked<Response> {
+pub(super) fn settle(mut result: Value, lines: bool) -> Checked<Response> {
     let status = match result["outcome"]["kind"].as_str() {
         Some("success") => 200,
         Some("failure") => 409,
@@ -311,14 +311,14 @@ fn accept(id: &str, headers: &HeaderMap) -> Checked<bool> {
     }
     Ok(stream)
 }
-struct Context<'a> {
-    cause: &'a str,
-    provenance: Value,
-    inherited: Option<&'a str>,
+pub(super) struct Context<'a> {
+    pub(super) cause: &'a str,
+    pub(super) provenance: Value,
+    pub(super) inherited: Option<&'a str>,
 }
 /// The bearer has already terminated at authentication. No handler receives the
 /// request headers. Only validated provenance and correlation enter the commit.
-fn context_for_call<'a>(
+pub(super) fn context_for_call<'a>(
     headers: &'a HeaderMap,
     input: &'a Value,
     call: &'a str,

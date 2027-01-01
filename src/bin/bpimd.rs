@@ -26,6 +26,9 @@ async fn main() -> Result<(), Error> {
     if env::var("BPIM_HTTP_RECEIPTS").as_deref() == Ok("1") {
         service = service.layer(axum::middleware::from_fn(receipt));
     }
+    if env::var("BPIM_CASEFILE_RECEIPTS").as_deref() == Ok("1") {
+        service = service.layer(axum::middleware::from_fn(member_receipt));
+    }
     axum::serve(listener, service)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
@@ -34,6 +37,26 @@ async fn main() -> Result<(), Error> {
         .map_err(|_| Error::Unavailable)?;
     provider.close().await;
     Ok(())
+}
+
+// Keep the generic receipt format independent. A tag is added only by the
+// compiled Casefile dispatcher after settlement, never from a URI or body.
+async fn member_receipt(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let response = next.run(request).await;
+    if let Some(member) = response.extensions().get::<bpim::CasefileMethod>() {
+        eprintln!(
+            "casefile-v1\t{}\t{}\t{}\t{}\t{}",
+            member.name(),
+            response.status().as_u16(),
+            member.synthetic_role(),
+            member.settlement(),
+            member.refusal().unwrap_or("-")
+        );
+    }
+    response
 }
 
 async fn receipt(

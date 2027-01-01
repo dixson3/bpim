@@ -1,0 +1,14 @@
+(pim {:format :pim/document :version 1 :role :definition :id "delivery"}
+  (namespace delivery {:app process}
+    (process delivery {:title "Delivery"}
+      (start begin)
+      (task implementation {:title "implementation" :executor {:kind :agent :role "agents/worker.md"} :accepts {:evidence {:type :string :required true}}})
+      (task integrate {:title "integrate" :executor {:kind :agent :role "agents/worker.md"} :accepts {:evidence {:type :string :required true}}})
+      (task retain {:title "retain" :executor {:kind :agent :role "agents/worker.md"} :accepts {:evidence {:type :string :required true}}})
+      (task cleanup {:title "cleanup" :executor {:kind :agent :role "agents/worker.md"} :accepts {:evidence {:type :string :required true}}})
+      (end done {:outputs {:evidence {:type :string :from :cleanup}}})
+      (sequence-flow f1 begin implementation)
+      (sequence-flow f2 implementation integrate)
+      (sequence-flow f3 integrate retain)
+      (sequence-flow f4 retain cleanup)
+      (sequence-flow f5 cleanup done))))

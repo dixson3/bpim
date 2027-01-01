@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Gather run-owned receipts. Only the bounded projection reaches the report.
+set -euo pipefail
+umask 077
+root=$PWD
+out=$1
+prefix=$out/prefix/bin
+driver=$prefix/bpim-contract-driver
+samples=$root/conformance/consumer-v1
+here=$root/conformance/casefile-v1
+export PATH="$out/wrapper:$PATH" CARGO_TARGET_DIR="$out/build"
+export CARGO_NET_OFFLINE=true
+unset CASEFILE_PUBLIC_MEMBERS BPIM_CASEFILE_RECEIPTS NODE_OPTIONS NODE_PATH CYCLE_INPUTS STORY_SUITE STORY_REQUIRE_REVISION CYCLE_CONTROL_DIR BPIM_BIND BPIM_BASE_URL BPIM_DATABASE_URL BPIM_TOKEN BPIM_CREDENTIALS BPIM_POSTGRES_CONTAINER
+# Tests get their own stores. Keep the unstructured process streams local.
+bash "$here/restart" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/live" 2>&1
+bash "$here/cut" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/transfer" 2>&1
+compare(){
+  local exact rc
+  set -- "$out" compare "$1"
+  # Explicitly pass the original opt-in root on every check, including failure.
+  exact=$3
+  check(){ "$driver" --verify-inputs "$exact" > /dev/null 2>&1; }
+  check
+  printf "verified\n" >>"$out/exact-inventories"
+  rc=0
+  STORY_SUITE=local bash "$samples/run-live" "$prefix" "$driver" "$exact" "$out" >"$out/draft" 2>&1 || rc=$?
+  check
+  printf "verified\n" >>"$out/exact-inventories"
+  ((rc==0)) || exit "$rc"
+  rc=0
+  CYCLE_INPUTS="$exact" STORY_SUITE=cycles bash "$samples/run-live" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/paired" 2>&1 || rc=$?
+  check
+  printf "verified\n" >>"$out/exact-inventories"
+  ((rc==0)) || exit "$rc"
+}
+if [[ $2 == compare ]]; then
+  compare "$3"
+  exit 0
+fi
+for suite in offline cycles recovery; do
+    CASEFILE_PUBLIC_MEMBERS=1 STORY_SUITE=$suite bash "$samples/run-live" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/consumer-$suite" 2>&1
+done
+suites=(casefile resources restore guards ownership completion instances definitions decisions archive)
+for suite in "${suites[@]}"; do
+  filter=()
+  if [[ $2 == focus && $suite != casefile && $suite != resources ]];then
+    # Focus selects the exact provider assertions cited in the inventory.
+    mapfile -t names < <(awk -F $'\t' -v s="$suite" '$3==s {print $4}' "$here/witnesses.tsv")
+    (( ${#names[@]} > 0 )) || exit 1
+    filter=(--exact "${names[@]}")
+  fi
+  options=()
+  if [[ $suite == decisions ]]; then
+    options+=(--show-output)
+    if [[ $2 == focus ]]; then
+      filter+=(lease_effects::custody_changes_once_and_denials_preserve_the_cut lease_effects::live_expiry_refusal_preserves_the_key_until_deadline)
+    fi
+    if [[ $2 == focus ]]; then
+      filter+=(processes::native_edges_and_bindings_on_both_targets installed_case_and_revision_reads_preserve_state failed_submission_approval_and_exact_commit_retest generations::rejection_is_an_observed_answer_but_keeps_the_gate_closed)
+    fi
+  fi
+  CASEFILE_DECISION_DAEMON="$prefix/bpimd" cargo test --locked --offline --test "$suite" -- --test-threads=1 "${options[@]}" "${filter[@]}" >"$out/provider-$suite" 2>&1 || {
+      printf "provider target %s failed\n" "$suite" >&2
+      rg "^error:|^test .*FAILED|panicked at tests/" "$out/provider-$suite" | sed -E "s@.*panicked at (tests/[^ ]+).*@location: \1@" | head -6 >&2 || true
+      exit 1
+    }
+done
+
+if [[ $2 == paired || $2 == compare ]]; then
+  compare "$3"
+fi

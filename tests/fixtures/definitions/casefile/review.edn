@@ -1,0 +1,21 @@
+(pim {:format :pim/document :version 1 :role :definition :id "checks"}
+  (namespace verification {:app process}
+    (process inspect {:title "Inspect" :parameters {:subject {:type :string :required true}}}
+      (start begin)
+      (task audit {:title "Check submission" :executor {:kind :agent :role "roles/audit.md"}
+                   :required true :max_cycles 0
+                   :accepts {:report {:type :string :required true}}})
+      (end done {:outputs {:report {:type :string :from :audit}}})
+      (sequence-flow a begin audit) (sequence-flow b audit done))
+    (process signoff {:title "Sign off" :parameters {:subject {:type :string :required true}}}
+      (start begin)
+      (task decide {:title "Decide" :executor {:kind :observer :role "roles/observer.md"}
+                    :accepts {:choice {:type :string :required true}
+                              :actor {:type :string :required true}
+                              :subject {:type :string :required true}
+                              :request {:type :string :required true}}})
+      (end done {:outputs {:choice {:type :string :from :decide}
+                           :actor {:type :string :from :decide}
+                           :subject {:type :string :from :decide}
+                           :request {:type :string :from :decide}}})
+      (sequence-flow a begin decide) (sequence-flow b decide done))))

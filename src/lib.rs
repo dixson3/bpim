@@ -1,6 +1,40 @@
 //! Durable case registry and scoped Core reads. The host owns the Tokio runtime.
 #![doc = include_str!("../docs/native-provider.md")]
 pub mod archive;
+pub mod case_evidence;
+mod casefile;
+
+/// Process-local tag for a settled Casefile operation. Contains only a static
+/// dictionary entry and is never serialized as a response header.
+#[derive(Clone, Copy)]
+pub struct CasefileMethod {
+    pub(crate) operation: &'static str,
+    pub(crate) actor: &'static str,
+    pub(crate) settlement: &'static str,
+    pub(crate) refusal: Option<&'static str>,
+}
+
+impl CasefileMethod {
+    /// The operation selected by the compiled dispatch registry.
+    pub fn name(self) -> &'static str {
+        self.operation
+    }
+
+    /// Closed synthetic slot, never an arbitrary principal or case identifier.
+    pub fn synthetic_role(self) -> &'static str {
+        self.actor
+    }
+
+    /// Registry reply, guarded receipt, read or declared refusal.
+    pub fn settlement(self) -> &'static str {
+        self.settlement
+    }
+
+    /// Static service refusal. Never derived from a principal, argument or free-form diagnostic.
+    pub fn refusal(self) -> Option<&'static str> {
+        self.refusal
+    }
+}
 pub mod definitions;
 mod http;
 mod wire;
@@ -15,7 +49,7 @@ mod wire_ops;
 mod wire_values;
 pub use wire_data::{OrdinaryScope, ScopePolicy};
 mod workflow;
-pub use http::{Client, router};
+pub use http::{CasefileClient, Client, router};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -151,6 +185,20 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
         sqlx::query_scalar(include_str!("verify_v3.sql"))
     } else if version == 4 {
         sqlx::query_scalar(include_str!("verify_v4.sql"))
+    } else if version == 5 {
+        sqlx::query_scalar(include_str!("verify_v5.sql"))
+    } else if version == 6 {
+        sqlx::query_scalar(include_str!("verify_v6.sql"))
+    } else if version == 7 {
+        sqlx::query_scalar(include_str!("verify_v7.sql"))
+    } else if version == 8 {
+        sqlx::query_scalar(include_str!("verify_v8.sql"))
+    } else if version == 9 {
+        sqlx::query_scalar(include_str!("verify_v9.sql"))
+    } else if version == 10 {
+        sqlx::query_scalar(include_str!("verify_v10.sql"))
+    } else if version == 11 {
+        sqlx::query_scalar(include_str!("verify_v11.sql"))
     } else {
         sqlx::query_scalar(include_str!("verify.sql"))
     }
@@ -188,19 +236,63 @@ async fn verify_schema(db: &mut PgConnection, version: i32) -> Result<()> {
             .step_by(2)
             .enumerate()
         {
-            if version == 5 && position == 6 {
+            if version == 12 && position == 1 {
+                statement = statement.bind(
+                    include_str!("sealing.sql")
+                        .split("$$")
+                        .nth(5)
+                        .ok_or(Error::Installation)?,
+                );
+                continue;
+            }
+            if version >= 11 && position == 1 {
+                statement = statement.bind(
+                    include_str!("bindings.sql")
+                        .split("$$")
+                        .nth(3)
+                        .ok_or(Error::Installation)?,
+                );
+                continue;
+            }
+            if version >= 5 && position == 6 {
                 continue;
             }
             statement = statement.bind(body);
         }
     }
-    if version == 5 {
+    if version >= 5 {
         for body in include_str!("retire.sql").split("$$").skip(1).step_by(2) {
             statement = statement.bind(body);
         }
     }
+    if version >= 6 {
+        let mut bodies = include_str!("guards.sql").split("$$").skip(1).step_by(2);
+        let guard = if version == 12 {
+            include_str!("sealing.sql").split("$$").nth(1)
+        } else {
+            bodies.next()
+        };
+        statement = statement.bind(guard.ok_or(Error::Installation)?);
+        let function = if version == 12 {
+            include_str!("sealing.sql").split("$$").nth(3)
+        } else if version == 6 {
+            bodies.next()
+        } else if version == 11 {
+            include_str!("bindings.sql").split("$$").nth(1)
+        } else if version == 10 {
+            include_str!("generations.sql").split("$$").nth(1)
+        } else if version == 9 {
+            include_str!("processes.sql").split("$$").nth(1)
+        } else if version == 8 {
+            include_str!("decisions.sql").split("$$").nth(1)
+        } else {
+            include_str!("ownership.sql").split("$$").nth(1)
+        };
+        statement = statement.bind(function.ok_or(Error::Installation)?);
+    }
+
     let valid: bool = statement
-        .fetch_one(db)
+        .fetch_one(&mut *db)
         .await
         .map_err(|_| Error::Installation)?;
     if !valid {
@@ -262,7 +354,74 @@ pub async fn install(url: &str) -> Result<()> {
             .execute(&mut *tx)
             .await?;
     }
-    verify_schema(&mut tx, 5).await?;
+    if matches!(version, 1..=5) {
+        verify_schema(&mut tx, 5).await?;
+        if sqlx::query_scalar::<_, bool>("SELECT to_regnamespace('bpim_wire') IS NOT NULL")
+            .fetch_one(&mut *tx)
+            .await?
+        {
+            wire_data::verify_previous(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("guards.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    if matches!(version, 1..=6) {
+        verify_schema(&mut tx, 6).await?;
+        if version == 6 {
+            wire_data::verify_six(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("ownership.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    if matches!(version, 1..=7) {
+        verify_schema(&mut tx, 7).await?;
+        if version == 7 {
+            wire_data::verify_seven(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("decisions.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    if matches!(version, 1..=8) {
+        verify_schema(&mut tx, 8).await?;
+        if version == 8 {
+            wire_data::verify_eight(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("processes.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    if matches!(version, 1..=9) {
+        verify_schema(&mut tx, 9).await?;
+        if version == 9 {
+            wire_data::verify_nine(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("generations.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    if matches!(version, 1..=10) {
+        verify_schema(&mut tx, 10).await?;
+        if version == 10 {
+            wire_data::verify_ten(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("bindings.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    if (1..=11).contains(&version) {
+        // An existing installation must pass both predecessor checks before the archive upgrade.
+        verify_schema(&mut tx, 11).await?;
+        if version == 11 {
+            wire_data::verify_eleven(&mut tx).await?;
+        }
+        sqlx::raw_sql(include_str!("sealing.sql"))
+            .execute(&mut *tx)
+            .await?;
+    }
+    verify_schema(&mut tx, 12).await?;
     if !sqlx::query_scalar::<_, bool>("SELECT to_regnamespace('bpim_wire') IS NOT NULL")
         .fetch_one(&mut *tx)
         .await?
@@ -337,6 +496,8 @@ struct Inner {
     pool: PgPool,
     origin: String,
     credentials: Vec<(String, [u8; 32])>,
+    // Each online instance signs public inspection cuts. Exported anchors retain its verification key.
+    evidence_signer: ring::signature::Ed25519KeyPair,
     archive: std::sync::OnceLock<archive::Storage>,
     provenance: Option<archive::restore::Provenance>,
     // Match complete bearer values even inside arbitrary explicitly released bytes.
@@ -365,6 +526,12 @@ fn valid(value: &str, max: usize) -> bool {
     !value.trim().is_empty() && value.chars().count() <= max && !value.contains('\0')
 }
 impl Provider {
+    /// Public Ed25519 release authority for this serving instance.
+    pub fn evidence_authority(&self) -> String {
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+        use ring::signature::KeyPair;
+        URL_SAFE_NO_PAD.encode(self.0.evidence_signer.public_key().as_ref())
+    }
     pub async fn connect(config: Config) -> Result<Self> {
         let origin = origin(&config.origin)?;
         if config.credentials.is_empty()
@@ -392,7 +559,7 @@ impl Provider {
         {
             let mut db = pool.acquire().await?;
             check_role(&mut db, Some("bpim_app")).await?;
-            verify_schema(&mut db, 5).await?;
+            verify_schema(&mut db, 12).await?;
             wire_data::verify(&mut db, Some(&origin)).await?;
             provenance =
                 archive::restore::reopen(&mut db, &origin, &credentials, &config.humans).await?;
@@ -408,6 +575,7 @@ impl Provider {
             }
         }
         Ok(Self(Arc::new(Inner {
+            evidence_signer: case_evidence::key()?,
             pool,
             origin,
             credentials,
@@ -473,6 +641,9 @@ impl Session {
     }
     /// Retry the same principal, key and title to recover a committed case after a lost response.
     pub async fn provision(&self, request: Provision) -> Result<Case> {
+        self.register_case(request, false).await
+    }
+    async fn register_case(&self, request: Provision, managed: bool) -> Result<Case> {
         if !valid(&request.key, 200)
             || !valid(&request.title, 1000)
             || !request
@@ -484,6 +655,24 @@ impl Session {
             return Err(Error::Invalid);
         }
         let mut tx = self.provider.0.pool.begin().await?;
+        // Use the native allocation lock before deciding whether this is a fresh case.
+        // Never turn a pre-existing principal/key replay into an implicit migration.
+        let initialize = if managed {
+            sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))")
+                .bind(&self.principal)
+                .bind(&request.key)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query_scalar::<_, bool>(
+                "SELECT NOT EXISTS(SELECT FROM bpim.requests WHERE principal=$1 AND key=$2)",
+            )
+            .bind(&self.principal)
+            .bind(&request.key)
+            .fetch_one(&mut *tx)
+            .await?
+        } else {
+            false
+        };
         let id: String = sqlx::query_scalar("SELECT bpim.provision($1,$2,$3,$4)")
             .bind(&self.principal)
             .bind(request.key)
@@ -497,6 +686,9 @@ impl Session {
                 .fetch_one(&mut *tx)
                 .await?,
         )?;
+        if initialize {
+            self.initialize_guards(&mut tx, &case).await?;
+        }
         tx.commit().await?;
         Ok(case)
     }
@@ -529,7 +721,8 @@ impl Session {
             return Err(Error::Invalid);
         }
         let scope = self.provider.scope(&opened.address)?;
-        self.show(&scope, &pin.id, pin.rev).await
+        self.read_visible(&scope, &pin.id, pin.rev, Some(case))
+            .await
     }
     pub async fn show(
         &self,
@@ -537,18 +730,31 @@ impl Session {
         id: &str,
         revision: Option<Uuid>,
     ) -> Result<Resource> {
+        self.read_visible(scope, id, revision, None).await
+    }
+    async fn read_visible(
+        &self,
+        scope: &ScopeId,
+        id: &str,
+        revision: Option<Uuid>,
+        case: Option<&Case>,
+    ) -> Result<Resource> {
         validate_id(id)?;
         let sql = format!(
             "SELECT r.rev,r.kind,r.body
              FROM bpim.revisions r JOIN ({VISIBLE}) allowed USING(scope)
              JOIN bpim.current_resource h ON h.scope=r.scope AND h.id=r.id
-             WHERE allowed.state<>'retired' AND r.scope=$3 AND r.id=$4 AND r.rev=coalesce($5,h.rev)"
+             WHERE allowed.state<>'retired' AND r.scope=$3 AND r.id=$4 AND r.rev=coalesce($5,h.rev)
+             AND ($6::text IS NULL OR (allowed.id=$6 AND allowed.generation=$7 AND allowed.address=$8))"
         );
         let row = self
             .visible(&sql)
             .bind(scope.0.to_string())
             .bind(id)
             .bind(revision.map(|r| r.to_string()))
+            .bind(case.map(|c| c.id.0.to_string()))
+            .bind(case.map(|c| c.generation))
+            .bind(case.map(|c| &c.address))
             .fetch_optional(&self.provider.0.pool)
             .await?
             .ok_or(Error::Missing)?;

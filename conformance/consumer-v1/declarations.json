@@ -1,0 +1,26 @@
+{
+  "original": {
+    "file": "momotron-original.edn",
+    "sha256": "66cc8ee68f7e1c430172241ced7c3639f1f65aa5e42fded204f6f017919ae358",
+    "accepts-schema": "pass",
+    "summary-projection": "pass"
+  },
+  "no-accepts": {
+    "file": "no-accepts.edn",
+    "sha256": "501f3376fa73767c0d5d2ad98a174e0b1b25ccf86b7112fad6da1818a96065e4",
+    "accepts-schema": "fail",
+    "summary-projection": "pass"
+  },
+  "no-projection": {
+    "file": "no-projection.edn",
+    "sha256": "0e6afd803260f2fbdc10929b28840edc04d586d648e87e679a7f3d9dd3eef0c1",
+    "accepts-schema": "pass",
+    "summary-projection": "fail"
+  },
+  "neither": {
+    "file": "neither.edn",
+    "sha256": "1faecd7c99720b0d0c4aca5f4a63034daeda9a001fba26fdc657e43fb1246972",
+    "accepts-schema": "fail",
+    "summary-projection": "fail"
+  }
+}

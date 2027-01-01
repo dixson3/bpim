@@ -67,7 +67,8 @@ pub fn router(provider: Provider) -> Router {
         .layer(axum::middleware::from_fn(context))
 }
 async fn context(request: axum::extract::Request, next: axum::middleware::Next) -> Response {
-    let scoped = request.uri().path().starts_with("/scopes/");
+    let path = request.uri().path();
+    let scoped = path.starts_with("/scopes/") || path.starts_with("/casefile/");
     let cause = request
         .headers()
         .get("bdp-cause")
@@ -128,11 +129,16 @@ async fn handle(
     let path = uri.path();
     let body = match body {
         Ok(data) => data,
-        Err(e) if path.starts_with("/scopes/") => return Ok(crate::wire::body_error(e.status())),
+        Err(e) if path.starts_with("/scopes/") || path.starts_with("/casefile/") => {
+            return Ok(crate::wire::body_error(e.status()));
+        }
         Err(e) => return Ok(e.into_response()),
     };
     if path == "/health" && method == Method::GET {
         return Ok(Json(json!({"ready":true})).into_response());
+    }
+    if let Some(target) = path.strip_prefix("/casefile/") {
+        return Ok(crate::wire::casefile(&provider, target, method, &uri, &headers, &body).await);
     }
     if let Some(target) = path.strip_prefix("/scopes/") {
         return Ok(crate::wire::serve(&provider, target, method, &uri, &headers, &body).await);
@@ -193,7 +199,7 @@ async fn handle(
                     ));
                 }
                 let mut args: Value =
-                    serde_json::from_slice(&body).map_err(|_| Error::Malformed)?;
+                    crate::wire::parse_unique(&body).map_err(|_| Error::Malformed)?;
                 let generation = args
                     .as_object_mut()
                     .and_then(|m| m.remove("generation"))
@@ -282,6 +288,10 @@ fn single<'a>(headers: &'a HeaderMap, key: &str) -> Option<&'a str> {
     let first = values.next()?.to_str().ok()?;
     values.next().is_none().then_some(first)
 }
+
+#[path = "casefile_client.rs"]
+mod casefile_client;
+pub use casefile_client::CasefileClient;
 
 /// An origin-bound bearer client. Redirects are never followed.
 pub struct Client {
@@ -425,6 +435,9 @@ impl Client {
             {
                 return Err(Error::Parameter("unsupported-target"));
             }
+        }
+        if args.get("expected").is_some() && args.get("scope").is_none() {
+            args["scope"] = json!(case.address);
         }
         args["generation"] = json!(case.generation);
         self.send(

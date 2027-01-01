@@ -11,7 +11,7 @@ use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode
 use std::collections::BTreeMap;
 
 const CAPS: &str = "sys/capabilities";
-const VERSION: &str = "0.2.3";
+pub(super) const VERSION: &str = "0.2.3";
 pub(super) const CORE_DOCUMENT: &str =
     "https://github.com/gastownhall/bdp/blob/main/specs/generated/core.md";
 const ESCAPE: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
@@ -172,7 +172,7 @@ pub(super) fn parse(raw: &[u8]) -> Checked<Value> {
     }
     serde_json::from_slice(raw).map_err(|_| BAD)
 }
-fn origin_session(provider: &Provider, headers: &HeaderMap) -> Checked<Session> {
+pub(super) fn origin_session(provider: &Provider, headers: &HeaderMap) -> Checked<Session> {
     let unauthorized = Fault(401, "unauthenticated");
     let (scheme, bearer) = one(headers, "authorization")
         .ok()
@@ -355,12 +355,15 @@ impl Fault {
         out
     }
 }
-fn discovery(base: &str) -> Value {
+pub(super) fn discovery(base: &str) -> Value {
     json!({"version":VERSION,"revision":BDP_REVISION,"scope":base,"base":base,"links":{"serviceMeta":format!("{base}sys/capabilities")}})
 }
-pub(super) fn capabilities(_base: &str, ordinary: Option<&Scope>) -> Value {
+pub(super) fn capabilities(base: &str, ordinary: Option<&Scope>) -> Value {
     let mut core = json!({"show":{"selector":ordinary.is_some_and(|s|s.policy.selectors)}});
     // The event stream is finite JSON Lines. No follow mode is advertised.
+    if base.ends_with("/casefile/") {
+        core["call"] = json!({});
+    }
     if let Some(s) = ordinary {
         core["call"] = json!({});
         core["enumerate"] = json!({"conditions":["compare","matches","has","missing","contains","contains-any","excludes","is-type","not"],"selector":false,"sort":true,"compactFilter":false,"matchModes":["substring","glob","regex"],"maxLimit":256});
@@ -403,7 +406,15 @@ fn discovery_read(
     )?;
     negotiate(headers, "application/json")?;
     if matches!(route, Endpoint::Signpost) {
-        return Ok(reply(200, discovery(base)));
+        let signpost = discovery(base);
+        let mut response = if base.ends_with("/casefile/") {
+            let tag = format!("\"{}\"", super::wire_ops::fingerprint(&signpost));
+            conditional(headers, &tag, signpost)?
+        } else {
+            reply(200, signpost)
+        };
+        header(&mut response, "link", CASEFILE_LINK)?;
+        return Ok(response);
     }
     let rep = capabilities(base, scope);
     let tag = format!("\"{}\"", string(&rep["id"]["rev"])?);
@@ -613,6 +624,60 @@ pub(super) fn body_error(status: StatusCode) -> Response {
     } else {
         BAD.response()
     }
+}
+
+pub(super) const CASEFILE_LINK: &str =
+    "</casefile/>; rel=\"urn:bpim:casefile\"; type=\"application/json\"";
+
+pub(super) fn catalog_link() -> String {
+    format!(
+        "</casefile/{}>; rel=\"service-desc\"; type=\"application/json\"",
+        super::casefile::CATALOG
+    )
+}
+
+pub(super) async fn casefile(
+    provider: &Provider,
+    path: &str,
+    method: Method,
+    uri: &Uri,
+    headers: &HeaderMap,
+    body: &Bytes,
+) -> Response {
+    async {
+        let route = endpoint(path, &method)?;
+        if let Endpoint::Call(id) = &route {
+            context(headers)?;
+            options(&parameters(uri)?, &[])?;
+            media(headers, "application/json")?;
+            return super::casefile::call(provider, id, headers, body).await;
+        }
+        if method != Method::GET {
+            return Err(UNSUPPORTED);
+        }
+        if !body.is_empty() {
+            return Err(BAD);
+        }
+        let base = format!("{}/casefile/", provider.0.origin);
+        let params = parameters(uri)?;
+        match &route {
+            Endpoint::Signpost => discovery_read(&base, None, &route, &params, headers),
+            Endpoint::Resource(id) if id == CAPS => {
+                let mut meta = discovery_read(&base, None, &route, &params, headers)?;
+                header(&mut meta, "link", &catalog_link())?;
+                Ok(meta)
+            }
+            Endpoint::Resource(id) => {
+                options(&params, &[])?;
+                negotiate(headers, "application/json")?;
+                let rep = super::casefile::representation(id).ok_or(NOT_FOUND)?;
+                conditional(headers, &format!("\"{}\"", string(&rep["id"]["rev"])?), rep)
+            }
+            _ => Err(UNSUPPORTED),
+        }
+    }
+    .await
+    .unwrap_or_else(Fault::response)
 }
 
 pub(super) async fn serve(

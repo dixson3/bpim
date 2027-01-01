@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Run from the delivery root. All caller paths refer to this installation.
+set -euo pipefail
+umask u=rwx,go=
+if [[ $# != 4 ]]; then
+  echo 'usage: bash conformance/consumer-v1/run-live BIN DRIVER INPUTS SCRATCH' >&2
+  exit 2
+fi
+bin=$(realpath "$1")
+driver=$(realpath "$2")
+if [[ ${STORY_SUITE:-} == local ]]; then
+  "$driver" --verify-inputs "$3"
+fi
+inputs=$(realpath "$3")
+parent=$(realpath "$4")
+[[ -x $bin/bpim && -x $bin/bpimd && -x $driver && -d $inputs && -d $parent ]]
+export PATH="$bin:$PATH"
+work=$(mktemp -d "$parent/live.XXXXXXXX")
+export BPIM_POSTGRES_CONTAINER="bpim-consumer-${work##*.}"
+started=false
+service=
+cleanup() {
+  if [[ -n $service ]]; then
+    kill -TERM "$service" 2>/dev/null || true
+    wait "$service" || true
+  fi
+  if $started; then bash scripts/postgres stop; fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+if [[ ${STORY_SUITE:-} == cycles ]]; then
+  # Gather the ordinary submission controls in separate, disposable services
+  # before the guard service starts. Only the outer scratch owns the receipts.
+  export CYCLE_CONTROL_DIR="$work"
+  if [[ -n ${CYCLE_INPUTS:-} ]]; then
+    "$driver" --verify-inputs "$CYCLE_INPUTS"
+    work_rc=0
+    STORY_SUITE=local bash "$0" "$bin" "$driver" "$CYCLE_INPUTS" "$parent" || work_rc=$?
+    "$driver" --verify-inputs "$CYCLE_INPUTS"
+    if ((work_rc)); then exit "$work_rc"; fi
+  fi
+  STORY_SUITE=public bash "$0" "$bin" "$driver" "$inputs" "$parent"
+fi
+BPIM_DATABASE_URL=$(bash scripts/postgres start)
+started=true
+[[ $BPIM_DATABASE_URL == postgresql://bpim_app@* ]]
+export BPIM_DATABASE_URL
+export BPIM_BIND="127.0.0.1:${STORY_PORT:-18726}"
+export BPIM_BASE_URL="http://$BPIM_BIND"
+if [[ ${STORY_SUITE:-} == cycles && -n ${CYCLE_INPUTS:-} ]]; then
+  "$driver" --verify-inputs "$CYCLE_INPUTS"
+  STORY_VOTER=$(node --input-type=module -e 'import {localStory} from "./conformance/consumer-v1/round-inputs.mjs";process.stdout.write(localStory(...process.argv.slice(1)).fixture.actors.human)' "$driver" "$CYCLE_INPUTS")
+  STORY_ACTOR=$(node --input-type=module -e 'import {localStory} from "./conformance/consumer-v1/round-inputs.mjs";process.stdout.write(localStory(...process.argv.slice(1)).fixture.actors.reviewer)' "$driver" "$CYCLE_INPUTS")
+  export STORY_VOTER STORY_ACTOR
+else
+  export STORY_VOTER=reviewer STORY_ACTOR=worker
+fi
+export BPIM_HUMANS
+BPIM_HUMANS=$(node -p 'JSON.stringify([process.env.STORY_VOTER,"second"])')
+export BPIM_CREDENTIALS
+BPIM_CREDENTIALS=$(node -e 'const {randomUUID}=require("node:crypto"); console.log(JSON.stringify(Object.fromEntries(["owner",process.env.STORY_ACTOR,"outsider",process.env.STORY_VOTER,"second"].map(name=>[name,randomUUID()]))))')
+export STORY_RECEIPTS="$work/http.log"
+# Member attribution is restricted to the public synthetic suites. Nested
+# ordinary control services are independent of the named suite observation.
+member_counts=0
+case "${STORY_SUITE:-}" in
+  offline|recovery) member_counts=${CASEFILE_PUBLIC_MEMBERS:-0} ;;
+  cycles) [[ -n ${CYCLE_INPUTS:-} ]] || member_counts=${CASEFILE_PUBLIC_MEMBERS:-0} ;;
+esac
+BPIM_CASEFILE_RECEIPTS="$member_counts" BPIM_HTTP_RECEIPTS=1 "$bin/bpimd" >"$STORY_RECEIPTS" 2>&1 &
+service=$!
+for ((i=0;i<100;i++)); do
+  kill -0 "$service"
+  if curl --silent --output /dev/null --max-time 1 "$BPIM_BASE_URL/"; then break; fi
+  sleep 0.1
+done
+kill -0 "$service"
+credential() { node -p 'JSON.parse(process.env.BPIM_CREDENTIALS)[process.argv[1]]' "$1"; }
+export BPIM_TOKEN STORY_WORKER STORY_SUBMITTER STORY_REVIEWER STORY_ACTOR
+BPIM_TOKEN=$(credential owner)
+STORY_WORKER=$(credential "$STORY_ACTOR")
+STORY_SUBMITTER=$(credential outsider)
+STORY_REVIEWER=$(credential "$STORY_VOTER")
+unset BPIM_DATABASE_URL BPIM_CREDENTIALS BPIM_HUMANS
+if [[ ${STORY_SUITE:-} == local ]]; then
+  node conformance/consumer-v1/local.mjs "$driver" "$inputs" "$work"
+elif [[ ${STORY_SUITE:-} == recovery ]]; then
+  node conformance/consumer-v1/recovery.mjs "$driver" "$inputs" "$work" live
+elif [[ ${STORY_SUITE:-} == cycles ]]; then
+  node conformance/consumer-v1/rounds.mjs "$driver" "$inputs" "$work" live
+else
+  node conformance/consumer-v1/check.mjs "$driver" "$inputs" "$work"
+fi
+
+if [[ ${STORY_SUITE:-} == offline || ${STORY_SUITE:-} == cycles || ${STORY_SUITE:-} == recovery ]]; then
+  kill -TERM "$service"
+  wait "$service" || true
+  service=
+  if [[ $member_counts == 1 ]]; then
+    node conformance/casefile-v1/member-counts.mjs "$work/http.log" "$STORY_SUITE"
+  fi
+  bash scripts/postgres stop
+  started=false
+  if curl --silent --output /dev/null --max-time 1 "$BPIM_BASE_URL/"; then exit 1; fi
+  unset BPIM_TOKEN BPIM_BASE_URL STORY_WORKER STORY_SUBMITTER STORY_REVIEWER STORY_ACTOR STORY_RECEIPTS
+  if [[ ${STORY_SUITE:-} == recovery ]]; then
+    unset STORY_VOTER
+    node conformance/consumer-v1/recovery.mjs "$driver" "$inputs" "$work" offline
+  elif [[ ${STORY_SUITE:-} == cycles ]]; then
+    unset STORY_VOTER
+    node conformance/consumer-v1/rounds.mjs "$driver" "$inputs" "$work" offline
+  else
+    node conformance/consumer-v1/offline.mjs "$driver" "$inputs" "$work"
+  fi
+fi

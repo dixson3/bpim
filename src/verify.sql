@@ -6,13 +6,14 @@ WITH restricted AS (
  SELECT oid,relname,relowner FROM pg_class
  WHERE relnamespace='bpim'::regnamespace AND relkind IN ('r','p','v','f','m')
 )
-SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[5]
+SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[12]
  AND (SELECT jsonb_object_agg(relname,fields) FROM (
    SELECT t.relname,string_agg(a.attname || ':' || a.atttypid::regtype::text,',' ORDER BY a.attnum) AS fields
    FROM relations t JOIN pg_attribute a ON a.attrelid=t.oid
    WHERE a.attnum>0 AND NOT a.attisdropped GROUP BY t.relname
  ) layout)=jsonb_build_object(
     'version','version:integer',
+    'publication_calls','case_id:text,generation:integer,principal:text,operation:text,key:text,args:jsonb,result:jsonb',
     'cases','id:text,scope:text,address:text,owner_id:text,generation:integer,state:text',
     'requests','principal:text,key:text,title:text,case_id:text',
     'revisions','scope:text,id:text,rev:text,kind:text,body:jsonb',
@@ -45,20 +46,22 @@ SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[5]
      WHEN 'lock_case' THEN r.rolname IN ('bpim_app','bpim_verifier')
      WHEN 'import_case' THEN r.rolname='bpim_importer'
      WHEN 'prove_copy' THEN r.rolname='bpim_verifier'
-     WHEN 'apply_work' THEN false WHEN 'append_frame' THEN false
+     WHEN 'native_commit' THEN false WHEN 'apply_work' THEN false WHEN 'append_frame' THEN false
      WHEN 'repair' THEN r.rolname='bpim_storage' ELSE r.rolname='bpim_app' END))
  AND NOT EXISTS (
   SELECT FROM restricted r CROSS JOIN relations t
   WHERE t.relowner <> 'bpim_installer'::regrole
    OR has_table_privilege(r.oid,t.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
    OR has_any_column_privilege(r.oid,t.oid,'INSERT,UPDATE,REFERENCES')
-   OR has_table_privilege(r.oid,t.oid,'SELECT')<>((r.rolname='bpim_app' AND t.relname NOT IN ('receipts','repairs','inert')) OR (t.relname='version' AND r.rolname IN ('bpim_importer','bpim_verifier')))
-   OR ((r.rolname<>'bpim_app' OR t.relname IN ('receipts','repairs','inert')) AND NOT(t.relname='version' AND r.rolname IN ('bpim_importer','bpim_verifier')) AND has_any_column_privilege(r.oid,t.oid,'SELECT')))
- AND (SELECT count(*)=18 AND bool_and((oid='bpim.create_native(text,text,text,text)'::regprocedure AND prosrc=$1
+   OR has_table_privilege(r.oid,t.oid,'SELECT')<>((r.rolname='bpim_app' AND t.relname NOT IN ('receipts','repairs','inert','publication_calls')) OR (t.relname='version' AND r.rolname IN ('bpim_importer','bpim_verifier')))
+   OR ((r.rolname<>'bpim_app' OR t.relname IN ('receipts','repairs','inert','publication_calls')) AND NOT(t.relname='version' AND r.rolname IN ('bpim_importer','bpim_verifier')) AND has_any_column_privilege(r.oid,t.oid,'SELECT')))
+ AND (SELECT count(*)=20 AND bool_and((oid='bpim.create_native(text,text,text,text)'::regprocedure AND prosrc=$1
     OR oid='bpim.lock_case(text)'::regprocedure AND prosrc=$2
     OR oid='bpim.apply_work(text,integer,text,text,text,jsonb,jsonb,jsonb)'::regprocedure AND prosrc=$3
     OR oid='bpim.append_frame(text,jsonb)'::regprocedure AND prosrc=$4
-    OR oid='bpim.commit_work(text,integer,text,text,text,jsonb,jsonb,jsonb)'::regprocedure AND prosrc=$5
+    OR oid='bpim.native_commit(text,integer,text,text,text,jsonb,jsonb,jsonb)'::regprocedure AND prosrc=$5
+    OR oid='bpim.case_guard(text,integer,text,text,text)'::regprocedure AND prosrc=$19
+    OR oid='bpim.commit_work(text,integer,text,text,text,jsonb,jsonb,jsonb)'::regprocedure AND prosrc=$20
     OR oid='bpim.history(text)'::regprocedure AND prosrc=$6
     OR oid='bpim.finalize(text,bigint,text,bigint,bigint,text,jsonb)'::regprocedure AND prosrc=$7
     OR oid='bpim.repair(text,text,text,bigint,text,text)'::regprocedure AND prosrc=$8
@@ -72,6 +75,7 @@ SELECT (SELECT array_agg(version) FROM bpim.version)=ARRAY[5]
     OR oid='bpim.activate(text,integer,text,text,jsonb)'::regprocedure AND prosrc=$15
     OR oid='bpim.inert_history(text)'::regprocedure AND prosrc=$16
     OR oid='bpim.retire_step(text,text,text,jsonb,jsonb,text,jsonb)'::regprocedure AND prosrc=$17)
+    AND (proname NOT IN ('commit_work','native_commit','case_guard') OR NOT EXISTS(SELECT FROM aclexplode(coalesce(proacl,acldefault('f',proowner))) a WHERE a.grantee=0))
     AND proowner='bpim_installer'::regrole AND prosecdef
     AND proconfig IS NOT NULL AND proconfig=ARRAY['search_path=pg_catalog, bpim, pg_temp'])
   FROM pg_proc WHERE pronamespace='bpim'::regnamespace)

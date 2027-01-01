@@ -170,6 +170,13 @@ fn links(
                             | "occurrence_id"
                     )
                 {
+                    let allocation = format!("workflow/run/{id}");
+                    let id = if k == "run" && !heads.contains_key(id) && Uuid::parse_str(id).is_ok()
+                    {
+                        &allocation
+                    } else {
+                        id
+                    };
                     let rev = heads.get(id).ok_or(Error::Guard("dangling-id"))?;
                     out.insert(
                         aliases
@@ -415,6 +422,19 @@ fn validate(m: &Manifest) -> Result<()> {
                 | "bpim/process-definition"
                 | "bpim/process-run"
                 | "bpim/tombstone"
+                | "bpim/run"
+                | "bpim/ownership"
+                | "bpim/submission"
+                | "bpim/audit"
+                | "bpim/fence"
+                | "bpim/reservation"
+                | "bpim/child-start"
+                | "bpim/child-continuation"
+                | "bpim/human-answer"
+                | "bpim/owner-guard"
+                | "bpim/closure"
+                | "bpim/human-request"
+                | "bpim/observer-grant"
         ))?;
         let pin = &r.pin;
         guard(
@@ -462,6 +482,17 @@ fn validate(m: &Manifest) -> Result<()> {
             "bpim/occurrence" => &["bpim/plan"],
             "bpim/attempt" => &["bpim/occurrence", "bpim/plan"],
             "bpim/evidence" => &["bpim/attempt"],
+            "bpim/outcome"
+                if r.links
+                    .iter()
+                    .any(|p| pins[p].kind == "bpim/observer-grant") =>
+            {
+                &[
+                    "bpim/observer-grant",
+                    "bpim/human-answer",
+                    "bpim/submission",
+                ]
+            }
             "bpim/outcome" => &["bpim/attempt", "bpim/evidence"],
             "bpim/tombstone" => &["bpim/input"],
             "bpim/decision" => &["bpim/proposal"],
@@ -500,7 +531,10 @@ fn validate(m: &Manifest) -> Result<()> {
             }
             "seal" => guard(closed)?,
             "complete" | "register-blob" | "put-revision" => {}
-            "checkpoint" | "grant-worker" | "claim" | "heartbeat" | "release" | "tombstone"
+            "start-child" | "enable-guard" | "seal-guard" | "answer-request" | "claim-observer"
+            | "submit-observer" | "close-occurrence" | "reopen-occurrence" | "authorize-run"
+            | "revoke-run" | "handoff" | "redeem" | "cancel-handoff" | "expire" | "checkpoint"
+            | "enroll" | "grant-worker" | "claim" | "heartbeat" | "release" | "tombstone"
             | "create-occurrence" | "add-dependency" | "configure-policy" | "propose-plan"
             | "decide-plan" | "publish-definition" | "invoke-definition" => guard(!closed)?,
             _ => return Err(Error::Invalid),

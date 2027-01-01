@@ -7,6 +7,113 @@ use uuid::Uuid;
 
 mod support;
 use support::Cluster;
+
+#[tokio::test]
+async fn child_start_requires_a_checked_generation_ten_predecessor() {
+    let cluster = Cluster::start().await;
+    let root = cluster.url("postgres");
+    bootstrap(&root).await.unwrap();
+    let installer = cluster.url("bpim_installer");
+    let runtime = cluster.url("bpim_app");
+    install(&installer).await.unwrap();
+    let mut schema = PgConnection::connect(&installer).await.unwrap();
+    // Recreate the exact previous bodies on the unchanged schema-10 layout.
+    let receipt = include_str!("../src/restore.sql")
+        .split("CREATE OR REPLACE FUNCTION bpim.receipt")
+        .nth(1)
+        .unwrap()
+        .split("$$;")
+        .next()
+        .unwrap();
+    let guard = include_str!("../src/guards.sql")
+        .split("$$;")
+        .next()
+        .unwrap()
+        .replace(
+            "CREATE FUNCTION bpim.case_guard",
+            "CREATE OR REPLACE FUNCTION bpim.case_guard",
+        );
+    let old = format!(
+        "{guard}$$;\nDROP TABLE IF EXISTS bpim.publication_calls;\nCREATE OR REPLACE FUNCTION bpim.receipt{receipt}$$;\n{}",
+        include_str!("../src/generations.sql")
+    );
+    sqlx::raw_sql(&old).execute(&mut schema).await.unwrap();
+    let current = "SELECT version FROM bpim.version";
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>(current)
+            .fetch_one(&mut schema)
+            .await
+            .unwrap(),
+        10
+    );
+    assert!(matches!(
+        Provider::connect(config(&runtime, "http://localhost")).await,
+        Err(Error::Installation)
+    ));
+    sqlx::raw_sql(&old.replace("SELECT q.args,q.result", "SELECT  q.args,q.result"))
+        .execute(&mut schema)
+        .await
+        .unwrap();
+    assert!(matches!(
+        install(&installer).await,
+        Err(Error::Installation)
+    ));
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>(current)
+            .fetch_one(&mut schema)
+            .await
+            .unwrap(),
+        10
+    );
+    sqlx::raw_sql(&old).execute(&mut schema).await.unwrap();
+    let mut rootdb = PgConnection::connect(&root).await.unwrap();
+    sqlx::raw_sql("CREATE FUNCTION public.stop_child_migration() RETURNS event_trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'interrupt migration'; END $$; CREATE EVENT TRIGGER interrupt_child ON ddl_command_start WHEN TAG IN ('CREATE FUNCTION') EXECUTE FUNCTION public.stop_child_migration();").execute(&mut rootdb).await.unwrap();
+    assert!(install(&installer).await.is_err());
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>(current)
+            .fetch_one(&mut schema)
+            .await
+            .unwrap(),
+        10
+    );
+    sqlx::raw_sql(
+        "DROP EVENT TRIGGER interrupt_child; DROP FUNCTION public.stop_child_migration();",
+    )
+    .execute(&mut rootdb)
+    .await
+    .unwrap();
+    tokio::try_join!(install(&installer), install(&installer)).unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, i32>(current)
+            .fetch_one(&mut schema)
+            .await
+            .unwrap(),
+        12
+    );
+    Provider::connect(config(&runtime, "http://localhost"))
+        .await
+        .unwrap();
+    let mut app = PgConnection::connect(&runtime).await.unwrap();
+    assert!(
+        sqlx::query("SELECT * FROM bpim.receipts")
+            .execute(&mut app)
+            .await
+            .is_err()
+    );
+    sqlx::raw_sql("GRANT SELECT ON bpim.receipts TO bpim_app")
+        .execute(&mut schema)
+        .await
+        .unwrap();
+    assert!(matches!(
+        install(&installer).await,
+        Err(Error::Installation)
+    ));
+    assert!(matches!(
+        Provider::connect(config(&runtime, "http://localhost")).await,
+        Err(Error::Installation)
+    ));
+}
+
 fn config(url: &str, origin: &str) -> Config {
     Config {
         database_url: url.into(),
@@ -215,7 +322,7 @@ async fn lifecycle() {
         ),
         (
             "UPDATE bpim.version SET version=99",
-            "UPDATE bpim.version SET version=5",
+            "UPDATE bpim.version SET version=12",
         ),
         (
             "ALTER ROLE bpim_app CREATEDB",
@@ -278,7 +385,7 @@ async fn lifecycle() {
         "CREATE TABLE bpim.extra(id int)",
         "CREATE TEMP TABLE shadow(id int)",
         "DELETE FROM bpim.requests",
-        "UPDATE bpim.version SET version=5",
+        "UPDATE bpim.version SET version=11",
         "SET ROLE bpim_installer",
     ] {
         assert!(

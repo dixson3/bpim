@@ -1,0 +1,5 @@
+(pim {:format :pim/document :version 1 :role :definition :id "plan-a"}
+  (namespace builds {:app issue}
+    (issue ticket {:title "Prepare"})
+    (issue publish {:title "Publish"})
+    (depends-on order publish ticket)))

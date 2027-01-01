@@ -11,15 +11,139 @@ impl Work<'_> {
         {
             return Err(Error::Guard("resource-conflict"));
         }
-        if kind == "plan"
-            && let Some(pins) = a["body"].get("formula_pins")
-        {
-            for r in array(pins)? {
-                self.pinned(r, "workflow-definition")?;
+        let plan_body = &a["body"];
+        if kind == "plan" {
+            if plan_body["mounted_plan"]["format"] == definitions::portable::CASEFILE_PLAN {
+                self.check_casefile_plan(plan_body)?;
+            } else if let Some(pins) = plan_body.get("formula_pins") {
+                for r in array(pins)? {
+                    let source = self.pinned(r, "workflow-definition")?;
+                    require(
+                        source.body["profile"] != definitions::portable::CASEFILE_PROFILE,
+                        "formula-not-authorized",
+                    )?;
+                }
             }
         }
         Ok(self.write(id, kind, a["body"].clone()))
     }
+    pub(super) fn check_roles(&self, graph: &Value, roles: &Value, approval: bool) -> Result<()> {
+        let nodes = graph["provenance"]["nodes"]
+            .as_object()
+            .ok_or(Error::Invalid)?;
+        for node in nodes.values().filter(|node| node["kind"] == "task") {
+            if approval && node["executor"] == json!({"kind":"observer"}) {
+                continue;
+            }
+            let role = string(&node["executor"]["role"])?;
+            let reference = &roles[role];
+            let input = self.pinned(&reference["pin"], "input")?;
+            require(
+                pin(input) == reference["pin"]
+                    && input.body["path"] == role
+                    && reference["digest"] == hash(string(&input.body["source"])?),
+                "formula-not-authorized",
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_casefile_plan(&self, plan_body: &Value) -> Result<()> {
+        let mount = &plan_body["mounted_plan"];
+        let plan = self.pinned(&plan_body["plan_pin"], "workflow-definition")?;
+        let edge = &plan.body["graph"]["dependency"];
+        require(
+            pin(plan) == plan_body["plan_pin"]
+                && plan.body["format"] == definitions::portable::CASEFILE_PLAN
+                && plan.body["source_id"] == mount["source_id"]
+                && plan.body["source"] == mount["source"]
+                && plan.id.id == format!("definition/{}", string(&mount["name"])?)
+                && edge["owner"] == plan_body["subject"]
+                && edge["dependent"] == plan_body["dependent"],
+            "formula-not-authorized",
+        )?;
+
+        // The two grants cover a single work process and one shared hook edition.
+        let work = &plan_body["work_binding"];
+        let hooks = plan_body["hook_bindings"]
+            .as_object()
+            .ok_or(Error::Invalid)?;
+        require(
+            hooks.len() == 2 && work["hook"] == "work" && work["hook"] == plan_body["hook"],
+            "formula-not-authorized",
+        )?;
+        let inspect = hooks.get("review").ok_or(Error::Invalid)?;
+        let approve = hooks.get("approval").ok_or(Error::Invalid)?;
+        let pins = array(&plan_body["formula_pins"])?;
+        require(
+            pins.len() == 2
+                && pins.contains(&work["definition"])
+                && pins.contains(&inspect["definition"])
+                && work["definition"] != inspect["definition"]
+                && inspect["definition"] == approve["definition"]
+                && inspect["selector"] != approve["selector"],
+            "formula-not-authorized",
+        )?;
+        if let Some(policy) = plan_body.get("closure") {
+            require(
+                policy["review"] == inspect["definition"]
+                    && policy["approval"] == approve["definition"],
+                "formula-not-authorized",
+            )?;
+        }
+        let mut aliases = BTreeSet::from([string(&plan.body["source_id"])?]);
+        for reference in pins {
+            let source = self.pinned(reference, "workflow-definition")?;
+            require(
+                pin(source) == *reference && aliases.insert(string(&source.body["source_id"])?),
+                "formula-not-authorized",
+            )?;
+        }
+        let leaf = self.pinned(&work["definition"], "workflow-definition")?;
+        require(
+            leaf.body["graph"].get("processes").is_none(),
+            "formula-not-authorized",
+        )?;
+        let graph = definitions::portable::select_process(&leaf.body, string(&work["selector"])?)?;
+        let roles = &plan_body["role_pins"];
+        self.check_roles(graph, roles, false)?;
+        let shared = self.pinned(&inspect["definition"], "workflow-definition")?;
+        require(
+            shared.body["graph"]["processes"].is_object(),
+            "formula-not-authorized",
+        )?;
+        for (hook, binding) in [("review", inspect), ("approval", approve)] {
+            let graph =
+                definitions::portable::select_process(&shared.body, string(&binding["selector"])?)?;
+            Self::verify_hook(hook, graph, binding)?;
+            self.check_roles(graph, roles, hook == "approval")?;
+        }
+        Ok(())
+    }
+
+    fn verify_hook(hook: &str, selected: &Value, binding: &Value) -> Result<()> {
+        let [step] = array(&selected["steps"])? else {
+            return Err(Error::Guard("formula-not-authorized"));
+        };
+        let evidence = &selected["provenance"];
+        let task = &evidence["nodes"][string(&step["id"])?];
+        let outputs = &evidence["nodes"][string(&evidence["end"])?]["outputs"];
+        require(task["kind"] == "task", "formula-not-authorized")?;
+        if hook == "review" {
+            require(
+                definitions::portable::mandatory_review(task, binding),
+                "formula-not-authorized",
+            )?;
+        } else {
+            require(
+                task["executor"]["kind"] == "observer"
+                    && outputs.as_object().is_some_and(|m| m.len() == 4),
+                "formula-not-authorized",
+            )?;
+        }
+        Ok(())
+    }
+
     pub(super) fn create(&mut self, a: &Value) -> Result<Value> {
         let id = string(&a["id"])?;
         require(!self.heads.contains_key(id), "resource-conflict")?;
@@ -156,7 +280,37 @@ impl Work<'_> {
             body["dependencies"] = json!([edge]);
             obligations.push(self.write(retest, "occurrence", body));
         }
-        let proposal=self.write(&id,"proposal",json!({"state":"pending","generation":self.case.generation,"base":base,"plan":plan,"policy":policy_ref,"gate":gate,"obligations":obligations,"evidence":evidence,"attempt":attempt}));
+        let actor = &self.session.principal;
+        let acquisition = attempt["id"].as_str().and_then(|id| self.heads.get(id));
+        let worker = acquisition
+            .map(|r| r.body["worker"].clone())
+            .unwrap_or_default();
+        let submitter = acquisition
+            .and_then(|r| r.body.get("submitter").cloned())
+            .unwrap_or_else(|| worker.clone());
+        let eligible = array(&gate["approvers"])?
+            .iter()
+            .filter(|who| {
+                **who != *actor
+                    && **who != worker
+                    && **who != submitter
+                    && who.as_str().is_some_and(|p| {
+                        self.eligible_humans
+                            .as_ref()
+                            .is_some_and(|set| set.contains(p))
+                    })
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        require(
+            gate["required"] == false || !eligible.is_empty(),
+            "no-eligible-approver",
+        )?;
+        let subject = json!({"case":self.case.id,"generation":self.case.generation,"base":base,"plan":plan,"policy":policy_ref,"gate":gate,"attempt":attempt,"evidence":evidence,"proposer":actor,"worker":worker,"submitter":submitter,"obligations":obligations,"eligible":eligible});
+        let mut snapshot = subject.clone();
+        snapshot["state"] = json!("pending");
+        snapshot["subject"] = json!(hash(&subject.to_string()));
+        let proposal = self.write(&id, "proposal", snapshot);
         if gate["required"] == false {
             return self.decide(&id, "approve");
         }
@@ -170,6 +324,10 @@ impl Work<'_> {
             pin(row) == a["proposal"] && row.body["base"] == a["base"],
             "stale-proposal",
         )?;
+        if row.body.get("continuation").is_some() {
+            return self.decide_continuation(a, row.body.clone());
+        }
+        require(a.get("continuation").is_none(), "stale-proposal")?;
         self.decide(id, string(&a["decision"])?)
     }
     fn decide(&mut self, id: &str, decision: &str) -> Result<Value> {
@@ -178,7 +336,17 @@ impl Work<'_> {
         let mut body = row.body.clone();
         self.base(&body["base"])?;
         require(body["state"] == "pending", "proposal-closed")?;
-        let verdict=self.write(&fresh("decision"),"decision",json!({"proposal":proposal,"base":body["base"],"plan":body["plan"],"gate":body["gate"],"generation":self.case.generation,"principal":self.session.principal,"decision":decision}));
+        let automatic = body["gate"]["required"] == false;
+        let principal = if automatic {
+            Value::Null
+        } else {
+            json!(self.session.principal)
+        };
+        let verdict=self.write(&fresh("decision"),"decision",json!({
+            "proposal":proposal,"base":body["base"],"plan":body["plan"],"gate":body["gate"],"generation":self.case.generation,
+            "principal":principal,"decision":decision,"mode":if automatic{"automatic"}else{"human"},"subject":body["subject"],
+            "eligible":body["eligible"],"policy":body["policy"],"proposer":body["proposer"],"submitter":body["submitter"],"worker":body["worker"],"attempt":body["attempt"],"evidence":body["evidence"],"at":self.now
+        }));
         let accepted = decision == "approve";
         let active = if accepted {
             self.write(
