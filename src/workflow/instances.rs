@@ -193,7 +193,12 @@ impl Work<'_> {
                 bindings.insert("subject".to_owned(), subject.to_owned());
             }
         }
-        let bound = definitions::bind(graph, string(&edition["format"])?, &bindings)?;
+        let mut bound = definitions::bind(graph, string(&edition["format"])?, &bindings)?;
+        // The hook's signed subject is provider context, never an extra source
+        // declaration. Validate caller arguments against the stored edition first.
+        if casefile && matches!(args["_guard"]["hook"].as_str(), Some("review" | "approval")) {
+            bound["resolved"]["subject"] = json!(string(&context["consumer_subject"])?);
+        }
         let invocation_id = format!("invocation-{}", Uuid::new_v4());
         let mut template = Value::Null;
         let mut run_id = None;

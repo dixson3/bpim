@@ -218,7 +218,7 @@ async fn owner_plan(
     let dependent = names["dependent"].as_str().unwrap_or("publish");
     let hook = names["work_hook"].as_str().unwrap_or("work");
     let mut definition = json!({"id":"plan","kind":"plan","body":{
-        "formula_pins":[leaf,review],"closure":{"review":review,"approval":review,"reviewer":"reviewer"},
+        "formula_pins":[leaf,review],"closure":{"review":review,"approval":review,"reviewer":env::var("STORY_VOTER").unwrap_or_else(|_|"reviewer".to_owned())},
         "plan_pin":edition.id,"hook_bindings":{"review":{"definition":review,"selector":names["review_process"].as_str().unwrap_or("inspect")},"approval":{"definition":review,"selector":names["approval_process"].as_str().unwrap_or("signoff")}},
         "role_pins":roles,"mounted_plan":edition_source,"dependent":dependent,"work_binding":{"definition":leaf,"selector":names["work_process"].as_str().unwrap_or("task"),"hook":hook},"owner":"controller","subject":subject,"hook":hook}});
     if names["required_hook"] == "review" {
@@ -408,7 +408,7 @@ impl Live {
                 let assignment = key();
                 let mut expected = heads(&[task])?;
                 expected[format!("workflow/run/{assignment}")] = V::Null;
-                let auth=write(&api,c,"authorize-run",&assignment,expected,json!({"run":assignment,"occurrence":task,"worker":"worker","submitter":"outsider"})).await?;
+                let auth=write(&api,c,"authorize-run",&assignment,expected,json!({"run":assignment,"occurrence":task,"worker":a["actor"],"submitter":"outsider"})).await?;
                 let slot = format!("workflow/ownership/{}", pinned(task)?);
                 let mut expected = heads(&[&auth, task])?;
                 if step["attempts"].as_array().is_some_and(|a| !a.is_empty()) {

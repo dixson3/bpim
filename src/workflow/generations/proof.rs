@@ -107,7 +107,7 @@ pub(crate) fn verify(
             && producer.get("role_pin") == expected_role,
         "stale-dispatch",
     )?;
-    if graph["parameters"].get("subject").is_some() {
+    {
         require(
             run.body["bindings"]["subject"] == *subject
                 && caller["parameters"]["subject"] == *subject,

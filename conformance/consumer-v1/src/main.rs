@@ -44,7 +44,7 @@ fn refusal(e: bpim::Error) -> &'static str {
         bpim::Error::Invalid => "invalid_args",
         bpim::Error::Conflict => "conflict",
         bpim::Error::Missing => "not_found",
-        bpim::Error::Guard(s) | bpim::Error::Refused(s) => s,
+        bpim::Error::Guard(s) | bpim::Error::Refused(s) | bpim::Error::Parameter(s) => s,
         _ => "provider_error",
     }
 }
@@ -186,7 +186,7 @@ impl Live {
                         .await
                         .map_err(refusal)?;
                     self.http
-                        .workflow(&c, "grant-worker", "allow", json!({"worker":"worker"}))
+                        .workflow(&c, "grant-worker", "allow", json!({"worker":env::var("STORY_ACTOR").unwrap_or_else(|_|"worker".to_string())}))
                         .await
                         .map_err(refusal)?;
                     self.http
@@ -202,7 +202,9 @@ impl Live {
                         json!({}),
                     )
                     .await?;
-                    write(&api,&c,"configure-policy","policy",json!({(ACTIVE):null,(POLICY):null}),json!({"gates":{"review":{"required":false,"approvers":["reviewer","second"]}},"plan_gate":"review","legacy_base":null})).await?;
+                    let reviewer =
+                        env::var("STORY_VOTER").unwrap_or_else(|_| "reviewer".to_owned());
+                    write(&api,&c,"configure-policy","policy",json!({(ACTIVE):null,(POLICY):null}),json!({"gates":{"review":{"required":false,"approvers":[reviewer,"second"]}},"plan_gate":"review","legacy_base":null})).await?;
                     private(
                         &file,
                         &json!({"case":c.id,"address":c.address,"generation":c.generation}),

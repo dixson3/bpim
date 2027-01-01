@@ -309,10 +309,17 @@ impl Work<'_> {
                 let provenance = &selected["provenance"];
                 let task = &provenance["nodes"][string(&selected["steps"][0]["id"])?];
                 let outputs = &provenance["nodes"][string(&provenance["end"])?]["outputs"];
-                require(
-                    selected["parameters"]["subject"]["required"] == true,
-                    "guard-conflict",
-                )?;
+                // A declared subject must be required. Without a process parameter,
+                // only a typed producer or the policy-bound observer can carry it.
+                let port = &selected["parameters"]["subject"];
+                let direct = selected["parameters"]
+                    .as_object()
+                    .is_some_and(|p| p.is_empty())
+                    && (label == "approval"
+                        || (task["accepts"]["subject"]["type"] == "string"
+                            && task["accepts"]["subject"]["required"] == true
+                            && outputs["subject"]["from"] == task["id"]));
+                require(port["required"] == true || direct, "guard-conflict")?;
                 if label == "approval" {
                     let fields = json!({"actor":reviewer,"request":"request","subject":g["consumer_subject"],"choice":"approve"});
                     require(
