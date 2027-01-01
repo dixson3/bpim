@@ -81,6 +81,7 @@ node conformance/casefile-v1/cut.mjs "$driver" "$inputs" origin
 kill -TERM "$service"
 wait "$service" || true
 service=
+BPIM_DATABASE_URL="$source_db" node conformance/casefile-v1/cut.mjs "$driver" "$inputs" repair
 saved_origin=$BPIM_BASE_URL
 saved_bind=$BPIM_BIND
 export BPIM_BIND="127.0.0.1:$(( ${saved_bind##*:} + 1 ))"

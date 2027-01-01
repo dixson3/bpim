@@ -205,6 +205,22 @@ export function ledger(sample) {
         } else refusals.push(point);
       }
     }
+    const installedContrast = sample.support.contrasts.find(
+      (x) => x.name === name,
+    );
+    assert(installedContrast, name);
+    // Malformed requests stop before dispatch. Only typed refusals have a service actor.
+    if (installedContrast.status === 409)
+      assert(
+        refusals.some(
+          (x) =>
+            x.suite === "transfer" &&
+            x.installation === 2 &&
+            x.slot === "owner" &&
+            x.status === 409,
+        ),
+        name,
+      );
     const required = registry[name] ?? transfer[name];
     const suite = registry[name] ? "registry" : "transfer";
     let checked = null;
@@ -242,6 +258,15 @@ export function ledger(sample) {
       );
     return {
       ...row,
+      installedContrast: {
+        ...installedContrast,
+        installation: 2,
+        suite: "transfer",
+        subject:
+          installedContrast.status === 409
+            ? "synthetic owner after activation"
+            : "schema rejection before dispatch",
+      },
       positive: {
         status: successes.length ? "observed" : "unexecuted",
         settlements: successes,

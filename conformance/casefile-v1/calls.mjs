@@ -18,6 +18,7 @@ export function collect(root, mode) {
     .filter((line) => line.startsWith("PASS "));
   assert.deepEqual(checks, [
     "PASS checked origin",
+    "PASS installed repair, wrong backup, application role, intact retry",
     "PASS operator inspection, changed digest refusal and readback",
     "PASS transfer and independent verification",
     "PASS checked activate",
@@ -146,7 +147,10 @@ export function validateCalls(facts, mode) {
   assert(count(destination, "restore-status")?.accepted > 0);
   assert(count(retired, "restore-status")?.accepted >= 2);
   assert(count(destination, "history")?.accepted > 0);
-  assert(!count(destination, "retire") && !count(retired, "activate"));
+  // The restored owner also exercises the source-only request against a stale case.
+  assert.equal(count(destination, "retire")?.accepted, 0);
+  assert.equal(count(destination, "retire")?.conflicts, 1);
+  assert(!count(retired, "activate"));
   if (mode === "focus") return;
   // Refusals alone cannot establish a positive installed dispatch. Explicit
   // scope and effect obligations remain independent of this minimum.

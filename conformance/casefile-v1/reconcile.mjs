@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { byMember, collect, validateCalls } from "./calls.mjs";
 import { boundaries, contractRow } from "./boundary.mjs";
 import { checkLedger, definitions, ledger } from "./ledger.mjs";
+import { checkGeneration } from "./generation.mjs";
 import { audit, challenge } from "./audit.mjs";
 const [root, mode, phase] = process.argv.slice(2),
   here = fileURLToPath(new URL(".", import.meta.url));
@@ -202,7 +203,13 @@ function publicFacts() {
     assert.equal(new Set(names).size, names.length);
     casesRun[suite] = [...new Set(names)].sort();
   }
-  if (mode === "focus") return { casesRun };
+  const records = read(at("transfer"))
+    .split("\n")
+    .filter((line) => line.startsWith("WITNESS "));
+  assert.equal(records.length, 1);
+  const contrasts = JSON.parse(records[0].slice(8));
+  checkGeneration(contrasts);
+  if (mode === "focus") return { casesRun, contrasts };
   const lines = (which) => read(at("consumer-" + which)).split("\n");
   const archives = lines("offline"),
     cycles = lines("cycles"),
@@ -239,6 +246,7 @@ function publicFacts() {
   const result = {
     casesRun,
     cuts,
+    contrasts,
     failureCount,
     branches,
     counts,
@@ -314,6 +322,7 @@ function evaluate(x, disposition) {
     assert.equal(x.cleaned, !fs.existsSync(at("private")));
   assert(!JSON.stringify(x).includes("local-sentinel-" + x.nonce));
   validateCalls(x.calls, mode);
+  checkGeneration(x.support.contrasts);
   checkLedger(x);
   assert.equal(x.callDigest, hash(JSON.stringify(x.calls)));
   const h = x.wire;
@@ -451,6 +460,18 @@ function controls(base) {
     (x) => (x.checks[1].positive.settlements[0].status = 202),
   ];
   changes.push(...ledgerFaults);
+  for (const [index] of base.support.contrasts.entries()) {
+    changes.push((x) => x.support.contrasts.splice(index, 1));
+  }
+  changes.push(
+    (x) => (x.support.contrasts[0].status = 200),
+    (x) => (x.support.contrasts[2].code = "wrong-generation"),
+    (x) => (x.support.contrasts[0].transaction = true),
+    (x) => (x.support.contrasts[1].history = "changed"),
+    (x) => (x.support.contrasts[1].guardState = "changed"),
+    (x) => (x.support.contrasts[1].evidence = "changed"),
+    (x) => (x.checks[0].installedContrast.status = 204),
+  );
   for (const change of changes) {
     evaluate(base, "hold");
     const copy = structuredClone(base);
@@ -584,6 +605,8 @@ function main() {
       negative: sample.checks.filter((x) => x.refusal.settlements.length)
         .length,
       withLocalReadBack: sample.checks.filter((x) => x.readBack).length,
+      restoredReadBacks: sample.checks.filter((x) => x.installedContrast)
+        .length,
       perMemberDecision: "independent review required",
     },
     installedContrasts: [

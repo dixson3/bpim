@@ -1,6 +1,8 @@
 // All package contents and operator evidence remain inside this disposable home.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { generation } from "./generation.mjs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { resolve } from "node:path";
 import { session } from "../consumer-v1/session.mjs";
@@ -106,11 +108,73 @@ async function story() {
       );
       assert.deepEqual(out, { active: stage === "activate", replayed: true });
     }
+    if (stage === "activate") {
+      const observations = await generation(at);
+      console.log("WITNESS " + JSON.stringify(observations));
+    }
     await client.stop();
     console.log("PASS checked", stage);
   } finally {
     client.kill();
   }
 }
-if (stage === "compare") compare();
+// Exercise recovery only on the synthetic source after its service has stopped.
+function repair() {
+  const { case_id, scope_id, entry } = read("pinned");
+  assert.match(scope_id, /^[a-f0-9-]{36}$/);
+  const original = Buffer.from("public synthetic fixture");
+  const digest = createHash("sha256").update(original).digest("hex");
+  const path = at("store/blobs/" + scope_id + "/" + digest);
+  assert.deepEqual(fs.readFileSync(path), original);
+  save("repair-task", {
+    case_id,
+    scope_id,
+    cut: entry.cut.seq,
+    blob: { digest, length: original.length },
+  });
+  const db = process.env.BPIM_DATABASE_URL;
+  const restricted = db.replace("bpim_app@", "bpim_storage@");
+  assert(db !== restricted);
+  function command(connection, expected) {
+    const result = spawnSync(
+      resolve(driver, "../bpim"),
+      ["repair-blob", "--request", at("repair-task"), "--backup", at("backup")],
+      {
+        env: {
+          PATH: process.env.PATH,
+          BPIM_DATABASE_URL: connection,
+          BPIM_ARCHIVE_ROOT: at("store"),
+        },
+        timeout: 15000,
+        stdio: "ignore",
+      },
+    );
+    assert(!result.error && !result.signal && Number.isInteger(result.status));
+    assert.equal(result.status === 0, expected);
+  }
+  fs.writeFileSync(at("backup"), Buffer.alloc(original.length), {
+    flag: "wx",
+    mode: 0o600,
+  });
+  fs.unlinkSync(path);
+  command(restricted, false);
+  assert(!fs.existsSync(path));
+  fs.writeFileSync(at("backup"), original);
+  command(db, false);
+  assert(!fs.existsSync(path));
+  command(restricted, true);
+  assert.deepEqual(fs.readFileSync(path), original);
+  // An intact retry is successful and preserves the existing object.
+  const intact = fs.statSync(path, { bigint: true });
+  command(restricted, true);
+  assert.deepEqual(fs.readFileSync(path), original);
+  const repeated = fs.statSync(path, { bigint: true });
+  assert.equal(repeated.ino, intact.ino);
+  assert.equal(repeated.mtimeNs, intact.mtimeNs);
+  console.log(
+    "PASS installed repair, wrong backup, application role, intact retry",
+  );
+}
+if (stage === "repair") repair();
+else if (stage === "compare") compare();
 else await story();

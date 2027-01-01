@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { boundaries, contractRow } from "./boundary.mjs";
 import { definitions, ledger } from "./ledger.mjs";
+import { checkGeneration } from "./generation.mjs";
 import { byMember, validateCalls } from "./calls.mjs";
 const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 const table = (name) =>
@@ -108,6 +109,7 @@ export function audit(item) {
     )
       assert.equal(row.result, "passed", row.id);
   }
+  checkGeneration(item.signals.contrasts);
   const checks = ledger({ calls: streams, support: item.signals });
   assert.deepEqual(item.caseLedger.cases, checks);
   for (const [i, row] of item.links.entries()) {
@@ -145,6 +147,7 @@ export function audit(item) {
   assert.equal(item.caseLedger.positive, positive);
   assert.equal(item.caseLedger.negative, negative);
   assert.equal(item.caseLedger.withLocalReadBack, paired);
+  assert.equal(item.caseLedger.restoredReadBacks, checks.length);
   assert.equal(paired, 5);
   const original = item.links.find(
     (x) => x.operation === "provision",
@@ -207,6 +210,11 @@ export function challenge(base) {
     (x) => (x.links[1].directObservation.replayedAcrossRestart = false),
     (x) => (x.links[1].directObservation.statuses[2] = 200),
     (x) => (x.caseLedger.cases[1].readBack = null),
+    (x) => x.signals.contrasts.pop(),
+    (x) => x.caseLedger.restoredReadBacks--,
+    (x) => (x.caseLedger.cases[1].installedContrast.evidence = "lost"),
+    (x) => (x.signals.contrasts[1].transaction = true),
+    (x) => (x.signals.contrasts[3].status = 200),
     (x) => (x.caseLedger.cases[1].refusal.settlements[0].slot = "second"),
     (x) => x.boundaries.profiles.pop(),
     (x) => x.boundaries.operators.pop(),

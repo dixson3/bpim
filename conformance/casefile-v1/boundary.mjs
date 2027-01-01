@@ -158,6 +158,8 @@ export function boundaries() {
               "source and destination agreement with identical repeat verdict",
             inspect:
               "offline manifest cut, changed-digest refusal and exact re-read",
+            "repair-blob":
+              "source stopped: wrong bytes and application role refused with object still absent, storage role restored original bytes, intact retry preserved inode and modification time",
           }[command] ?? "unobserved",
         memberCredit: 0,
       }),
