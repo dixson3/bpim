@@ -1,5 +1,7 @@
 # Casefile work consumer 1.0.0 — live work and recovery
 
+[Casefile v1](../../docs/specs/casefile-v1.md) defines the consumer obligations. The [change review](../CASEFILE-REVIEW.md#p10) separates installed observations from draft admission. For the migration and corresponding native calls see [route selection](../../docs/native-casefile.md#route-selection).
+
 This test package builds a Rust subprocess against the public `bpim` crate. A separate Node program checks the live protocol. Neither program opens the database. The provider owns the cut, definitions, actual assignments, attempts, work and accepted results. The driver uses restricted local routing and acquisition pins to reconstruct a command. Use an empty, operator-controlled directory for locators and keep it private. Treat full protocol replies as sensitive. The checker reports the scenario and discovered catalog revision. Keep failure output in private scratch.
 
 ## Provenance and inputs

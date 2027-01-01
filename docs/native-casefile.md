@@ -1,6 +1,6 @@
 # Casefile 1.0.0 migration inventory
 
-This inventory follows the native HTTP router and CLI, the closed workflow command set, the archive and restore implementations, and issue 7. The installed profiles cover the registry, reads and [managed case guards](native-guards.md). The catalog, individual operation bodies and reflection response enumerate the installation. Planned rows document migration inputs and carry no dispatch authority.
+This guide maps the native HTTP service and CLI to the installed `bpim.casefile` 1.0.0 package on Core 0.2.3. Use the [versioned member index](specs/casefile-v1.md#members) to find the caller, input, output check, refusal and proof for each operation. The [decision record](adr/0001-casefile-bdp.md) explains the boundary. The [manual coverage review](../conformance/CASEFILE-REVIEW.md) tracks outstanding evidence. The contract and review are repository references. The native instructions below also travel in the Rust source distribution.
 
 ## Discovery and dispatch
 
@@ -9,6 +9,50 @@ Start at the configured origin plus `/casefile/` even on an empty installation. 
 The capability response advertises the fixed `service-desc` link. GET `sys/packages/bpim.casefile/catalog` relative to the service. GET each `members[].id` in this same scope. The quoted ETag and `id.rev` identify the SHA-256 of the compact JSON body serialized by the provider with ordered object keys. Supply `If-None-Match` for a 304. The service does not allocate a case on discovery. The typed client pins the complete installation, checks the configured origin, link, Core profile, package authority, signatures, examples, ids, revisions and validators, then rechecks before provision. Any representation drift requires a compatible client build. Authenticated requests never follow redirects or switch to native routes. `Client::casefile()` returns the negotiated handle. Its `catalog()` gives the checked contract and `reflect()` gives operation bodies.
 
 POST `{member.id}/-/call` with `Content-Type: application/json`, `Accept: application/json`, and a Core Request. `arguments` is a closed object. `idempotencyKey` is 1–200 ASCII letters, digits, underscores or hyphens. Bearer authentication establishes the principal. `calledBy`, `causedBy`, `metadata` and `provenance` use the ordinary Core envelope rules and convey no authority. `bdp-cause` and `bdp-call-id` correlate replies. Success uses HTTP 200 and `outcome.value`. A declared HTTP 409 failure uses `outcome.error`, package kind, code and retry instruction. A Core problem uses `application/problem+json` outside the reply. Correct malformed JSON, duplicate fields, invalid parameters and media negotiation before retrying. Authenticate on 401. Treat 404 as opaque. After a transport failure or 503 reuse the original provision key and title. A conflicting title requires a new intent. Never treat absence or refusal as permission to invoke a native route.
+
+## Route selection
+
+For each row of the [65-member inventory](specs/casefile-v1.md#members), use these transport rules to move a caller from `/bpim/v1`. A native call and a package call use different envelopes. Keep the original transport on an unresolved write until you have compared the disposition and exact intent. Cross-transport receipt assertions are limited to the named fixtures.
+
+| Existing selection | Casefile call and Rust entry | Change at the boundary |
+| --- | --- | --- |
+| Package inspection | `Client::casefile` then `reflect` | The public descriptor and catalog have no native create step. Read the declarations before acquiring a case. |
+| Native create, list, open, candidates, ready and references | The registry table below, through `provision`, `list`, `open`, `candidates`, `ready`, `resolve_pin`, `show` | Keep the principal and original create intent. Replace the native case path with the opened case. Preserve exact historical revisions. |
+| Native guarded operation with the same name | `CasefileClient::guarded(name, key, &command)` for every W row, including start-child, guards and ownership | Move scope and installation generation into the observed case. Move the revision map to `expected`. Keep only operation fields in `input`. Put the request ID in `idempotencyKey`. The native reply carries the value. Retain the package receipt as well when using the managed handle. |
+| Legacy unguarded operation | Read `guard_state`, review the adoption baseline, then enroll under the owner's observed heads | A legacy occurrence and duration alone cannot claim managed work. Authorize a run and use its exact head set. Rebuild transitions with observed private acquisition material. Old unguarded bytes cannot express a guarded replay. |
+| Native definition profile and validation | `definition_profile`, `validate_definition` | Put the source fields under `definition` beside `case`. Validation is safe. Publication and invocation are guarded. |
+| Workflow state, immutable records and checkpoints | Use the R rows. `decision_record` takes the authorized decision-family member name, `archive_status` reads status and `recover_case` reads case-recovery | Send the named read arguments directly, without a write body. For submission-context pass the attempt and head. For a historical record use the exact revision. For owner-status pass the owner resource ID. |
+| Claim private start receipt, reconcile or settle | `recover_starts`, `lookup_child`, `replay_child_start`, `settlement_command` and `continuation_decision` | Lookup and command builders do not create another operation. Submit a verified settlement with complete and a continuation with decide-plan under the separate designated principals. |
+| Native status and activation | `archive_status`, `restore_status`, `activate` | A status query grants no authority. Bind the verifier permit to the exact claimed destination and cut before activation. Reactivation at another address needs a fresh open. |
+| CLI-only or operator work, ordinary scopes | [Operator field mapping](#operator-field-mapping) and [archive guide](native-archive.md) | Keep installation, physical transfer, import, signed comparison, public inspection and repair under separate credentials. No catalog member copies an operator's private files. Ordinary scope creation and ordinary Core data operations keep their own policy. |
+
+In the native syntax below, the short operation bodies describe the original inputs. The installed signatures control managed calls. The W rows supply all managed operations even where the short native table shows only the older shape. Where the native workflow adapter accepts the guarded form, add `scope` with the exact case address and `expected` alongside the operation fields. The HTTP adapter strips `generation` into the selected case. The CLI sets it from `--generation`. A plan base is a resource pin. It cannot replace that number.
+
+### Rehearse the migration
+
+Use an isolated disposable installation. Follow [provider setup](native-provider.md) and [the enrollment rules](native-guards.md). Install with the administrative and installer roles in order. Start `bpimd` with the application connection only. Keep the installer and verifier logins out of the service environment. Reuse the native UUID returned by the original creation. The shell expects the installed binaries, the test origin and an authorized synthetic owner credential in the environment.
+
+```sh
+set -eu
+bpim create --request-id native-example-7 --title 'Inspect release'
+bpim list
+: "${CASE_ID:?set the visible ID printed by list}"
+bpim open "$CASE_ID"
+bpim definition-profile "$CASE_ID"
+```
+
+Before changing the case, negotiate the installed package. The following Rust fragment is suitable inside an async function returning `Result<(), bpim::Error>` with a caller-supplied `&bpim::Client` named `client` and a visible `&bpim::CaseId` named `id`.
+
+```rust
+let api = client.casefile().await?;
+let opened = api.open(id).await?;
+let state = api.guard_state(&opened).await?;
+let snapshot = api.process_checkpoint(&opened).await?;
+assert_eq!(snapshot["generation"], opened.generation);
+let _ = state;
+```
+
+For an older installation, stop writers, retain the database and matching blob store, and use the [upgrade procedure](native-provider.md) and [predecessor checks](#protected-child-starts-and-recovery-a2-a3-a4-a6). Read the guard baseline again after restart. Keep the original generation and enrollment intent while reconciling a lost response. Use [ownership](native-ownership.md) for the live claim, heartbeat and release or handoff, [processes](native-processes.md) for invocation and [decisions](native-decisions.md) for submission and review. Stop on any failed profile or receipt check. For a source that still serves work, run the [guard rehearsal](../conformance/consumer-v1/README.md#guard-cycles) before the [sealed export and offline check](native-archive.md). To rehearse a lost child reply and serial continuation use the [public recovery supplement](../conformance/consumer-v1/README.md#public-recovery-supplements) on a separate disposable database.
 
 ## Installed operations
 
@@ -47,11 +91,11 @@ The configured origin and static bearer credentials identify the same installati
 
 The guards profile adds guard-state, history, enroll, grant-worker, put-revision, create-occurrence and add-dependency. The corresponding native workflow rows below supply the operation fields in `input`. Managed writes add `expected` and the exact case binding described in [the cutover and replay guide](native-guards.md). New Casefile allocations enroll before their address is returned. Older principal and key replays preserve their mode.
 
-## Native workflow inventory and pending profiles
+## Native workflow inventory and installed profiles
 
-`workflow` posts to `I/workflow/{operation}` with bearer, `Idempotency-Key`, installation `generation` and the operation fields below. The key identifies an intent within actor and case history. Preserve it on ambiguous completion. Keep generation separate from each plan base, occurrence revision, attempt ID, proof, archive cut and restore evidence. The native HTTP 400 validation details, 403 role denials, hidden 404, 409 conflict or guard and 503 retry semantics remain native until the corresponding case call is installed. A typed validation error includes `field` and `cause`. The table records native inputs. Only installed members in the negotiated catalog accept managed requests.
+`workflow` posts to `I/workflow/{operation}` with bearer, `Idempotency-Key`, installation `generation` and the operation fields below. The key identifies an intent within actor and case history. Preserve it on ambiguous completion. Keep generation separate from each plan base, occurrence revision, attempt ID, proof, archive cut and restore evidence. The native HTTP 400 validation details, 403 role denials, hidden 404, 409 conflict or guard and 503 retry semantics remain specific to the native request. For a negotiated call inspect the Core Problem or declared Casefile outcome. For native definition validation, inspect the typed `field` and `cause`. The table records native inputs. Only installed members in the negotiated catalog accept managed requests.
 
-| Native route or workflow name | Inputs in addition to the case | Operator or intended profile |
+| Native route or workflow name | Inputs in addition to the case | Installed mapping or operator prerequisite |
 | --- | --- | --- |
 | grant-worker | worker | owner assignment |
 | put-revision | id, kind, body | case history writer |
@@ -79,7 +123,7 @@ The guards profile adds guard-state, history, enroll, grant-worker, put-revision
 
 The native `bpim.workflow-definitions/1` and mounted `bpim.mounted-process/1` profiles have independent compatibility checks. The Casefile client can validate and publish definitions, invoke an approved edition, and read its pinned template, run and submitted results. [Process contract](native-processes.md)
 
-Native generation accompanies every workflow payload. Export, status and verify take the operation name as their native key. Ordinary allocation keys, principal-scoped provisioning keys, case command keys, lease tokens and restore receipts occupy distinct domains. Keep the original command, generation, principal and key together on retries. An occurrence revision selects the work, an attempt ID names a lease and the token proves possession. A state transition does not rewrite a historical resource revision. The native definition profile supplies profile, formats, targets, scope and operations. Publishing and invoking check that profile first. The storage profile covers the cut, blob and restore rows. The registry and reads profiles can operate before storage is attached.
+Native generation accompanies every workflow payload. Export, status and verify take the operation name as their native key. On the installed service, status is a read. Export and verify are guarded commands. Ordinary allocation keys, principal-scoped provisioning keys, case command keys, lease tokens and restore receipts occupy distinct domains. Keep the original command, generation, principal and key together on retries. An occurrence revision selects the work, an attempt ID names a lease and the token proves possession. A state transition does not rewrite a historical resource revision. The native definition profile supplies profile, formats, targets, scope and operations. Publishing and invoking check that profile first. The storage profile covers the cut, blob and restore rows. The registry and reads profiles can operate before storage is attached.
 
 ## Protected child starts and recovery (A2, A3, A4, A6)
 

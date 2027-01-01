@@ -1,5 +1,7 @@
 # Casefile provider authorization evidence
 
+The [issue 7 functional review](../conformance/CASEFILE-REVIEW.md#p5) maps each evidence category to [CF-Boundary](specs/casefile-v1.md#cf-boundary) and identifies the remaining cross-team witness. The [member index](specs/casefile-v1.md#members) lists the actor restriction per call.
+
 These checks use synthetic identities and loopback providers with disposable databases. The ordinary HTTP requests in `tests/resources.rs` and `tests/history/mod.rs` use reqwest and JSON or newline-delimited JSON. Test setup handles provisioning, daemon restarts and independent accounting. The HTTP caller has no database session. The history comparison also checks counts obtained separately by the fixture.
 
 ## Public contract and ordinary roles

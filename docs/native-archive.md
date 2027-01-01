@@ -1,5 +1,7 @@
 # Sealing and inspecting native cases
 
+Use the [Casefile migration inventory](native-casefile.md#operator-field-mapping) to distinguish authenticated members from operator commands. [CF-Cut](specs/casefile-v1.md#cf-cut) and [CF-Generation](specs/casefile-v1.md#cf-generation) specify the receipt, address and pin checks across the move.
+
 ## Managed publication (A1–A6)
 
 Install schema 12 under the installer lock. The installer checks the v11 predecessor SQL and the companion wire catalog before adding owner publication receipts. The v11 snapshots remain available for the migration check. The negotiated Casefile registry adds seven operations. Start with `client.casefile().await?` and open the case by ID. Mutations return a committed call with a call ID, transaction and typed value. Reuse the original key and exact arguments after a lost reply. The provider binds the case, address, generation, authenticated owner, operation, request metadata, expected heads and normalized arguments under the case lock. A changed intent conflicts. Each cut-addressed publication has a durable operational receipt outside the journal. This keeps the sealed sequence and both package digests fixed.

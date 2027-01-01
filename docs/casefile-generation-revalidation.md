@@ -1,5 +1,7 @@
 # Casefile generation revalidation
 
+For callers recovering on a changed installation, follow [CF-Generation](specs/casefile-v1.md#cf-generation) and the [restore evidence review](../conformance/CASEFILE-REVIEW.md#p9). The [operator mapping](native-casefile.md#operator-field-mapping) separates private verification from the public case operations.
+
 The tested source is `e4f5aa5d1181ddc585762051fa52e8e2a387adf7`. It extends mounts at `16eb2d40b25ff4c75262e703d695f4d5c9d8879f`. The [operator guide](native-generations.md) describes the authority and pin rules. The [shared fixture](../tests/support/casefile_mounts.rs) uses public synthetic inputs and one immutable process pair for both hooks. The [review source](../tests/fixtures/definitions/casefile/review.edn) explicitly declares the source subject parameter, and approval declares choice, actor, request and subject. The provider records the answering principal and the durable request ID. No role file is executed.
 
 ## Focused checks

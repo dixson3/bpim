@@ -1,5 +1,7 @@
 # Native PostgreSQL provider
 
+For case clients, consult [the schema upgrade and route migration](native-casefile.md#route-selection), the [versioned service contract](specs/casefile-v1.md#cf-discovery) and [the review of protected permissions](casefile-provider-authorization.md). Preserve ordinary scope clients alongside managed cases.
+
 Run `cargo build --locked` from the checkout with Rust 2024. The crate contains the SQL, the Core OpenAPI document from BDP `8d9cab6765af898f67e88cd91fd2e09aa3767eaa`, and its license. The library owns its connection pool. The embedding application owns the Tokio runtime, listener and shutdown signal.
 
 ## Install in a dedicated database
