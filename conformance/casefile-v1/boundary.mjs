@@ -184,7 +184,10 @@ export function boundaries() {
       policy: pins.required.includes(name) ? "required" : "advertised optional",
       missing: "reject partial Client catalog",
       status: "declared",
-      runtime: "held",
+      runtime:
+        pins.required.includes(name) || name === "definitions"
+          ? "see nativeGate.profiles for observed members"
+          : "grammar declaration; no independent member credit",
     })),
     exclusions: [
       { surface: "create-scope", status: "ordinary Core", extensionCredit: 0 },

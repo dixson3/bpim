@@ -5,7 +5,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { boundaries, contractRow } from "./boundary.mjs";
-import { checkDecisionEffects, definitions, ledger } from "./ledger.mjs";
+import {
+  checkDecisionEffects,
+  definitions,
+  ledger,
+  verdict,
+} from "./ledger.mjs";
 import { checkGeneration } from "./generation.mjs";
 import { byMember, validateCalls } from "./calls.mjs";
 const read = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
@@ -47,13 +52,10 @@ export function audit(item) {
   const mode = item.selection;
   assert(["focus", "public", "paired"].includes(mode));
   assert.equal(item.format, 1);
-  assert.equal(item.qualified, false);
-  assert.equal(item.disposition, "hold");
   assert.equal(item.coreCredit, 0);
   assert.equal(item.draftComparison.externalCredit, 0);
   assert.equal(item.nativeGate.externalCertificationRequired, false);
   assert.equal(item.nativeGate.selection, mode);
-  assert.equal(item.nativeGate.status, "held");
   assert.equal(item.nativeGate.requiresPairedObservations, true);
   assert.equal(item.observed, "installed exercise passed");
   assert.equal(
@@ -107,6 +109,24 @@ export function audit(item) {
   checkGeneration(item.signals.contrasts);
   const checks = ledger({ calls: streams, support: item.signals });
   assert.deepEqual(item.caseLedger.cases, checks);
+  const gate = verdict(checks, mode, item.signals);
+  assert.equal(item.qualified, gate.proposal.qualified);
+  assert.equal(item.disposition, gate.proposal.disposition);
+  assert.equal(item.nativeGate.status, gate.native ? "qualified" : "held");
+  assert.deepEqual(item.nativeGate.missing, gate.missing);
+  assert.deepEqual(item.nativeGate.profiles, gate.groups);
+  assert.equal(item.nativeGate.comparisonObserved, gate.compared);
+  assert.deepEqual(item.caseLedger.missing, gate.missing);
+  assert.equal(
+    item.caseLedger.perMemberDecision,
+    gate.native ? "observed" : "incomplete",
+  );
+  assert.equal(
+    item.requirements,
+    gate.native
+      ? "native observations complete"
+      : "incomplete per-member runtime observations",
+  );
   for (const [i, row] of item.links.entries()) {
     assert.deepEqual(
       [
@@ -132,8 +152,8 @@ export function audit(item) {
       row.dispatch,
       row.http.some((x) => x.http200 > 0) ? "settled" : "unattributed",
     );
-    assert.equal(row.credit, "held");
-    assert.equal(row.denialPaired, row.operation === "provision");
+    assert.equal(row.credit, checks[i].qualification);
+    assert.equal(row.denialPaired, Boolean(checks[i].localPair));
   }
   const positive = checks.filter((x) => x.positive.settlements.length).length;
   const negative = checks.filter((x) => x.refusal.settlements.length).length;
@@ -149,7 +169,10 @@ export function audit(item) {
       .filter((x) => x.installedContrast.declared === false)
       .map((x) => x.operation),
   );
-  assert.equal(paired, 5);
+  assert.equal(
+    item.caseLedger.localRefusalPairs,
+    checks.filter((x) => x.localPair).length,
+  );
   const original = item.links.find(
     (x) => x.operation === "provision",
   ).directObservation;
@@ -171,7 +194,9 @@ export function audit(item) {
     missingReadBack: checks
       .filter((x) => !x.readBack)
       .map((x) => x.requirement),
-    qualified: false,
+    native: gate.native,
+    missing: gate.missing,
+    qualified: gate.proposal.qualified,
   };
 }
 
@@ -290,9 +315,11 @@ export function challenge(base) {
   for (let i = 0; i < base.boundaries.refusals.length; i++)
     reject((x) => x.boundaries.refusals.splice(i, 1));
   for (const mutate of [
-    (x) => (x.qualified = true),
-    (x) => (x.disposition = "qualified"),
-    (x) => (x.nativeGate.status = "qualified"),
+    (x) => (x.qualified = !x.qualified),
+    (x) => (x.disposition = x.disposition === "hold" ? "qualified" : "hold"),
+    (x) =>
+      (x.nativeGate.status =
+        x.nativeGate.status === "held" ? "qualified" : "held"),
     (x) => x.coreCredit++,
     (x) => x.draftComparison.externalCredit++,
     (x) => (x.external = "admitted"),
@@ -306,7 +333,7 @@ export function challenge(base) {
     (x) => (x.links[0].credit = "granted"),
     (x) => (x.links[1].directObservation.replayedAcrossRestart = false),
     (x) => (x.links[1].directObservation.statuses[2] = 200),
-    (x) => (x.caseLedger.cases[1].readBack = null),
+    (x) => (x.caseLedger.cases[1].readBack = { suite: "unrelated" }),
     (x) => x.signals.decisionEffects.pop(),
     (x) =>
       x.signals.decisionEffects

@@ -602,6 +602,157 @@ export function checkDecisionEffects(signals) {
     assert(signals.casesRun.decisions.includes(test), test);
 }
 
+// A checked stage is a single installed exercise, not a union of requests
+// from arbitrary stores. Names here are independent of declaration order.
+// Each entry specifies which observation the consumer actually checks. The
+// provider expectation and the restored-store denial remain separate fields.
+const offline = {
+  ready: "available work is matched to the selected task before the attempt",
+  "resolve-pin": "immutable subject resolved against the selected revision",
+  "submission-context":
+    "attempt and assignment used by the submitting principal",
+  "configure-policy":
+    "policy revision used at the active head fence; work subsequently accepted under the installed plan",
+  "propose-plan": "proposal read by its returned pin before the human decision",
+  "decide-plan":
+    "vote submitted against stored proposal and base; decision row checked in the exported history",
+  complete: "same acknowledgement on retry and stable cursor after replay",
+  submission: "submission revision, kind and body match the checked cut",
+  evidence: "evidence revision, kind and body match the checked cut",
+  outcome: "outcome revision, kind and body matched to the authenticated cut",
+  proposal: "stored proposal supplies the base for the vote",
+  decision: "decision revision, kind and body checked against the exported row",
+  audit:
+    "immutable audit revision, kind and content match the authenticated export",
+  "failed-submissions":
+    "revision and body of the failed record checked against the export; ordinary submission excluded",
+  "evidence-authority":
+    "authority read with the live export and verified offline",
+  "case-evidence": "live cut checked against the disconnected reader",
+  "process-checkpoint":
+    "cursor compared across refused work, lost response and stable retry",
+  "start-child": "child binding retained with the parent in the case cut",
+  "case-recovery": "retained worker binding in the installed recovery view",
+  "recover-start":
+    "private worker recovery checked by the installed continuation fixture",
+  "definition-profile":
+    "consumer validates the advertised native surface before mounting",
+  "validate-definition": "checked digest reused in the installed child binding",
+  "publish-definition": "published revision pinned by the plan",
+  "invoke-definition": "invocation pins retained in the workflow records",
+  "process-result": "result projection for the invoked process",
+};
+const cycles = {
+  "enable-guard": "dependency targets the owner and the waiting dependent",
+  "seal-guard": "pending snapshot binds both hook runs and the human request",
+  "answer-request":
+    "request, cycle, reviewer and choice match the projected decision",
+  "claim-observer": "claimed grant equals the acquisition used for the answer",
+  "submit-observer":
+    "recorded observation agrees with the settlement and decision",
+  "close-occurrence":
+    "closed owner and dependent state checked against the earlier blocked cut",
+  "reopen-occurrence":
+    "cycle two changes the request and hook runs; prior revisions survive",
+  "owner-status":
+    "blockers agree with recorded hook states after restart and relocation",
+  "create-occurrence":
+    "the retained dependency resolves to the two created occurrences",
+  "add-dependency":
+    "stored edge joins the exact prerequisite and dependent across cycles",
+};
+
+function storyProof(name, support) {
+  if (Object.hasOwn(offline, name)) {
+    assert.deepEqual(support.cuts, ["work 21 6", "normal 30 7", "held 34 8"]);
+    assert.equal(support.failureCount, 21);
+    return {
+      suite: "offline",
+      installation: 1,
+      assertion: offline[name],
+      cuts: support.cuts,
+    };
+  }
+  if (Object.hasOwn(cycles, name)) {
+    assert.equal(support.counts, 1);
+    const branches = ["live/restarted", "authenticated relocation"].flatMap(
+      (k) =>
+        ["approval", "review", "exhaustion"].map(
+          (s) => "PASS " + k + " published " + s,
+        ),
+    );
+    assert.deepEqual(support.branches, branches);
+    return {
+      suite: "cycles",
+      installation: 1,
+      assertion: cycles[name],
+      branches: support.branches,
+    };
+  }
+  return null;
+}
+
+// The registry and transfer clients stop on the first projection mismatch.
+// Do not move an acceptance on one installation to a different cut.
+registry["guard-state"] = [
+  1,
+  "owner",
+  "guard projection after enrollment, before policy setup",
+];
+transfer["candidates"] = [
+  1,
+  "worker",
+  "unassigned worker cannot see the freshly enrolled case",
+];
+transfer["show"] = [
+  1,
+  "owner",
+  "same revision on reread after rejected update and stale deletion",
+];
+
+function proofFor(row, successes, checked, support) {
+  const scope = checked ?? storyProof(row.operation, support);
+  if (!scope) return null;
+  const hit = successes.find(
+    (x) =>
+      x.suite === scope.suite &&
+      x.installation === scope.installation &&
+      (!scope.slot || x.slot === scope.slot),
+  );
+  if (!hit) return null;
+  // Keep the SQL proof under its own fixture, including all queue orders.
+  // Slot equality is functional role equality, never a cross-store actor ID.
+  const fixtures = [];
+  for (const fixture of support.decisionEffects) {
+    for (const check of [
+      ...fixture.custodyChecks,
+      ...fixture.replayChecks,
+      ...fixture.bindingChecks,
+    ]) {
+      if (check.operation !== row.operation) continue;
+      assert.equal(check.actor, hit.slot, row.operation);
+      fixtures.push({ test: fixture.test, ...check });
+    }
+    for (const check of fixture.decisionReads) {
+      if (check.operations.includes(row.operation))
+        fixtures.push({ test: fixture.test, ...check });
+    }
+  }
+  return {
+    kind: {
+      read: "visibility and projection",
+      registry: "registry restart",
+      receipt: "receipt and state",
+    }[row.effect],
+    ...scope,
+    slot: hit.slot,
+    effect: hit.effect,
+    status: hit.status,
+    installationRole: row.actor,
+    installedFixtures: fixtures,
+  };
+}
+
 export function ledger(sample) {
   return definitions().map((row) => {
     const name = row.operation;
@@ -640,7 +791,11 @@ export function ledger(sample) {
         ),
         name,
       );
-    const required = registry[name] ?? transfer[name];
+    const required = Object.hasOwn(registry, name)
+      ? registry[name]
+      : Object.hasOwn(transfer, name)
+        ? transfer[name]
+        : undefined;
     const suite = registry[name] ? "registry" : "transfer";
     let checked = null;
     if (required) {
@@ -660,14 +815,14 @@ export function ledger(sample) {
       sample.support.casesRun[row.provider.suite]?.includes(
         row.provider.test,
       ) ?? false;
-    const direct = [
+    const localPair = [
       "provision",
       "put-revision",
       "tombstone",
       "register-blob",
       "expire",
     ].includes(name);
-    if (direct)
+    if (localPair)
       assert(
         refusals.some(
           (x) =>
@@ -675,6 +830,23 @@ export function ledger(sample) {
         ),
         name,
       );
+    const readBack = proofFor(row, successes, checked, sample.support);
+    if (readBack) {
+      readBack.contrast =
+        installedContrast.status === 409
+          ? "typed refusal on restored case"
+          : "invalid input before dispatch";
+    }
+    const corroborated =
+      provider &&
+      readBack &&
+      installedContrast.transaction === false &&
+      installedContrast.guardState === "equal" &&
+      installedContrast.evidence === "equal" &&
+      installedContrast.history === "equal" &&
+      (installedContrast.status === 400 ||
+        (installedContrast.status === 409 &&
+          catalog.refusals.includes(installedContrast.code)));
     return {
       ...row,
       installedContrast: {
@@ -711,10 +883,11 @@ export function ledger(sample) {
             item.decisionReads.some((read) => read.operations.includes(name)),
         )
         .map((item) => item.test),
-      readBack: direct
+      localPair: localPair
         ? { suite, installation: 1, result: row.protectedReadBack }
         : null,
-      qualification: direct ? "narrow paired contrast" : "review required",
+      readBack,
+      qualification: corroborated ? "observed" : "missing",
     };
   });
 }
@@ -731,4 +904,67 @@ export function checkLedger(run) {
       (x) => x.positive.settlements.length && x.providerResult === "passed",
     ),
   );
+}
+
+// Derive the native result independently of the opt-in comparison. A
+// malformed ledger is rejected; a valid but incomplete one cannot qualify.
+export function verdict(rows, mode, signals) {
+  const required = definitions();
+  assert(["focus", "public", "paired"].includes(mode));
+  assert.deepEqual(
+    rows.map((x) => [x.requirement, x.operation]),
+    required.map((x) => [x.requirement, x.operation]),
+  );
+  const missing = rows
+    .filter(
+      (x) =>
+        x.qualification !== "observed" ||
+        !x.readBack?.assertion ||
+        x.readBack.status !== 200 ||
+        !x.positive.settlements.some(
+          (point) =>
+            point.suite === x.readBack.suite &&
+            point.installation === x.readBack.installation &&
+            point.slot === x.readBack.slot &&
+            point.effect === x.effect &&
+            point.status === 200,
+        ) ||
+        x.providerResult !== "passed",
+    )
+    .map((x) => x.requirement);
+  // A profile declaration is not an invocation. Only count rows with
+  // checked effects in the native inventory. Grammar tags have no HTTP rows.
+  const groups = [...new Set(required.map((row) => row.profile))].map(
+    (profile) => {
+      const members = rows.filter((row) => row.profile === profile);
+      const observed = members.filter(
+        (row) => !missing.includes(row.requirement),
+      ).length;
+      return { profile, required: members.length, observed };
+    },
+  );
+  const native =
+    missing.length === 0 &&
+    groups.every((g) => g.required > 0 && g.observed === g.required);
+  const compared =
+    mode === "paired" &&
+    signals.exact?.verified === true &&
+    signals.exact?.work === true &&
+    signals.exact?.restarted === 3 &&
+    signals.exact?.relocated === 3 &&
+    signals.exact?.controls === 12 &&
+    signals.exact?.external?.attempts === 5 &&
+    signals.exact?.external?.admitted === false;
+  const qualified = native && compared;
+  return {
+    missing,
+    groups,
+    native,
+    compared,
+    proposal: {
+      qualified,
+      coreCredit: 0,
+      disposition: qualified ? "qualified" : "hold",
+    },
+  };
 }

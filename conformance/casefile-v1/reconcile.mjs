@@ -9,6 +9,7 @@ import { byMember, collect, validateCalls } from "./calls.mjs";
 import { boundaries, contractRow } from "./boundary.mjs";
 import {
   checkLedger,
+  verdict,
   decisionEffects,
   definitions,
   ledger,
@@ -320,7 +321,8 @@ function exactFacts() {
 
 function evaluate(x, disposition) {
   assert.equal(x.mode, mode);
-  assert.equal(x.proposal.qualified, false);
+  const decision = verdict(x.checks, mode, x.support);
+  assert.deepEqual(x.proposal, decision.proposal);
   assert.equal(x.proposal.coreCredit, 0);
   assert.equal(x.proposal.disposition, disposition);
   assert.deepEqual(x.limits, boundaries());
@@ -358,7 +360,7 @@ function evaluate(x, disposition) {
   for (const [id, , suite, name] of cases) {
     assert(proof.casesRun[suite]?.includes(name), id);
   }
-  assert.equal(disposition, "hold");
+  assert.equal(disposition, decision.proposal.disposition);
 
   assert.deepEqual(proof.cuts, ["work 21 6", "normal 30 7", "held 34 8"]);
   assert.equal(proof.failureCount, 21);
@@ -442,7 +444,7 @@ function controls(base) {
     (x) => (x.limits.refusals[0].code = "stale-refusal"),
     (x) => x.limits.mappings.pop(),
     (x) => (x.limits.revisions.spec = "stale"),
-    (x) => (x.proposal.qualified = true),
+    (x) => (x.proposal.qualified = !x.proposal.qualified),
     (x) => x.proposal.coreCredit++,
     (x) => (x.proposal.disposition = "release"),
   );
@@ -507,12 +509,17 @@ function controls(base) {
     (x) => (x.checks[0].installedContrast.status = 204),
   );
   for (const change of changes) {
-    evaluate(base, "hold");
+    evaluate(base, base.proposal.disposition);
     const copy = structuredClone(base);
     change(copy);
-    assert.throws(() => evaluate(copy, "hold"), { code: "ERR_ASSERTION" });
+    assert.throws(() => evaluate(copy, base.proposal.disposition), {
+      code: "ERR_ASSERTION",
+    });
   }
-  assert.throws(() => evaluate(base, "qualified"), { code: "ERR_ASSERTION" });
+  assert.throws(
+    () => evaluate(base, base.proposal.qualified ? "hold" : "qualified"),
+    { code: "ERR_ASSERTION" },
+  );
   return changes.length + 1;
 }
 function main() {
@@ -545,7 +552,6 @@ function main() {
     const sample = {
       ...first,
       mode,
-      proposal: { qualified: false, coreCredit: 0, disposition: "hold" },
       limits: boundaries(),
       finish: inputs(),
       wire,
@@ -556,7 +562,8 @@ function main() {
       cleaned: null,
     };
     sample.checks = ledger(sample);
-    evaluate(sample, "hold");
+    sample.proposal = verdict(sample.checks, mode, series).proposal;
+    evaluate(sample, sample.proposal.disposition);
     fs.writeFileSync(at("window.json"), JSON.stringify(sample), {
       flag: "wx",
       mode: 0o600,
@@ -607,6 +614,7 @@ function main() {
     });
     process.exit(0);
   }
+  const gate = verdict(sample.checks, mode, sample.support);
   const faults = controls(sample);
   assert.equal(sample.cleaned, true);
   const coverage = initiatives.filter(([name]) =>
@@ -670,8 +678,10 @@ function main() {
         ? "settled"
         : "unattributed",
       directObservation: contrasts[operation] ?? null,
-      denialPaired: operation === "provision",
-      credit: "held",
+      denialPaired: !!sample.checks.find((x) => x.operation === operation)
+        .localPair,
+      credit: sample.checks.find((x) => x.operation === operation)
+        .qualification,
     }),
   );
   const report = {
@@ -691,12 +701,14 @@ function main() {
       negative: sample.checks.filter((x) => x.refusal.settlements.length)
         .length,
       withLocalReadBack: sample.checks.filter((x) => x.readBack).length,
+      localRefusalPairs: sample.checks.filter((x) => x.localPair).length,
       restoredReadBacks: sample.checks.filter((x) => x.installedContrast)
         .length,
       undeclaredRefusals: sample.checks
         .filter((x) => x.installedContrast.declared === false)
         .map((x) => x.operation),
-      perMemberDecision: "independent review required",
+      perMemberDecision: gate.native ? "observed" : "incomplete",
+      missing: gate.missing,
     },
     installedContrasts: [
       {
@@ -777,7 +789,10 @@ function main() {
     nativeGate: {
       selection: mode,
       scope: "issue 7 native",
-      status: "held",
+      status: gate.native ? "qualified" : "held",
+      missing: gate.missing,
+      profiles: gate.groups,
+      comparisonObserved: gate.compared,
       externalCertificationRequired: false,
       requiresPairedObservations: true,
     },
@@ -830,7 +845,9 @@ function main() {
       upstreamCertification: "unclaimed",
       externalCredit: 0,
     },
-    requirements: "incomplete per-member runtime observations",
+    requirements: gate.native
+      ? "native observations complete"
+      : "incomplete per-member runtime observations",
   };
   // Challenge the serialized operator projection, not just the in-run state.
   const projection = JSON.parse(JSON.stringify(report));
