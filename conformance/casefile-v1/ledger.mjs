@@ -395,12 +395,21 @@ function fixtureRecord(test, variants, operations) {
 }
 
 export function decisionEffects(log, passed) {
+  // Account for the whole process stream as well as each test section. A
+  // second guard after the footer cannot be attributed to any passing test.
   const observed = log
     .split("\n")
-    .filter((line) => line.startsWith("installed-decision "));
-  const expected = decisionFixtures.flatMap(([, variants]) =>
-    variants.map((v) => "installed-decision " + v),
-  );
+    .filter((line) => line.startsWith("installed-"));
+  const expected = decisionFixtures.flatMap((args) => {
+    const { guards, variants } = fixtureRecord(...args);
+    return [
+      ...variants.map((v) => "installed-decision " + v),
+      ...guards.map(
+        ({ operation, actor, code }) =>
+          `installed-guard ${operation} ${actor} ${code}`,
+      ),
+    ];
+  });
   assert.deepEqual(observed.sort(), expected.sort());
   return decisionFixtures.map(([test, variants, operations]) => {
     assert(passed.includes(test), test);
