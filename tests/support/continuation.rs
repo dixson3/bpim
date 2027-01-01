@@ -413,15 +413,124 @@ async fn stopped_request_cannot_launch_another_run() {
 
 #[tokio::test]
 async fn authorized_replacement() {
-    let s = Setup::start().await;
-    history(&s, true).await;
+    let mut s = Setup::decision_fixture().await;
+    let vote = approved_history(&s).await;
+    let after = observe(&mut s.admin, &s.case).await;
+    let reviewer = voters(&s).0;
+    let api = reviewer.casefile().await.unwrap();
+    let replay = api
+        .guarded("decide-plan", "authorized-continuation", &vote)
+        .await
+        .unwrap();
+    let row = s
+        .agent
+        .casefile()
+        .await
+        .unwrap()
+        .recover_case(&s.case.id)
+        .await
+        .unwrap();
+    let link = &row["bindings"][0]["continuation"];
+    assert_eq!(
+        link["invocation"]["body"]["parent_link"]["release"]["decision"],
+        replay.value["decision"]
+    );
+    assert_eq!(link["decision"]["body"]["decision"], "approve");
+    assert_eq!(after, observe(&mut s.admin, &s.case).await);
+    let mut substituted = vote.clone();
+    substituted.input["decision"] = json!("reject");
+    assert!(matches!(
+        api.guarded("decide-plan", "authorized-continuation", &substituted)
+            .await,
+        Err(Error::Conflict)
+    ));
+    assert_eq!(after, observe(&mut s.admin, &s.case).await);
+    assert_eq!(after, observe(&mut s.admin, &s.case).await);
+    let run_id = link["invocation"]["id"].clone();
+    assert!(!run_id.is_null());
+    post_settlement(&s).await;
+    let ended = observe(&mut s.admin, &s.case).await;
+    assert_ne!(after, ended);
+    let stable = api
+        .guarded("decide-plan", "authorized-continuation", &vote)
+        .await
+        .unwrap();
+    assert_eq!(replay, stable);
+    let worker = s.agent.casefile().await.unwrap();
+    let terminal = worker.recover_case(&s.case.id).await.unwrap();
+    assert_eq!(terminal["bindings"].as_array().unwrap().len(), 1);
+    let finalized = &terminal["bindings"][0]["continuation"];
+    assert_eq!(finalized["invocation"]["id"], run_id);
+    assert_eq!(
+        finalized["invocation"]["body"]["parent_link"]["release"]["decision"],
+        replay.value["decision"]
+    );
+    s.require_receipt_pair("decide-plan", "reviewer");
+    assert_eq!(ended, observe(&mut s.admin, &s.case).await);
+    s.require_dispatch(
+        "approved-replacement",
+        &[
+            ("decide-plan", "200", "receipt"),
+            ("decide-plan", "409", "conflict"),
+            ("case-recovery", "200", "read"),
+            ("complete", "200", "receipt"),
+            ("start-child", "200", "receipt"),
+        ],
+    );
     s.stop().await;
 }
 
 #[tokio::test]
 async fn normal_receipts() {
-    let s = Setup::start().await;
-    history(&s, false).await;
+    let mut s = Setup::decision_fixture().await;
+    let d = Delivery::prepare(&s, 300).await;
+    let actor = s.agent.casefile().await.unwrap();
+    let start = actor.start_child("original", &d.command).await.unwrap();
+    let cut = observe(&mut s.admin, &s.case).await;
+    let secret = actor.recover_starts(&s.case.id).await.unwrap();
+    assert_eq!(secret["bindings"].as_array().unwrap().len(), 1);
+    let cached = &secret["bindings"][0];
+    assert_eq!(actor.replay_child_start(cached).await.unwrap(), start);
+    assert_eq!(cut, observe(&mut s.admin, &s.case).await);
+    let mut replaced = d.command.clone();
+    replaced.input["cycle"] = json!(2);
+    assert_ne!(replaced.input, d.command.input);
+    assert!(matches!(
+        actor.start_child("original", &replaced).await,
+        Err(Error::Conflict)
+    ));
+    assert_eq!(cut, observe(&mut s.admin, &s.case).await);
+    let owner = s.http.casefile().await.unwrap();
+    assert!(matches!(
+        owner.recover_starts(&s.case.id).await,
+        Err(Error::Refused("forbidden"))
+    ));
+    assert_eq!(cut, observe(&mut s.admin, &s.case).await);
+    settlement::submit_child(&s, &start.value, "passed").await;
+    settlement::resolve(&s, &d).await;
+    phase(&s, "continuation-settle").await;
+    post_settlement(&s).await;
+    let final_cut = observe(&mut s.admin, &s.case).await;
+    let fresh = Client::new(&s.base, "worker-key".into()).unwrap();
+    let resumed = fresh.casefile().await.unwrap();
+    assert_eq!(resumed.replay_child_start(cached).await.unwrap(), start);
+    let current = resumed.recover_case(&s.case.id).await.unwrap();
+    let rows = current["bindings"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["binding"]["id"], start.value["binding"]);
+    assert!(rows[0]["continuation"].is_null());
+    assert_eq!(final_cut, observe(&mut s.admin, &s.case).await);
+    s.require_receipt_pair("start-child", "worker");
+    s.require_private_start();
+    s.require_dispatch(
+        "ordinary-receipts",
+        &[
+            ("start-child", "200", "receipt"),
+            ("start-child", "409", "conflict"),
+            ("recover-start", "200", "read"),
+            ("case-recovery", "200", "read"),
+        ],
+    );
     s.stop().await;
 }
 

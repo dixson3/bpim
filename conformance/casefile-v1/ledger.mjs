@@ -277,6 +277,16 @@ const decisionFixtures = [
     ],
     ["complete", "handoff", "release"],
   ],
+  [
+    "continuation::authorized_replacement",
+    ["approved-replacement"],
+    ["decide-plan", "case-recovery", "complete", "start-child"],
+  ],
+  [
+    "continuation::normal_receipts",
+    ["ordinary-receipts"],
+    ["start-child", "recover-start", "case-recovery"],
+  ],
 ];
 
 // The locked queue order determines which request loses. Pin that request's
@@ -337,7 +347,51 @@ function fixtureRecord(test, variants, operations) {
         createsRun: target === "process",
       }))
     : [];
-  return { test, variants, operations, guards, decisionReads, bindingChecks };
+  const replayChecks = variants
+    .flatMap((variant) => {
+      if (variant === "approved-replacement")
+        return [
+          {
+            variant,
+            operation: "decide-plan",
+            actor: "reviewer",
+            target: "held continuation request",
+            refusedChange: "decision",
+            protectedEffect:
+              "same review and replacement invocation after terminal cleanup",
+          },
+        ];
+      if (variant === "ordinary-receipts")
+        return [
+          {
+            variant,
+            operation: "start-child",
+            actor: "worker",
+            target: "parent occurrence and original child binding",
+            refusedChange: "cycle",
+            protectedEffect:
+              "one child binding and original receipt after settlement and cleanup",
+          },
+        ];
+      return [];
+    })
+    .map((row) => ({
+      ...row,
+      accepted: 200,
+      rejected: 409,
+      refusal: "request-conflict",
+      replayedAfterCleanup: true,
+      sqlUnchanged: true,
+    }));
+  return {
+    test,
+    variants,
+    operations,
+    guards,
+    decisionReads,
+    bindingChecks,
+    replayChecks,
+  };
 }
 
 export function decisionEffects(log, passed) {

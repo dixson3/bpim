@@ -187,6 +187,17 @@ impl Setup {
         }
     }
 
+    #[allow(dead_code)] // Only decisions uses the installed continuation fixtures.
+    pub fn require_receipt_pair(&self, name: &str, slot: &str) {
+        self.check_settlement(name, "200", "receipt", Some(slot));
+        self.check_settlement(name, "409", "conflict", Some(slot));
+    }
+
+    #[allow(dead_code)] // Only decisions exercises private start recovery here.
+    pub fn require_private_start(&self) {
+        self.check_settlement("recover-start", "200", "read", Some("worker"));
+    }
+
     fn check_settlement(&self, name: &str, status: &str, effect: &str, actor: Option<&str>) {
         if let Listener::Installed(_, log) = &self.server {
             let facts = std::fs::read_to_string(log.path()).unwrap();

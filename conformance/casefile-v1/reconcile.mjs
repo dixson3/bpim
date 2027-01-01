@@ -448,6 +448,10 @@ function controls(base) {
   );
   const ledgerFaults = [
     (x) => x.support.decisionEffects.pop(),
+    (x) => x.support.decisionEffects.at(-1).replayChecks.pop(),
+    (x) => (x.support.decisionEffects.at(-2).replayChecks[0].actor = "worker"),
+    (x) =>
+      (x.support.decisionEffects.at(-1).replayChecks[0].sqlUnchanged = false),
     (x) => x.support.decisionEffects[0].bindingChecks.pop(),
     (x) => x.support.decisionEffects[1].guards.pop(),
     (x) => x.support.decisionEffects[0].variants.pop(),

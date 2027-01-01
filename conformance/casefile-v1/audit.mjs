@@ -308,6 +308,10 @@ export function challenge(base) {
     (x) => (x.links[1].directObservation.statuses[2] = 200),
     (x) => (x.caseLedger.cases[1].readBack = null),
     (x) => x.signals.decisionEffects.pop(),
+    (x) => x.signals.decisionEffects.at(-1).replayChecks.pop(),
+    (x) => (x.signals.decisionEffects.at(-2).replayChecks[0].actor = "worker"),
+    (x) =>
+      (x.signals.decisionEffects.at(-1).replayChecks[0].sqlUnchanged = false),
     (x) => x.signals.decisionEffects[0].bindingChecks.pop(),
     (x) => x.signals.decisionEffects[1].guards.pop(),
     (x) => x.signals.decisionEffects[3].variants.pop(),
