@@ -3,6 +3,18 @@
 pub mod archive;
 pub mod case_evidence;
 mod casefile;
+
+/// Process-local tag for a settled Casefile operation. Contains only a static
+/// dictionary entry and is never serialized as a response header.
+#[derive(Clone, Copy)]
+pub struct CasefileMethod(pub(crate) &'static str);
+
+impl CasefileMethod {
+    /// The operation selected by the compiled dispatch registry.
+    pub fn name(self) -> &'static str {
+        self.0
+    }
+}
 pub mod definitions;
 mod http;
 mod wire;

@@ -386,6 +386,13 @@ function perturb(check, base, changes) {
       (e) => e.code === "ERR_ASSERTION" && e.message.startsWith(message),
     );
     check(base);
+    if (process.env.CASEFILE_PUBLIC_MEMBERS === "1") {
+      // Constant public check names only. No trace or mutation is exported.
+      if (message === "external effect count") console.log("REFUSED extra-effect");
+      if (message === "original receipt") console.log("REFUSED changed-receipt");
+      if (message === "acceptance count") console.log("REFUSED duplicate-submit");
+      if (message === "successor") console.log("REFUSED changed-successor");
+    }
   }
 }
 const actors = new Set();

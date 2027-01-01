@@ -35,6 +35,7 @@ BPIM_HUMANS=$(node -p 'JSON.stringify([process.env.STORY_VOTER,"second"])')
 export BPIM_CREDENTIALS
 BPIM_CREDENTIALS=$(node -e 'const {randomUUID}=require("node:crypto"); console.log(JSON.stringify(Object.fromEntries(["owner",process.env.STORY_ACTOR,"outsider",process.env.STORY_VOTER,"second"].map(name=>[name,randomUUID()]))))')
 export STORY_RECEIPTS="$work/http.log"
+export BPIM_CASEFILE_RECEIPTS=1
 BPIM_HTTP_RECEIPTS=1 "$bin/bpimd" >"$STORY_RECEIPTS" 2>&1 &
 service=$!
 for ((i=0;i<100;i++)); do
@@ -63,6 +64,7 @@ node conformance/casefile-v1/live.mjs "$driver" "$inputs" "$work" again
 kill -TERM "$service"
 wait "$service" || true
 service=
+node conformance/casefile-v1/member-counts.mjs "$STORY_RECEIPTS" registry "$work/next-http" >"$parent/registry-http"
 # A stopped endpoint must refuse even when a prior locator exists.
 node conformance/casefile-v1/live.mjs "$driver" "$inputs" "$work" down
 bash scripts/postgres stop

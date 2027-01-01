@@ -10,9 +10,14 @@ samples=$root/conformance/consumer-v1
 here=$root/conformance/casefile-v1
 export PATH="$out/wrapper:$PATH" CARGO_TARGET_DIR="$out/build"
 export CARGO_NET_OFFLINE=true
-unset NODE_OPTIONS NODE_PATH CYCLE_INPUTS STORY_SUITE STORY_REQUIRE_REVISION CYCLE_CONTROL_DIR BPIM_BIND BPIM_BASE_URL BPIM_DATABASE_URL BPIM_TOKEN BPIM_CREDENTIALS BPIM_POSTGRES_CONTAINER
+unset CASEFILE_PUBLIC_MEMBERS BPIM_CASEFILE_RECEIPTS NODE_OPTIONS NODE_PATH CYCLE_INPUTS STORY_SUITE STORY_REQUIRE_REVISION CYCLE_CONTROL_DIR BPIM_BIND BPIM_BASE_URL BPIM_DATABASE_URL BPIM_TOKEN BPIM_CREDENTIALS BPIM_POSTGRES_CONTAINER
 # Tests get their own stores. Keep the unstructured process streams local.
 bash "$here/restart" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/live" 2>&1
+if [[ $2 != focus ]];then
+  for suite in offline cycles recovery; do
+    CASEFILE_PUBLIC_MEMBERS=1 STORY_SUITE=$suite bash "$samples/run-live" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/consumer-$suite" 2>&1
+  done
+fi
 suites=(casefile resources restore)
 if [[ $2 != focus ]]; then suites+=(guards ownership completion instances definitions decisions archive); fi
 for suite in "${suites[@]}"; do
@@ -24,10 +29,7 @@ for suite in "${suites[@]}"; do
       exit 1
     }
 done
-if [[ $2 == focus ]];then exit 0; fi
-for suite in offline cycles recovery; do
-  STORY_SUITE=$suite bash "$samples/run-live" "$prefix" "$driver" "$samples/inputs" "$out" >"$out/consumer-$suite" 2>&1
-done
+
 if [[ $2 == paired ]]; then
   # Explicitly pass the original opt-in root on every check, including failure.
   exact=$3

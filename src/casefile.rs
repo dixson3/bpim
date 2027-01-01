@@ -849,6 +849,17 @@ pub(super) async fn call(
         .iter()
         .find(|name| path(name) == id)
         .ok_or(NOT_FOUND)?;
+    let mut response = invoke(provider, name, headers, raw).await?;
+    response.extensions_mut().insert(CasefileMethod(name));
+    Ok(response)
+}
+
+async fn invoke(
+    provider: &Provider,
+    name: &'static str,
+    headers: &HeaderMap,
+    raw: &[u8],
+) -> Checked<Response> {
     let actor = if name == "reflect" {
         None
     } else {

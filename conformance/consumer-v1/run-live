@@ -61,7 +61,14 @@ BPIM_HUMANS=$(node -p 'JSON.stringify([process.env.STORY_VOTER,"second"])')
 export BPIM_CREDENTIALS
 BPIM_CREDENTIALS=$(node -e 'const {randomUUID}=require("node:crypto"); console.log(JSON.stringify(Object.fromEntries(["owner",process.env.STORY_ACTOR,"outsider",process.env.STORY_VOTER,"second"].map(name=>[name,randomUUID()]))))')
 export STORY_RECEIPTS="$work/http.log"
-BPIM_HTTP_RECEIPTS=1 "$bin/bpimd" >"$STORY_RECEIPTS" 2>&1 &
+# Member attribution is restricted to the public synthetic suites. Nested
+# ordinary control services are independent of the named suite observation.
+member_counts=0
+case "${STORY_SUITE:-}" in
+  offline|recovery) member_counts=${CASEFILE_PUBLIC_MEMBERS:-0} ;;
+  cycles) [[ -n ${CYCLE_INPUTS:-} ]] || member_counts=${CASEFILE_PUBLIC_MEMBERS:-0} ;;
+esac
+BPIM_CASEFILE_RECEIPTS="$member_counts" BPIM_HTTP_RECEIPTS=1 "$bin/bpimd" >"$STORY_RECEIPTS" 2>&1 &
 service=$!
 for ((i=0;i<100;i++)); do
   kill -0 "$service"
@@ -90,6 +97,9 @@ if [[ ${STORY_SUITE:-} == offline || ${STORY_SUITE:-} == cycles || ${STORY_SUITE
   kill -TERM "$service"
   wait "$service" || true
   service=
+  if [[ $member_counts == 1 ]]; then
+    node conformance/casefile-v1/member-counts.mjs "$work/http.log" "$STORY_SUITE"
+  fi
   bash scripts/postgres stop
   started=false
   if curl --silent --output /dev/null --max-time 1 "$BPIM_BASE_URL/"; then exit 1; fi

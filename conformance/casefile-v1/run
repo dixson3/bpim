@@ -10,8 +10,10 @@ case "$mode:$#" in
   public:1|paired:2|focus:1) ;;
   *) echo 'Usage: bash conformance/casefile-v1/run focus | public | paired ABSOLUTE_AUTHORIZED_ROOT' >&2; exit 64;;
 esac
+if [[ $mode == paired && ( $2 != /* || ! -d $2 ) ]];then exit 2; fi
+unset BPIM_CASEFILE_RECEIPTS CASEFILE_PUBLIC_MEMBERS NODE_OPTIONS NODE_PATH
 [[ -f $base/members.json && -f Cargo.lock && -f $consumer/Cargo.lock ]]
-for tool in git node cargo podman tar flock curl sha256sum; do command -v "$tool" >/dev/null; done
+for tool in git node cargo podman tar flock curl sha256sum rg; do command -v "$tool" >/dev/null; done
 mkdir -p target
 scratch=$(mktemp -d "$root/target/casefile-v1.XXXXXXXX")
 work=$scratch/private
@@ -41,11 +43,19 @@ clean(){
   else
     rm -rf -- "$work" || rc=2
   fi
-  if [[ $rc == 0 && -f $scratch/report.json ]];then
-    node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1])); console.log(JSON.stringify(j))' "$scratch/report.json"
+  local summary
+  if [[ $rc == 0 ]];then
+    summary=$(node -e 'const j=JSON.parse(require("fs").readFileSync(process.argv[1])); console.log(JSON.stringify(j))' "$scratch/report.json") || rc=2
   fi
   rm -rf -- "$scratch" || rc=2
   if [[ -e $scratch ]];then rc=2; fi
+  if [[ $rc == 0 ]];then
+    printf '%s\n' "$summary" || rc=2
+    # Local delivery requires both lanes AND an admitted independent baseline.
+    if [[ $rc == 0 && $mode == paired ]]; then
+      node -e 'const x=JSON.parse(require("fs").readFileSync(0)); if(x.qualified!==true || x.external!=="admitted")process.exit(3)' <<<"$summary" || rc=$?
+    fi
+  fi
   if [[ $rc != 0 ]];then echo 'Casefile v1 refused. No qualification.' >&2; fi
   exit "$rc"
 }
