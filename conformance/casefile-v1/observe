@@ -53,7 +53,7 @@ for suite in "${suites[@]}"; do
   if [[ $suite == decisions ]]; then
     options+=(--show-output)
     if [[ $2 == focus ]]; then
-      filter+=(installed_case_and_revision_reads_preserve_state failed_submission_approval_and_exact_commit_retest generations::rejection_is_an_observed_answer_but_keeps_the_gate_closed)
+      filter+=(processes::native_edges_and_bindings_on_both_targets installed_case_and_revision_reads_preserve_state failed_submission_approval_and_exact_commit_retest generations::rejection_is_an_observed_answer_but_keeps_the_gate_closed)
     fi
   fi
   CASEFILE_DECISION_DAEMON="$prefix/bpimd" cargo test --locked --offline --test "$suite" -- --test-threads=1 "${options[@]}" "${filter[@]}" >"$out/provider-$suite" 2>&1 || {

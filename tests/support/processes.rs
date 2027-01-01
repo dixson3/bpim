@@ -1202,7 +1202,7 @@ pub(super) async fn retry_history() -> Setup {
 
 #[tokio::test]
 async fn native_edges_and_bindings_on_both_targets() {
-    let s = Setup::start().await;
+    let mut s = Setup::decision_fixture().await;
     let policy = stage(&s, false).await;
     let api = s.http.casefile().await.unwrap();
     let c = &s.case;
@@ -1211,11 +1211,13 @@ async fn native_edges_and_bindings_on_both_targets() {
         FORMATS[0],
     );
     request.source_id = "native/checks.toml".into();
+    let catalog_cut = observe(&mut s.admin, c).await;
     let validated = api.validate_definition(c, &request).await.unwrap();
     assert_eq!(
         validated["digest"],
         "a8124424b7404c0930fa667eedad8ec83669bf194e063217ce7a1888b3a8629b"
     );
+    assert_eq!(catalog_cut, observe(&mut s.admin, c).await);
     let formula = publish(&api, c, "graph", &Value::Null, &request).await;
     let plan = api
         .guarded(
@@ -1249,17 +1251,27 @@ async fn native_edges_and_bindings_on_both_targets() {
             json!({(ACTIVE):installed["active"]["rev"]}),
             json!({"definition":formula,"plan":plan,"target":target,"bindings":{}}),
         );
-        assert!(
-            api.guarded("invoke-definition", target, &request)
-                .await
-                .is_err()
-        );
+        let initial = observe(&mut s.admin, c).await;
+        let refused = api
+            .guarded("invoke-definition", target, &request)
+            .await
+            .unwrap_err();
+        assert!(matches!(refused, Error::Invalid), "{refused:?}");
+        assert_eq!(initial, observe(&mut s.admin, c).await);
         request.input["bindings"]["repo"] = json!("shared");
         let issued = api
             .guarded("invoke-definition", target, &request)
             .await
             .unwrap()
             .value;
+        let durable = observe(&mut s.admin, c).await;
+        assert_ne!(initial, durable);
+        let replay = api
+            .guarded("invoke-definition", target, &request)
+            .await
+            .unwrap();
+        assert_eq!(replay.value, issued);
+        assert_eq!(durable, observe(&mut s.admin, c).await);
         assert_eq!(issued["run"].is_null(), target != "process");
         let details = api
             .show(c, issued["invocation"]["id"].as_str().unwrap(), None)
@@ -1286,7 +1298,17 @@ async fn native_edges_and_bindings_on_both_targets() {
         for task in ["lint", "test"] {
             assert!(upstream.contains(&issued["steps"][task]["occurrence"]["id"]));
         }
+        assert_eq!(durable, observe(&mut s.admin, c).await);
     }
+    s.require_dispatch(
+        "native-bindings",
+        &[
+            ("validate-definition", "200", "read"),
+            ("publish-definition", "200", "receipt"),
+            ("invoke-definition", "200", "receipt"),
+            ("show", "200", "read"),
+        ],
+    );
     s.stop().await;
 }
 

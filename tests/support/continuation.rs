@@ -349,7 +349,7 @@ async fn expired_original_stays_held() {
 
 #[tokio::test]
 async fn stopped_request_cannot_launch_another_run() {
-    let s = Setup::start().await;
+    let mut s = Setup::decision_fixture().await;
     let d = held(&s, 180).await;
     let actor = s.agent.casefile().await.unwrap();
     let snapshot = actor.recover_case(&s.case.id).await.unwrap();
@@ -358,13 +358,21 @@ async fn stopped_request_cannot_launch_another_run() {
     let api = human.casefile().await.unwrap();
     let stop = decision(&s.case, original, "reject");
     let ballot = api.guarded("decide-plan", "decline", &stop).await.unwrap();
+    let committed = observe(&mut s.admin, &s.case).await;
     assert_eq!(
         ballot,
         api.guarded("decide-plan", "decline", &stop).await.unwrap()
     );
+    assert_eq!(committed, observe(&mut s.admin, &s.case).await);
     let later = decision(&s.case, original, "approve");
     for key in ["decline", "override"] {
-        assert!(api.guarded("decide-plan", key, &later).await.is_err());
+        let error = api.guarded("decide-plan", key, &later).await.unwrap_err();
+        if key == "decline" {
+            assert!(matches!(error, Error::Conflict));
+        } else {
+            s.require_guard("decide-plan", "reviewer", &error);
+        }
+        assert_eq!(committed, observe(&mut s.admin, &s.case).await);
     }
     let closed = actor.recover_case(&s.case.id).await.unwrap();
     let row = &closed["bindings"][0];
@@ -379,11 +387,26 @@ async fn stopped_request_cannot_launch_another_run() {
         original["continuation"]["held"]
     );
     assert_eq!(row["binding"], original["binding"]);
-    assert!(actor.start_child("another-key", &d.command).await.is_err());
+    let retry = actor
+        .start_child("another-key", &d.command)
+        .await
+        .unwrap_err();
+    s.require_guard("start-child", "worker", &retry);
+    assert_eq!(committed, observe(&mut s.admin, &s.case).await);
     assert!(actor.ready(&s.case).await.unwrap().ready.is_empty());
     assert_eq!(
         closed["cursor"],
         actor.recover_case(&s.case.id).await.unwrap()["cursor"]
+    );
+    assert_eq!(committed, observe(&mut s.admin, &s.case).await);
+    s.require_dispatch(
+        "stopped-review",
+        &[
+            ("decide-plan", "200", "receipt"),
+            ("decide-plan", "409", "conflict"),
+            ("case-recovery", "200", "read"),
+            ("ready", "200", "read"),
+        ],
     );
     s.stop().await;
 }

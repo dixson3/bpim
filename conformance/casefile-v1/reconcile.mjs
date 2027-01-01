@@ -448,6 +448,8 @@ function controls(base) {
   );
   const ledgerFaults = [
     (x) => x.support.decisionEffects.pop(),
+    (x) => x.support.decisionEffects[0].bindingChecks.pop(),
+    (x) => x.support.decisionEffects[1].guards.pop(),
     (x) => x.support.decisionEffects[0].variants.pop(),
     (x) => (x.support.decisionEffects[1].operations[0] = "status"),
     (x) => x.checks.pop(),

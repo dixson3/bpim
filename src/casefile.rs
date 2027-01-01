@@ -934,6 +934,9 @@ async fn invoke(
                 refusal = Some(code);
                 json!({"kind":"failure","error":{"kind":"bpim.casefile","code":e.to_string(),"retry":"after-state-change"}})
             }
+            // A profile validator can reject the supplied bindings after
+            // structural decoding. Keep its private field paths off the wire.
+            Err(Error::Definition { .. }) => return Err(Error::Invalid.into()),
             Err(e) => return Err(e.into()),
         }
     } else {

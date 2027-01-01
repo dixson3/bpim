@@ -308,6 +308,8 @@ export function challenge(base) {
     (x) => (x.links[1].directObservation.statuses[2] = 200),
     (x) => (x.caseLedger.cases[1].readBack = null),
     (x) => x.signals.decisionEffects.pop(),
+    (x) => x.signals.decisionEffects[0].bindingChecks.pop(),
+    (x) => x.signals.decisionEffects[1].guards.pop(),
     (x) => x.signals.decisionEffects[3].variants.pop(),
     (x) => x.signals.decisionEffects[2].operations.push("status"),
     (x) => x.signals.contrasts.pop(),

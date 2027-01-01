@@ -214,6 +214,16 @@ const slotsByAuthority = new Map([
 // from the packaged consumer's settlements and transfer controls.
 const decisionFixtures = [
   [
+    "processes::native_edges_and_bindings_on_both_targets",
+    ["native-bindings"],
+    ["validate-definition", "publish-definition", "invoke-definition", "show"],
+  ],
+  [
+    "continuation::stopped_request_cannot_launch_another_run",
+    ["stopped-review"],
+    ["decide-plan", "start-child", "case-recovery", "ready"],
+  ],
+  [
     "installed_case_and_revision_reads_preserve_state",
     ["catalog-and-pins"],
     [
@@ -272,6 +282,10 @@ const decisionFixtures = [
 // The locked queue order determines which request loses. Pin that request's
 // typed error to the daemon's settlement, independently of transfer failures.
 const losingCalls = {
+  "stopped-review": [
+    ["reviewer", "decide-plan", "stale-head"],
+    ["worker", "start-child", "resource-conflict"],
+  ],
   "catalog-and-pins": ["owner", "history", "unknown-head"],
   "expired-hold": ["worker", "start-child", "stale-acquisition"],
   "rejected-review": ["owner", "close-occurrence", "approval-required"],
@@ -288,13 +302,15 @@ const losingCalls = {
 };
 
 function fixtureRecord(test, variants, operations) {
-  const guards = variants
-    .filter((v) => Object.hasOwn(losingCalls, v))
-    .map((variant) => {
-      const [actor, operation, code] = losingCalls[variant];
+  const guards = variants.flatMap((variant) => {
+    if (!Object.hasOwn(losingCalls, variant)) return [];
+    const calls = losingCalls[variant];
+    const entries = Array.isArray(calls[0]) ? calls : [calls];
+    return entries.map(([actor, operation, code]) => {
       assert(operations.includes(operation) && catalog.refusals.includes(code));
       return { variant, actor, operation, code };
     });
+  });
   // Three queue orders permit completion. Only those orders create and read
   // the linked immutable records, each followed by the same SQL snapshot.
   const decisionReads = variants
@@ -308,7 +324,20 @@ function fixtureRecord(test, variants, operations) {
       staleGeneration: "stale-generation",
       unchanged: true,
     }));
-  return { test, variants, operations, guards, decisionReads };
+  const bindingChecks = variants.includes("native-bindings")
+    ? ["issue-graph", "process"].map((target) => ({
+        target,
+        operation: "invoke-definition",
+        actor: "owner",
+        missingRequired: 400,
+        refusalUnchanged: true,
+        correctedSameKey: true,
+        exactReplayUnchanged: true,
+        dependencies: ["lint", "test"],
+        createsRun: target === "process",
+      }))
+    : [];
+  return { test, variants, operations, guards, decisionReads, bindingChecks };
 }
 
 export function decisionEffects(log, passed) {
@@ -335,16 +364,21 @@ export function decisionEffects(log, passed) {
     );
     const record = fixtureRecord(test, variants, operations);
     const markers = block.split("\n").filter((x) => x.startsWith("installed-"));
-    const pairs = record.guards.map(({ variant, actor, operation, code }) => {
-      const index = markers.indexOf("installed-decision " + variant);
-      assert.equal(
-        markers[index - 1],
-        `installed-guard ${operation} ${actor} ${code}`,
-        variant,
-      );
-      return markers[index - 1];
-    });
-    assert.equal(markers.length, variants.length + pairs.length);
+    let next = 0;
+    for (const marker of markers.filter((x) =>
+      x.startsWith("installed-decision "),
+    )) {
+      const name = marker.slice("installed-decision ".length);
+      for (const guard of record.guards.filter((g) => g.variant === name)) {
+        assert.equal(
+          markers[next++],
+          `installed-guard ${guard.operation} ${guard.actor} ${guard.code}`,
+          name,
+        );
+      }
+      assert.equal(markers[next++], marker, test);
+    }
+    assert.equal(next, markers.length);
     return record;
   });
 }
