@@ -1,6 +1,8 @@
 #[path = "support/workflow.rs"]
 #[allow(dead_code)]
 mod fixture;
+#[path = "support/decision_ownership.rs"]
+mod lease_effects;
 #[path = "support/ownership.rs"]
 #[allow(dead_code)]
 mod ownership;

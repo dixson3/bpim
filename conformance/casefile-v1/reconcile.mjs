@@ -448,6 +448,18 @@ function controls(base) {
   );
   const ledgerFaults = [
     (x) => x.support.decisionEffects.pop(),
+    (x) =>
+      x.support.decisionEffects
+        .find((row) => row.variants.includes("installed-custody"))
+        .custodyChecks.pop(),
+    (x) =>
+      (x.support.decisionEffects.find((row) =>
+        row.variants.includes("installed-deadline"),
+      ).custodyChecks[0].refusalSQLUnchanged = false),
+    (x) =>
+      (x.support.decisionEffects.find((row) =>
+        row.variants.includes("installed-custody"),
+      ).custodyChecks[1].refusedActor = "worker"),
     (x) => x.support.decisionEffects.at(-1).replayChecks.pop(),
     (x) => (x.support.decisionEffects.at(-2).replayChecks[0].actor = "worker"),
     (x) =>

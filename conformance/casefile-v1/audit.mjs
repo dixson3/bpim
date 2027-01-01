@@ -308,6 +308,18 @@ export function challenge(base) {
     (x) => (x.links[1].directObservation.statuses[2] = 200),
     (x) => (x.caseLedger.cases[1].readBack = null),
     (x) => x.signals.decisionEffects.pop(),
+    (x) =>
+      x.signals.decisionEffects
+        .find((row) => row.variants.includes("installed-custody"))
+        .custodyChecks.pop(),
+    (x) =>
+      (x.signals.decisionEffects.find((row) =>
+        row.variants.includes("installed-deadline"),
+      ).custodyChecks[0].refusalSQLUnchanged = false),
+    (x) =>
+      (x.signals.decisionEffects.find((row) =>
+        row.variants.includes("installed-custody"),
+      ).custodyChecks[1].refusedActor = "worker"),
     (x) => x.signals.decisionEffects.at(-1).replayChecks.pop(),
     (x) => (x.signals.decisionEffects.at(-2).replayChecks[0].actor = "worker"),
     (x) =>

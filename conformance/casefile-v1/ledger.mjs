@@ -212,6 +212,86 @@ const slotsByAuthority = new Map([
 
 // Index the installed HTTP portion of the decision regressions separately
 // from the packaged consumer's settlements and transfer controls.
+const ownershipEffects = [
+  [
+    "authorize-run",
+    "owner",
+    "worker",
+    "forbidden",
+    "same task and previously unused run; the worker may not authorize its own run",
+    "stored authorization identifies the named worker and occurrence",
+  ],
+  [
+    "revoke-run",
+    "owner",
+    "owner",
+    "stale-head",
+    "cancelled reservation and old reservation head",
+    "reloaded run is revoked by the owner",
+  ],
+  [
+    "claim",
+    "worker",
+    "owner",
+    "forbidden",
+    "same authorization, empty head and request key",
+    "single SQL lease identifies this worker and attempt",
+  ],
+  [
+    "heartbeat",
+    "worker",
+    "worker",
+    "stale-head",
+    "renewal from the displaced holder",
+    "new owner head and the same attempt",
+  ],
+  [
+    "release",
+    "submitter",
+    "worker",
+    "stale-head",
+    "previous holder presents its displaced attempt",
+    "receipt ends the recipient attempt and SQL lease is absent",
+  ],
+  [
+    "handoff",
+    "worker",
+    "worker",
+    "stale-head",
+    "displaced holder presents the consumed head",
+    "token-free reservation redeemed only by the named worker",
+  ],
+  [
+    "redeem",
+    "submitter",
+    "submitter",
+    "stale-head",
+    "named recipient uses a cancelled offer",
+    "single replacement lease and distinct attempt",
+  ],
+  [
+    "cancel-handoff",
+    "owner",
+    "owner",
+    "stale-head",
+    "operator presents a consumed reservation",
+    "second reservation cancelled and no lease remains",
+  ],
+  [
+    "expire",
+    "owner",
+    "owner",
+    "lease-live",
+    "same command before and after PostgreSQL deadline",
+    "original attempt ended with one journal event and one receipt",
+  ],
+];
+
+const custody = "installed-custody";
+const deadline = "installed-deadline";
+const leaseOperations = (id) =>
+  ownershipEffects.filter(([op]) => (op === "expire") === (id === deadline));
+
 const decisionFixtures = [
   [
     "processes::native_edges_and_bindings_on_both_targets",
@@ -278,6 +358,16 @@ const decisionFixtures = [
     ["complete", "handoff", "release"],
   ],
   [
+    "lease_effects::custody_changes_once_and_denials_preserve_the_cut",
+    [custody],
+    leaseOperations(custody).map((x) => x[0]),
+  ],
+  [
+    "lease_effects::live_expiry_refusal_preserves_the_key_until_deadline",
+    [deadline],
+    ["expire"],
+  ],
+  [
     "continuation::authorized_replacement",
     ["approved-replacement"],
     ["decide-plan", "case-recovery", "complete", "start-child"],
@@ -292,6 +382,15 @@ const decisionFixtures = [
 // The locked queue order determines which request loses. Pin that request's
 // typed error to the daemon's settlement, independently of transfer failures.
 const losingCalls = {
+  [custody]: [
+    ["worker", "heartbeat", "stale-head"],
+    ["worker", "release", "stale-head"],
+    ["worker", "handoff", "stale-head"],
+    ["owner", "cancel-handoff", "stale-head"],
+    ["submitter", "redeem", "stale-head"],
+    ["owner", "revoke-run", "stale-head"],
+  ],
+  [deadline]: ["owner", "expire", "lease-live"],
   "stopped-review": [
     ["reviewer", "decide-plan", "stale-head"],
     ["worker", "start-child", "resource-conflict"],
@@ -383,6 +482,38 @@ function fixtureRecord(test, variants, operations) {
       replayedAfterCleanup: true,
       sqlUnchanged: true,
     }));
+  const custodyChecks = variants
+    .filter((v) => v === custody || v === deadline)
+    .flatMap((variant) =>
+      leaseOperations(variant).map(
+        ([operation, actor, refusedActor, code, condition, readBack]) => {
+          assert(operations.includes(operation));
+          if (code !== "forbidden")
+            assert(
+              guards.some(
+                (x) =>
+                  x.variant === variant &&
+                  x.operation === operation &&
+                  x.actor === refusedActor &&
+                  x.code === code,
+              ),
+            );
+          return {
+            variant,
+            operation,
+            actor,
+            refusedActor,
+            condition,
+            readBack,
+            accepted: 200,
+            refused: code === "forbidden" ? 403 : 409,
+            code,
+            refusalSQLUnchanged: true,
+            replaySQLUnchanged: true,
+          };
+        },
+      ),
+    );
   return {
     test,
     variants,
@@ -391,6 +522,7 @@ function fixtureRecord(test, variants, operations) {
     decisionReads,
     bindingChecks,
     replayChecks,
+    custodyChecks,
   };
 }
 
@@ -401,9 +533,12 @@ export function decisionEffects(log, passed) {
     .split("\n")
     .filter((line) => line.startsWith("installed-"));
   const expected = decisionFixtures.flatMap((args) => {
-    const { guards, variants } = fixtureRecord(...args);
+    const { guards, variants, custodyChecks } = fixtureRecord(...args);
     return [
       ...variants.map((v) => "installed-decision " + v),
+      ...custodyChecks.map(
+        (row) => "installed-effect " + row.operation + " " + row.actor,
+      ),
       ...guards.map(
         ({ operation, actor, code }) =>
           `installed-guard ${operation} ${actor} ${code}`,
@@ -436,6 +571,15 @@ export function decisionEffects(log, passed) {
         assert.equal(
           markers[next++],
           `installed-guard ${guard.operation} ${guard.actor} ${guard.code}`,
+          name,
+        );
+      }
+      for (const row of record.custodyChecks.filter(
+        (x) => x.variant === name,
+      )) {
+        assert.equal(
+          markers[next++],
+          "installed-effect " + row.operation + " " + row.actor,
           name,
         );
       }
@@ -553,6 +697,10 @@ export function ledger(sample) {
       },
       observation: checked,
       providerResult: provider ? "passed" : "unobserved",
+      installedCustody:
+        sample.support.decisionEffects
+          .flatMap((x) => x.custodyChecks)
+          .find((x) => x.operation === name) ?? null,
       installedDecisionTests: sample.support.decisionEffects
         .filter(
           (item) =>

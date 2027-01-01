@@ -198,6 +198,18 @@ impl Setup {
         self.check_settlement("recover-start", "200", "read", Some("worker"));
     }
 
+    #[allow(dead_code)] // Installed ownership checks only run in decisions.
+    pub fn require_custody(&self, variant: &str, settled: &[(&str, &str)]) {
+        if let Listener::Installed(child, _) = &self.server {
+            assert!(child.id().is_some());
+            for (operation, actor) in settled {
+                self.check_settlement(operation, "200", "receipt", Some(actor));
+                println!("installed-effect {operation} {actor}");
+            }
+            println!("installed-decision {variant}");
+        }
+    }
+
     fn check_settlement(&self, name: &str, status: &str, effect: &str, actor: Option<&str>) {
         if let Listener::Installed(_, log) = &self.server {
             let facts = std::fs::read_to_string(log.path()).unwrap();

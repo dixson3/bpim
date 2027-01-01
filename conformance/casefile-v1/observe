@@ -53,6 +53,9 @@ for suite in "${suites[@]}"; do
   if [[ $suite == decisions ]]; then
     options+=(--show-output)
     if [[ $2 == focus ]]; then
+      filter+=(lease_effects::custody_changes_once_and_denials_preserve_the_cut lease_effects::live_expiry_refusal_preserves_the_key_until_deadline)
+    fi
+    if [[ $2 == focus ]]; then
       filter+=(processes::native_edges_and_bindings_on_both_targets installed_case_and_revision_reads_preserve_state failed_submission_approval_and_exact_commit_retest generations::rejection_is_an_observed_answer_but_keeps_the_gate_closed)
     fi
   fi
